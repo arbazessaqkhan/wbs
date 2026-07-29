@@ -1,0 +1,199 @@
+import { 
+  Role, 
+  ProjectStatus, 
+  PhaseType, 
+  PhaseStatus, 
+  DelayClassification, 
+  PaymentStatus, 
+  DesignProvider 
+} from "@prisma/client";
+
+export { 
+  Role, 
+  ProjectStatus, 
+  PhaseType, 
+  PhaseStatus, 
+  DelayClassification, 
+  PaymentStatus, 
+  DesignProvider 
+};
+
+export interface UserDTO {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  image?: string | null;
+  createdAt: string | Date;
+}
+
+export interface ProjectDTO {
+  id: string;
+  code: string;
+  title: string;
+  description?: string | null;
+  loaNumber: string;
+  loaDate: Date | string;
+  loaDocumentUrl?: string | null;
+  contractorName: string;
+  contractorEmail?: string | null;
+  contractValue: number;
+  ldRatePerDay: number;
+  maxLdPercentage: number;
+  status: ProjectStatus;
+  baselineLocked: boolean;
+  baselineLockedAt?: Date | string | null;
+  isEwsProject: boolean;
+  ewsWaterMarked: boolean;
+  ewsHooterInstalled: boolean;
+  ewsTriggerTested: boolean;
+  ewsThresholdLevel?: number | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+  pertNodes?: PertNodeDTO[];
+  phases?: PhaseDTO[];
+  payments?: PaymentDTO[];
+  documents?: DocumentDTO[];
+  _count?: {
+    phases: number;
+    payments: number;
+    documents: number;
+    communications: number;
+  };
+}
+
+export interface PhaseDTO {
+  id: string;
+  projectId: string;
+  type: PhaseType;
+  title: string;
+  sequenceOrder: number;
+  plannedStart: Date | string;
+  plannedEnd: Date | string;
+  actualStart?: Date | string | null;
+  actualEnd?: Date | string | null;
+  status: PhaseStatus;
+  designBy?: DesignProvider | null;
+  isGatePhase: boolean;
+  gateApproved: boolean;
+  remarks?: string | null;
+  milestones?: MilestoneDTO[];
+  documents?: DocumentDTO[];
+  delayAnalytics?: DelayAnalyticsDTO[];
+}
+
+export interface MilestoneDTO {
+  id: string;
+  phaseId: string;
+  title: string;
+  description?: string | null;
+  plannedDate: Date | string;
+  actualDate?: Date | string | null;
+  status: PhaseStatus;
+  isGateMilestone: boolean;
+  isTriggerForPayment: boolean;
+  verifiedBySiteEng: boolean;
+  siteEngRemarks?: string | null;
+  siteEngVerifiedAt?: Date | string | null;
+  phase?: PhaseDTO;
+  payments?: PaymentDTO[];
+}
+
+export interface DelayAnalyticsDTO {
+  id: string;
+  phaseId?: string | null;
+  milestoneId?: string | null;
+  plannedDate: Date | string;
+  actualOrCurrentDate: Date | string;
+  delayDays: number;
+  classification: DelayClassification;
+  reason: string;
+  ldApplied: boolean;
+  ldAmount: number;
+  extensionDaysGranted: number;
+  approvedByNodal: boolean;
+}
+
+export interface DocumentDTO {
+  id: string;
+  projectId: string;
+  phaseId?: string | null;
+  milestoneId?: string | null;
+  title: string;
+  category: string;
+  fileUrl: string;
+  version: number;
+  isLatest: boolean;
+  status: PhaseStatus;
+  reviewNotes?: string | null;
+  uploadedById: string;
+  approvedById?: string | null;
+  uploadedBy?: UserDTO;
+  approvedBy?: UserDTO;
+  createdAt: Date | string;
+}
+
+export interface PaymentDTO {
+  id: string;
+  projectId: string;
+  milestoneId?: string | null;
+  title: string;
+  amount: number;
+  status: PaymentStatus;
+  milestoneApproved: boolean;
+  docsComplete: boolean;
+  siteVerified: boolean;
+  dueAmount: number;
+  releasedAmount: number;
+  pendingReason?: string | null;
+  releasedAt?: Date | string | null;
+  milestone?: MilestoneDTO;
+}
+
+export interface CommunicationDTO {
+  id: string;
+  projectId: string;
+  senderId: string;
+  recipientRole?: Role | null;
+  subject: string;
+  message: string;
+  attachments: string[];
+  createdAt: Date | string;
+  sender?: UserDTO;
+}
+
+export interface NotificationDTO {
+  id: string;
+  userId: string;
+  projectId?: string | null;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: Date | string;
+}
+
+export interface PertNodeDTO {
+  id: string;
+  projectId: string;
+  phaseId?: string | null;
+  activityName: string;
+  durationDays: number;
+  earliestStart: number;
+  earliestFinish: number;
+  latestStart: number;
+  latestFinish: number;
+  slack: number;
+  isCritical: boolean;
+  predecessors: string[];
+}
+
+export interface DashboardMetrics {
+  totalProjects: number;
+  activeProjects: number;
+  delayedProjects: number;
+  totalFinancialValue: number;
+  pendingApprovalsCount: number;
+  pendingPaymentsAmount: number;
+  totalLdCalculated: number;
+  totalExtensionsGranted: number;
+}

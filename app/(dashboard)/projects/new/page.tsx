@@ -1,0 +1,183 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function CreateProjectPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    title: "",
+    code: "",
+    description: "",
+    loaNumber: "",
+    loaDate: new Date().toISOString().split("T")[0],
+    contractorName: "",
+    contractorEmail: "",
+    contractValue: "",
+    isEwsProject: false,
+  });
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        router.push(`/projects/${data.id}`);
+      } else {
+        alert(data.error || "Failed to create project shell");
+      }
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-xl font-light text-[#0d253d]">
+          Initiate <span className="font-semibold text-[#533afd]">New Project Shell</span>
+        </h1>
+        <p className="text-xs text-[#64748d]">Step 1: Award of Work (LOA Tender + Corrigendums)</p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="bg-white border border-[#e3e8ee] rounded-xl p-8 shadow-xs space-y-4">
+        <div>
+          <label className="block text-xs font-medium text-[#64748d] mb-1">Project Work Title</label>
+          <input
+            type="text"
+            required
+            value={formData.title}
+            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+            placeholder="e.g. Design, Supply, SITC of Early Warning System at HEP Powerhouse"
+            className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">Project Code</label>
+            <input
+              type="text"
+              required
+              value={formData.code}
+              onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+              placeholder="JKSPDC-HEP-2026-01"
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">LOA Reference Number</label>
+            <input
+              type="text"
+              required
+              value={formData.loaNumber}
+              onChange={(e) => setFormData({ ...formData, loaNumber: e.target.value })}
+              placeholder="LOA/JKSPDC/2026/884"
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">LOA Issue Date</label>
+            <input
+              type="date"
+              required
+              value={formData.loaDate}
+              onChange={(e) => setFormData({ ...formData, loaDate: e.target.value })}
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">Awarded Contract Value (₹)</label>
+            <input
+              type="number"
+              required
+              value={formData.contractValue}
+              onChange={(e) => setFormData({ ...formData, contractValue: e.target.value })}
+              placeholder="25000000"
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">Contractor / Firm Name</label>
+            <input
+              type="text"
+              required
+              value={formData.contractorName}
+              onChange={(e) => setFormData({ ...formData, contractorName: e.target.value })}
+              placeholder="HydroTech Engineering Pvt Ltd"
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">Contractor Contact Email</label>
+            <input
+              type="email"
+              value={formData.contractorEmail}
+              onChange={(e) => setFormData({ ...formData, contractorEmail: e.target.value })}
+              placeholder="projects@hydrotech.in"
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-[#64748d] mb-1">Project Description & Scope Summary</label>
+          <textarea
+            rows={3}
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            placeholder="Detailed scope including mandatory field markings, equipment supply, SITC, and testing..."
+            className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 pt-2">
+          <input
+            type="checkbox"
+            id="ews"
+            checked={formData.isEwsProject}
+            onChange={(e) => setFormData({ ...formData, isEwsProject: e.target.checked })}
+            className="rounded text-[#533afd]"
+          />
+          <label htmlFor="ews" className="text-xs font-medium text-[#0d253d]">
+            This is a Hydro Electric Project (HEP) Early Warning System (EWS) Field Scope
+          </label>
+        </div>
+
+        <div className="pt-4 border-t border-[#e3e8ee] flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="text-xs text-[#64748d] hover:underline px-4 py-2"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={loading}
+            className="bg-[#533afd] text-white text-xs font-medium px-6 py-2.5 rounded-full hover:bg-[#4434d4] transition-all shadow-sm"
+          >
+            {loading ? "Creating Project..." : "Create Project & Setup Default Phases"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -1,26 +1,107 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono);
+  
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-deep: #4434d4;
+  --color-brand-dark: #1c1e54;
+  --color-ink: #0d253d;
+  --color-ink-mute: #64748d;
+  --color-canvas-soft: #f6f9fc;
+  --color-canvas-cream: #f5e9d4;
+  --color-hairline: #e3e8ee;
+  --color-ruby: #ea2261;
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-pill: 9999px;
+  --radius-lg: 0.75rem;
+  --radius-md: 0.5rem;
+  --radius-sm: 0.375rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --background: #ffffff;
+  --foreground: #0d253d;
+  --card: #ffffff;
+  --card-foreground: #0d253d;
+  --popover: #ffffff;
+  --popover-foreground: #0d253d;
+  --primary: #533afd;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f9fc;
+  --secondary-foreground: #0d253d;
+  --muted: #f6f9fc;
+  --muted-foreground: #64748d;
+  --accent: #f6f9fc;
+  --accent-foreground: #533afd;
+  --destructive: #ea2261;
+  --border: #e3e8ee;
+  --input: #a8c3de;
+  --ring: #533afd;
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: #0b1329;
+  --foreground: #f6f9fc;
+  --card: #1c1e54;
+  --card-foreground: #ffffff;
+  --popover: #1c1e54;
+  --popover-foreground: #ffffff;
+  --primary: #533afd;
+  --primary-foreground: #ffffff;
+  --secondary: #273951;
+  --secondary-foreground: #ffffff;
+  --muted: #1c1e54;
+  --muted-foreground: #a8c3de;
+  --accent: #273951;
+  --accent-foreground: #ffffff;
+  --destructive: #ea2261;
+  --border: #273951;
+  --input: #273951;
+  --ring: #533afd;
+}
+
+/* Stripi Gradient Mesh Hero Backdrop */
+.stripi-mesh-bg {
+  background: radial-gradient(at 0% 0%, rgba(245, 233, 212, 0.6) 0px, transparent 50%),
+              radial-gradient(at 50% 0%, rgba(185, 185, 249, 0.5) 0px, transparent 50%),
+              radial-gradient(at 100% 0%, rgba(249, 107, 238, 0.3) 0px, transparent 50%),
+              radial-gradient(at 80% 50%, rgba(83, 58, 253, 0.15) 0px, transparent 50%);
+}
+
+.font-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "ss01";
+  }
 }
