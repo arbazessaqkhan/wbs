@@ -61,7 +61,7 @@ export async function PATCH(
         phase.title,
         priorPhases.map((p) => ({
           title: p.title,
-          status: p.status,
+          status: p.status as any,
           isGatePhase: p.isGatePhase,
           gateApproved: p.gateApproved,
         }))

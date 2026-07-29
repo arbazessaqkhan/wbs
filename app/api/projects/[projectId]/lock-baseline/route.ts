@@ -72,7 +72,7 @@ export async function POST(
           latestFinish: node.latestFinish,
           slack: node.slack,
           isCritical: node.isCritical,
-          predecessors: node.predecessorIds,
+          predecessors: JSON.stringify(node.predecessorIds),
         })),
       }),
     ]);

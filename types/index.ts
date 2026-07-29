@@ -54,6 +54,7 @@ export interface ProjectDTO {
   phases?: PhaseDTO[];
   payments?: PaymentDTO[];
   documents?: DocumentDTO[];
+  communications?: CommunicationDTO[];
   _count?: {
     phases: number;
     payments: number;
