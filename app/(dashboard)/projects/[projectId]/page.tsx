@@ -1,6 +1,6 @@
 "use client";
 
-import { use } from "react";
+import { use, useEffect } from "react";
 import { useState } from "react";
 import { useProjectDetail, useLockBaseline } from "@/hooks/use-projects";
 import { PertChart } from "@/components/projects/pert-chart";
@@ -9,7 +9,12 @@ import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { DelayAnalyticsPanel } from "@/components/delay/delay-analytics-panel";
 import { DocumentVersionTable } from "@/components/documents/document-version-table";
 import { PaymentEligibilityCard } from "@/components/payments/payment-eligibility-card";
-import { ShieldCheck, Lock, Upload, FileText, IndianRupee, MessageSquare, AlertTriangle, Loader2 } from "lucide-react";
+import { WbsProposalForm } from "@/components/projects/wbs-proposal-form";
+import { ProgressUpdateModal } from "@/components/phases/progress-update-modal";
+import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
+import { SiteInspectionModal } from "@/components/site/site-inspection-modal";
+
+import { ShieldCheck, Lock, Upload, FileText, IndianRupee, MessageSquare, AlertTriangle, HardHat, Play, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 
 export default function ProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
@@ -18,7 +23,17 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const { data: project, isLoading, refetch } = useProjectDetail(projectId);
   const lockBaselineMutation = useLockBaseline(projectId);
 
-  const [activeTab, setActiveTab] = useState<"pert" | "phases" | "payments" | "documents" | "delay">("pert");
+  const [activeTab, setActiveTab] = useState<"pert" | "phases" | "payments" | "documents" | "delay" | "actions">("pert");
+  const [userRole, setUserRole] = useState("NODAL_OFFICER");
+
+  useEffect(() => {
+    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
+      const [key, val] = cookie.trim().split("=");
+      if (key && val) acc[key] = decodeURIComponent(val);
+      return acc;
+    }, {});
+    if (cookies.demo_role) setUserRole(cookies.demo_role);
+  }, []);
 
   if (isLoading || !project) {
     return (
@@ -33,6 +48,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       lockBaselineMutation.mutate();
     }
   };
+
+  const isContractor = userRole === "CONTRACTOR";
+  const isNodalOfficer = userRole === "NODAL_OFFICER" || userRole === "ADMIN";
+  const isSiteEng = userRole === "SITE_ENGINEER";
+  const isFinance = userRole === "FINANCE_OFFICER";
+  const isManagement = userRole === "MANAGEMENT";
 
   return (
     <div className="space-y-8">
@@ -51,7 +72,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
 
         <div className="flex items-center gap-3">
-          {!project.baselineLocked ? (
+          {isNodalOfficer && !project.baselineLocked && (
             <button
               onClick={handleLockBaseline}
               disabled={lockBaselineMutation.isPending}
@@ -60,7 +81,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
               <Lock className="w-4 h-4" />
               {lockBaselineMutation.isPending ? "Locking Baseline..." : "Approve WBS & Lock Baseline"}
             </button>
-          ) : (
+          )}
+
+          {project.baselineLocked && (
             <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 px-4 py-2 rounded-full border border-emerald-200">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
               Baseline Locked ({format(new Date(project.baselineLockedAt!), "MMM dd, yyyy")})
@@ -86,10 +109,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           <p className="text-lg font-bold font-tabular text-[#533afd] mt-0.5">{project.phases?.length || 0}</p>
         </div>
         <div className="bg-white border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
-          <span className="text-[10px] text-[#64748d] uppercase font-bold">HEP / EWS Field Scope</span>
-          <p className="text-lg font-bold text-emerald-600 mt-0.5">
-            {project.isEwsProject ? "Active Monitoring" : "Standard Contract"}
-          </p>
+          <span className="text-[10px] text-[#64748d] uppercase font-bold">Active Role Portal Mode</span>
+          <p className="text-sm font-bold text-[#533afd] mt-0.5">{userRole.replace("_", " ")}</p>
         </div>
       </div>
 
@@ -98,6 +119,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         {[
           { id: "pert", label: "PERT Network & CPM", icon: ShieldCheck },
           { id: "phases", label: "Phase Baseline & Progress", icon: Lock },
+          { id: "actions", label: `Interactive ${userRole.replace("_", " ")} Actions`, icon: Play },
           { id: "payments", label: "Milestone Payments", icon: IndianRupee },
           { id: "documents", label: "Documents & Versions", icon: FileText },
           { id: "delay", label: "Delay Attribution & LD Engine", icon: AlertTriangle },
@@ -125,6 +147,51 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
       {activeTab === "phases" && <PhaseTimeline phases={project.phases || []} />}
 
+      {activeTab === "actions" && (
+        <div className="space-y-6">
+          {/* Contractor Specific Actions */}
+          {isContractor && (
+            <>
+              {!project.baselineLocked && (
+                <WbsProposalForm projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
+              )}
+              <ProgressUpdateModal projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
+              <DocumentUploadModal projectId={project.id} userRole={userRole} onSuccess={refetch} />
+            </>
+          )}
+
+          {/* Site Engineer Specific Actions */}
+          {isSiteEng && (
+            <SiteInspectionModal
+              projectId={project.id}
+              milestones={(project.phases || []).flatMap((p) => p.milestones || [])}
+              onSuccess={refetch}
+            />
+          )}
+
+          {/* Nodal Officer Specific Actions */}
+          {isNodalOfficer && (
+            <DelayAnalyticsPanel projectId={project.id} contractValue={project.contractValue} onSuccess={refetch} />
+          )}
+
+          {/* Finance Officer Actions */}
+          {isFinance && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {project.payments?.map((p) => (
+                <PaymentEligibilityCard key={p.id} payment={p} canRelease={true} />
+              ))}
+            </div>
+          )}
+
+          {/* Management / MD Read-Only View */}
+          {isManagement && (
+            <div className="p-8 text-center bg-white border border-[#e3e8ee] rounded-xl text-xs text-[#64748d]">
+              Managing Director Read-Only Mode. Viewing project telemetry, PERT schedule variance, and financial exposure.
+            </div>
+          )}
+        </div>
+      )}
+
       {activeTab === "payments" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {project.payments?.length === 0 ? (
@@ -133,7 +200,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             </div>
           ) : (
             project.payments?.map((payment) => (
-              <PaymentEligibilityCard key={payment.id} payment={payment} canRelease={true} />
+              <PaymentEligibilityCard key={payment.id} payment={payment} canRelease={isFinance || isNodalOfficer} />
             ))
           )}
         </div>

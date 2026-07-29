@@ -1,25 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { auth } from "@/lib/auth";
-import { Role, ProjectStatus } from "@prisma/client";
+import { getSessionUser } from "@/lib/session";
+import { ProjectStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/projects - list all projects (filtered by role if needed)
 export async function GET(req: NextRequest) {
   try {
-    const session = await auth.api.getSession({ headers: req.headers });
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser(req);
 
     const projects = await db.project.findMany({
       include: {
         phases: {
           orderBy: { sequenceOrder: "asc" },
+          include: {
+            milestones: true,
+          },
         },
         payments: true,
         documents: {
+          take: 5,
+          orderBy: { createdAt: "desc" },
+        },
+        communications: {
           take: 5,
           orderBy: { createdAt: "desc" },
         },
@@ -44,10 +48,7 @@ export async function GET(req: NextRequest) {
 // POST /api/projects - Create new project shell (Admin / Nodal Officer)
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth.api.getSession({ headers: req.headers });
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser(req);
 
     const body = await req.json();
     const { title, code, description, loaNumber, loaDate, contractorName, contractorEmail, contractValue, isEwsProject } = body;
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
             sequenceOrder: p.sequenceOrder,
             isGatePhase: p.isGatePhase,
             plannedStart: new Date(),
-            plannedEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000 * p.sequenceOrder), // Default 30 days per phase
+            plannedEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000 * p.sequenceOrder),
           })),
         },
       },

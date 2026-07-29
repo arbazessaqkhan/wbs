@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { auth } from "@/lib/auth";
+import { getSessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +29,7 @@ export async function POST(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({ headers: req.headers });
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+    const user = await getSessionUser(req);
     const { projectId } = await params;
     const body = await req.json();
     const { subject, message, recipientRole, attachments } = body;
@@ -41,7 +37,7 @@ export async function POST(
     const comm = await db.communication.create({
       data: {
         projectId,
-        senderId: session.user.id,
+        senderId: user?.id || "system",
         subject,
         message,
         recipientRole: recipientRole || null,

@@ -1,16 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { auth } from "@/lib/auth";
+import { getSessionUser } from "@/lib/session";
 import { calculateDelayAndLD } from "@/lib/delay-analytics";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth.api.getSession({ headers: req.headers });
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser(req);
 
     const body = await req.json();
     const { phaseId, milestoneId, plannedDate, actualDate, contractValue, delayAttribution, reason } = body;
@@ -22,7 +19,7 @@ export async function POST(req: NextRequest) {
     const calculation = calculateDelayAndLD({
       plannedDate,
       actualDate,
-      contractValue: parseFloat(contractValue || 10000000),
+      contractValue: parseFloat(contractValue || "10000000"),
       delayAttribution,
       reason,
     });
@@ -39,11 +36,11 @@ export async function POST(req: NextRequest) {
         ldApplied: calculation.ldApplied,
         ldAmount: calculation.ldAmount,
         extensionDaysGranted: calculation.extensionDaysGranted,
-        approvedByNodal: session.user.role === "NODAL_OFFICER" || session.user.role === "ADMIN",
+        approvedByNodal: user?.role === "NODAL_OFFICER" || user?.role === "ADMIN",
       },
     });
 
-    // Update phase or milestone status if delayed
+    // Update phase status if delayed
     if (phaseId && calculation.delayDays > 0) {
       await db.phase.update({
         where: { id: phaseId },

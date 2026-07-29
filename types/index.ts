@@ -22,7 +22,7 @@ export interface UserDTO {
   id: string;
   name: string;
   email: string;
-  role: Role;
+  role: string;
   image?: string | null;
   createdAt: string | Date;
 }
@@ -40,7 +40,7 @@ export interface ProjectDTO {
   contractValue: number;
   ldRatePerDay: number;
   maxLdPercentage: number;
-  status: ProjectStatus;
+  status: string;
   baselineLocked: boolean;
   baselineLockedAt?: Date | string | null;
   isEwsProject: boolean;
@@ -66,15 +66,15 @@ export interface ProjectDTO {
 export interface PhaseDTO {
   id: string;
   projectId: string;
-  type: PhaseType;
+  type: string;
   title: string;
   sequenceOrder: number;
   plannedStart: Date | string;
   plannedEnd: Date | string;
   actualStart?: Date | string | null;
   actualEnd?: Date | string | null;
-  status: PhaseStatus;
-  designBy?: DesignProvider | null;
+  status: string;
+  designBy?: string | null;
   isGatePhase: boolean;
   gateApproved: boolean;
   remarks?: string | null;
@@ -90,7 +90,7 @@ export interface MilestoneDTO {
   description?: string | null;
   plannedDate: Date | string;
   actualDate?: Date | string | null;
-  status: PhaseStatus;
+  status: string;
   isGateMilestone: boolean;
   isTriggerForPayment: boolean;
   verifiedBySiteEng: boolean;
@@ -107,7 +107,7 @@ export interface DelayAnalyticsDTO {
   plannedDate: Date | string;
   actualOrCurrentDate: Date | string;
   delayDays: number;
-  classification: DelayClassification;
+  classification: string;
   reason: string;
   ldApplied: boolean;
   ldAmount: number;
@@ -125,7 +125,7 @@ export interface DocumentDTO {
   fileUrl: string;
   version: number;
   isLatest: boolean;
-  status: PhaseStatus;
+  status: string;
   reviewNotes?: string | null;
   uploadedById: string;
   approvedById?: string | null;
@@ -140,7 +140,7 @@ export interface PaymentDTO {
   milestoneId?: string | null;
   title: string;
   amount: number;
-  status: PaymentStatus;
+  status: string;
   milestoneApproved: boolean;
   docsComplete: boolean;
   siteVerified: boolean;
@@ -155,10 +155,10 @@ export interface CommunicationDTO {
   id: string;
   projectId: string;
   senderId: string;
-  recipientRole?: Role | null;
+  recipientRole?: string | null;
   subject: string;
   message: string;
-  attachments: string[];
+  attachments: string;
   createdAt: Date | string;
   sender?: UserDTO;
 }
@@ -185,16 +185,5 @@ export interface PertNodeDTO {
   latestFinish: number;
   slack: number;
   isCritical: boolean;
-  predecessors: string[];
-}
-
-export interface DashboardMetrics {
-  totalProjects: number;
-  activeProjects: number;
-  delayedProjects: number;
-  totalFinancialValue: number;
-  pendingApprovalsCount: number;
-  pendingPaymentsAmount: number;
-  totalLdCalculated: number;
-  totalExtensionsGranted: number;
+  predecessors: string;
 }
