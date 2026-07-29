@@ -1,7 +1,6 @@
 "use client";
 
-import { use, useEffect } from "react";
-import { useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useProjectDetail, useLockBaseline } from "@/hooks/use-projects";
 import { PertChart } from "@/components/projects/pert-chart";
 import { PhaseTimeline } from "@/components/phases/phase-timeline";
@@ -13,8 +12,9 @@ import { WbsProposalForm } from "@/components/projects/wbs-proposal-form";
 import { ProgressUpdateModal } from "@/components/phases/progress-update-modal";
 import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
 import { SiteInspectionModal } from "@/components/site/site-inspection-modal";
+import { can } from "@/lib/rbac";
 
-import { ShieldCheck, Lock, Upload, FileText, IndianRupee, MessageSquare, AlertTriangle, HardHat, Play, Loader2 } from "lucide-react";
+import { ShieldCheck, Lock, FileText, IndianRupee, AlertTriangle, Play, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 
 export default function ProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
@@ -49,10 +49,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
     }
   };
 
-  const isContractor = userRole === "CONTRACTOR";
-  const isNodalOfficer = userRole === "NODAL_OFFICER" || userRole === "ADMIN";
-  const isSiteEng = userRole === "SITE_ENGINEER";
-  const isFinance = userRole === "FINANCE_OFFICER";
+  const canLock = can(userRole, "lockBaseline");
+  const canPropose = can(userRole, "proposeWbs");
+  const canUpdateProgress = can(userRole, "updatePhase");
+  const canUploadDoc = can(userRole, "uploadDocument");
+  const canVerifySite = can(userRole, "verifySite");
+  const canAttributeDelay = can(userRole, "attributeDelay");
+  const canRelease = can(userRole, "releasePayment");
   const isManagement = userRole === "MANAGEMENT";
 
   return (
@@ -72,7 +75,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
 
         <div className="flex items-center gap-3">
-          {isNodalOfficer && !project.baselineLocked && (
+          {canLock && !project.baselineLocked && (
             <button
               onClick={handleLockBaseline}
               disabled={lockBaselineMutation.isPending}
@@ -150,18 +153,20 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       {activeTab === "actions" && (
         <div className="space-y-6">
           {/* Contractor Specific Actions */}
-          {isContractor && (
-            <>
-              {!project.baselineLocked && (
-                <WbsProposalForm projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
-              )}
-              <ProgressUpdateModal projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
-              <DocumentUploadModal projectId={project.id} userRole={userRole} onSuccess={refetch} />
-            </>
+          {canPropose && !project.baselineLocked && (
+            <WbsProposalForm projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
+          )}
+
+          {canUpdateProgress && (
+            <ProgressUpdateModal projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
+          )}
+
+          {canUploadDoc && (
+            <DocumentUploadModal projectId={project.id} userRole={userRole} onSuccess={refetch} />
           )}
 
           {/* Site Engineer Specific Actions */}
-          {isSiteEng && (
+          {canVerifySite && (
             <SiteInspectionModal
               projectId={project.id}
               milestones={(project.phases || []).flatMap((p) => p.milestones || [])}
@@ -170,12 +175,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           )}
 
           {/* Nodal Officer Specific Actions */}
-          {isNodalOfficer && (
+          {canAttributeDelay && (
             <DelayAnalyticsPanel projectId={project.id} contractValue={project.contractValue} onSuccess={refetch} />
           )}
 
           {/* Finance Officer Actions */}
-          {isFinance && (
+          {canRelease && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {project.payments?.map((p) => (
                 <PaymentEligibilityCard key={p.id} payment={p} canRelease={true} />
@@ -183,7 +188,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             </div>
           )}
 
-          {/* Management / MD Read-Only View */}
+          {/* Management / MD / Read-Only View */}
           {isManagement && (
             <div className="p-8 text-center bg-white border border-[#e3e8ee] rounded-xl text-xs text-[#64748d]">
               Managing Director Read-Only Mode. Viewing project telemetry, PERT schedule variance, and financial exposure.
@@ -200,7 +205,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             </div>
           ) : (
             project.payments?.map((payment) => (
-              <PaymentEligibilityCard key={payment.id} payment={payment} canRelease={isFinance || isNodalOfficer} />
+              <PaymentEligibilityCard key={payment.id} payment={payment} canRelease={canRelease} />
             ))
           )}
         </div>

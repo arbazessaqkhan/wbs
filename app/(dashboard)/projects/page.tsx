@@ -1,13 +1,25 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useProjects } from "@/hooks/use-projects";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { FolderKanban, Plus, ArrowRight, Loader2 } from "lucide-react";
 import { format } from "date-fns";
+import { can } from "@/lib/rbac";
 
 export default function ProjectsListPage() {
   const { data: projects = [], isLoading } = useProjects();
+  const [userRole, setUserRole] = useState("NODAL_OFFICER");
+
+  useEffect(() => {
+    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
+      const [key, val] = cookie.trim().split("=");
+      if (key && val) acc[key] = decodeURIComponent(val);
+      return acc;
+    }, {});
+    if (cookies.demo_role) setUserRole(cookies.demo_role);
+  }, []);
 
   if (isLoading) {
     return (
@@ -16,6 +28,8 @@ export default function ProjectsListPage() {
       </div>
     );
   }
+
+  const canCreate = can(userRole, "createProject");
 
   return (
     <div className="space-y-8">
@@ -27,12 +41,14 @@ export default function ProjectsListPage() {
           <p className="text-xs text-[#64748d]">All awarded works, LOA references, and lifecycle execution status</p>
         </div>
 
-        <Link
-          href="/projects/new"
-          className="bg-[#533afd] text-white text-xs font-medium px-4 py-2 rounded-full hover:bg-[#4434d4] transition-all shadow-sm flex items-center gap-2"
-        >
-          <Plus className="w-4 h-4" /> Initiate New Project
-        </Link>
+        {canCreate && (
+          <Link
+            href="/projects/new"
+            className="bg-[#533afd] text-white text-xs font-medium px-4 py-2 rounded-full hover:bg-[#4434d4] transition-all shadow-sm flex items-center gap-2"
+          >
+            <Plus className="w-4 h-4" /> Initiate New Project
+          </Link>
+        )}
       </div>
 
       <div className="bg-white border border-[#e3e8ee] rounded-xl overflow-hidden shadow-xs">
@@ -42,7 +58,7 @@ export default function ProjectsListPage() {
 
         {projects.length === 0 ? (
           <div className="p-12 text-center text-xs text-[#64748d]">
-            No projects registered yet. Click "Initiate New Project" to create the first project shell.
+            No projects registered yet.{canCreate ? ' Click "Initiate New Project" to create the first project shell.' : ""}
           </div>
         ) : (
           <div className="overflow-x-auto">

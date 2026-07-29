@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 import { ProjectStatus } from "@prisma/client";
 import { calculatePertNetwork } from "@/lib/pert";
 
@@ -11,7 +11,8 @@ export async function POST(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const user = await getSessionUser(req);
+    const { user, forbidden } = await requireRole(req, "lockBaseline");
+    if (forbidden) return forbidden;
     const { projectId } = await params;
 
     const project = await db.project.findUnique({

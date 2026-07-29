@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, requireRole } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,8 @@ export async function POST(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const user = await getSessionUser(req);
+    const { user, forbidden } = await requireRole(req, "createPayment");
+    if (forbidden) return forbidden;
     const { projectId } = await params;
     const body = await req.json();
 

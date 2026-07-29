@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, requireRole } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +65,8 @@ export async function PUT(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const user = await getSessionUser(req);
+    const { user, forbidden } = await requireRole(req, "editProject");
+    if (forbidden) return forbidden;
     const { projectId } = await params;
     const body = await req.json();
 
@@ -77,5 +78,33 @@ export async function PUT(
     return NextResponse.json(updated);
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to update project" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ projectId: string }> }
+) {
+  try {
+    const { user, forbidden } = await requireRole(req, "deleteProject");
+    if (forbidden) return forbidden;
+
+    const { projectId } = await params;
+
+    // Delete cascading items in transaction
+    await db.$transaction([
+      db.pertNode.deleteMany({ where: { projectId } }),
+      db.payment.deleteMany({ where: { projectId } }),
+      db.document.deleteMany({ where: { projectId } }),
+      db.communication.deleteMany({ where: { projectId } }),
+      db.milestone.deleteMany({ where: { phase: { projectId } } }),
+      db.delayAnalytics.deleteMany({ where: { phase: { projectId } } }),
+      db.phase.deleteMany({ where: { projectId } }),
+      db.project.delete({ where: { id: projectId } }),
+    ]);
+
+    return NextResponse.json({ message: "Project and all associated data deleted successfully" });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || "Failed to delete project" }, { status: 500 });
   }
 }

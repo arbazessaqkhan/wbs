@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ShieldAlert, Sparkles, UserCheck } from "lucide-react";
+import { Lock, Mail, ShieldAlert, Sparkles, UserCheck, Shield } from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -52,19 +52,26 @@ export default function LoginPage() {
       <div className="bg-[#f6f9fc] border border-[#b9b9f9] rounded-xl p-4 space-y-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4434d4]">
           <Sparkles className="w-3.5 h-3.5 text-[#533afd]" />
-          <span>Quick Demo Access (Select Role to Login Immediately)</span>
+          <span>Quick Demo Access (Select Role to Login)</span>
         </div>
         <p className="text-[11px] text-[#64748d]">
-          Click any role below to pre-fill session data and access that specific dashboard:
+          Click any role below to switch session role and test specific workspace:
         </p>
 
         <div className="grid grid-cols-1 gap-1.5 pt-1">
           <button
             type="button"
+            onClick={() => handleDemoLogin("ADMIN")}
+            className="w-full bg-[#4527a0] text-white text-xs font-semibold py-2 rounded-full hover:bg-[#311b92] transition-all flex items-center justify-center gap-2 shadow-xs"
+          >
+            <Shield className="w-3.5 h-3.5 text-purple-200" /> Sign in as Admin (Master CRUDs & User Control)
+          </button>
+          <button
+            type="button"
             onClick={() => handleDemoLogin("NODAL_OFFICER")}
             className="w-full bg-[#533afd] text-white text-xs font-medium py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center justify-center gap-2 shadow-xs"
           >
-            <UserCheck className="w-3.5 h-3.5" /> Sign in as Nodal Officer (Technical & WBS Gatekeeper)
+            <UserCheck className="w-3.5 h-3.5" /> Sign in as Nodal Officer (Technical & Baseline Gatekeeper)
           </button>
           <button
             type="button"
@@ -117,7 +124,7 @@ export default function LoginPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          handleDemoLogin("NODAL_OFFICER");
+          handleDemoLogin("ADMIN");
         }}
         className="space-y-3"
       >
@@ -129,7 +136,7 @@ export default function LoginPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nodal.officer@jkspdc.in"
+              placeholder="admin@jkspdc.in"
               className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg pl-9 pr-4 py-2 text-xs text-[#0d253d]"
             />
           </div>

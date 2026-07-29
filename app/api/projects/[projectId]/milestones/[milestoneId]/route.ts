@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { can } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -10,8 +11,33 @@ export async function PATCH(
 ) {
   try {
     const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+    }
+
     const { milestoneId } = await params;
     const body = await req.json();
+
+    // Check role authorization
+    const isSiteEng = can(user.role, "verifySite");
+    const isNodalOrAdmin = can(user.role, "approveMilestone") || user.role === "ADMIN";
+    const isContractor = user.role === "CONTRACTOR";
+
+    if (body.verifiedBySiteEng !== undefined || body.siteEngRemarks) {
+      if (!isSiteEng && !isNodalOrAdmin) {
+        return NextResponse.json(
+          { error: "Access denied. Only Site Engineers can perform physical site verification." },
+          { status: 403 }
+        );
+      }
+    }
+
+    if (body.status === "APPROVED" && !isNodalOrAdmin) {
+      return NextResponse.json(
+        { error: "Access denied. Only Nodal Officers can approve milestones." },
+        { status: 403 }
+      );
+    }
 
     const updateData: any = {};
     if (body.status) updateData.status = body.status;
@@ -22,7 +48,7 @@ export async function PATCH(
       updateData.verifiedBySiteEng = body.verifiedBySiteEng;
       updateData.siteEngVerifiedAt = body.verifiedBySiteEng ? new Date() : null;
     }
-    if (body.siteEngRemarks) {
+    if (body.siteEngRemarks !== undefined) {
       updateData.siteEngRemarks = body.siteEngRemarks;
     }
 

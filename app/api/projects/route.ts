@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, requireRole } from "@/lib/session";
 import { ProjectStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/projects - list all projects (filtered by role if needed)
+// GET /api/projects — All authenticated roles can list projects
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
@@ -14,19 +14,11 @@ export async function GET(req: NextRequest) {
       include: {
         phases: {
           orderBy: { sequenceOrder: "asc" },
-          include: {
-            milestones: true,
-          },
+          include: { milestones: true },
         },
         payments: true,
-        documents: {
-          take: 5,
-          orderBy: { createdAt: "desc" },
-        },
-        communications: {
-          take: 5,
-          orderBy: { createdAt: "desc" },
-        },
+        documents: { take: 5, orderBy: { createdAt: "desc" } },
+        communications: { take: 5, orderBy: { createdAt: "desc" } },
         _count: {
           select: {
             phases: true,
@@ -45,10 +37,11 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/projects - Create new project shell (Admin / Nodal Officer)
+// POST /api/projects — ADMIN and NODAL_OFFICER only
 export async function POST(req: NextRequest) {
   try {
-    const user = await getSessionUser(req);
+    const { user, forbidden } = await requireRole(req, "createProject");
+    if (forbidden) return forbidden;
 
     const body = await req.json();
     const { title, code, description, loaNumber, loaDate, contractorName, contractorEmail, contractValue, isEwsProject } = body;
@@ -57,10 +50,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required project fields" }, { status: 400 });
     }
 
-    // Default mandatory phases for LOA
     const defaultPhases = [
       { title: "Initial Contractor Submissions & WBS", type: "DOCUMENT_SUBMISSION", sequenceOrder: 1, isGatePhase: false },
-      { title: "Design Stage & Approval", type: "DESIGN", sequenceOrder: 2, isGatePhase: true, designBy: "CONTRACTOR" },
+      { title: "Design Stage & Approval", type: "DESIGN", sequenceOrder: 2, isGatePhase: true },
       { title: "Procurement & Material Approval", type: "PROCUREMENT", sequenceOrder: 3, isGatePhase: false },
       { title: "Supply & Dispatch", type: "SUPPLY", sequenceOrder: 4, isGatePhase: false },
       { title: "Supply, Installation, Testing & Commissioning (SITC)", type: "SITC", sequenceOrder: 5, isGatePhase: true },
@@ -90,9 +82,7 @@ export async function POST(req: NextRequest) {
           })),
         },
       },
-      include: {
-        phases: true,
-      },
+      include: { phases: true },
     });
 
     return NextResponse.json(project, { status: 201 });

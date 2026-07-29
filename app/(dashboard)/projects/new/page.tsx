@@ -1,11 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { can } from "@/lib/rbac";
+import { ShieldAlert } from "lucide-react";
+import Link from "next/link";
 
 export default function CreateProjectPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [userRole, setUserRole] = useState<string | null>(null);
+
+  useEffect(() => {
+    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
+      const [key, val] = cookie.trim().split("=");
+      if (key && val) acc[key] = decodeURIComponent(val);
+      return acc;
+    }, {});
+    setUserRole(cookies.demo_role || "NODAL_OFFICER");
+  }, []);
+
   const [formData, setFormData] = useState({
     title: "",
     code: "",
@@ -17,6 +31,24 @@ export default function CreateProjectPage() {
     contractValue: "",
     isEwsProject: false,
   });
+
+  if (userRole && !can(userRole, "createProject")) {
+    return (
+      <div className="max-w-md mx-auto my-12 bg-amber-50 border border-amber-200 rounded-2xl p-8 text-center space-y-4">
+        <ShieldAlert className="w-12 h-12 text-amber-600 mx-auto" />
+        <h2 className="text-lg font-bold text-amber-900">Access Restricted</h2>
+        <p className="text-xs text-amber-700">
+          Only <strong>Admin</strong> or <strong>Nodal Officer</strong> accounts can initiate new project shells. Your current role is <strong>{userRole.replace("_", " ")}</strong>.
+        </p>
+        <Link
+          href="/projects"
+          className="inline-block bg-[#0d253d] text-white text-xs font-medium px-5 py-2 rounded-full hover:bg-[#1c1e54] transition-all"
+        >
+          Return to Projects Listing
+        </Link>
+      </div>
+    );
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

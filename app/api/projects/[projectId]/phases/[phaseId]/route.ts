@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, requireRole } from "@/lib/session";
 import { canStartPhaseExecution } from "@/lib/state-machine";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,8 @@ export async function PATCH(
   { params }: { params: Promise<{ projectId: string; phaseId: string }> }
 ) {
   try {
-    const user = await getSessionUser(req);
+    const { user, forbidden } = await requireRole(req, "updatePhase");
+    if (forbidden) return forbidden;
     const { projectId, phaseId } = await params;
     const body = await req.json();
 
