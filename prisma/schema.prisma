@@ -22,6 +22,7 @@ enum ProjectStatus {
   BASELINE_LOCKED
   IN_PROGRESS
   CLOSURE
+  ARCHIVED
 }
 
 enum PhaseType {
@@ -83,6 +84,8 @@ model User {
   emailVerified Boolean         @default(false)
   image         String?
   role          String          @default("CONTRACTOR")
+  isActive      Boolean         @default(true)
+  isArchived    Boolean         @default(false)
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
@@ -169,6 +172,9 @@ model Project {
   ewsTriggerTested    Boolean    @default(false)
   ewsThresholdLevel   Float?
 
+  isArchived       Boolean       @default(false)
+  archivedAt       DateTime?
+
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -182,6 +188,7 @@ model Project {
 
   @@index([status])
   @@index([code])
+  @@index([isArchived])
 }
 
 model Phase {

@@ -1,51 +1,62 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { auth } from "@/lib/auth";
 import { CAN } from "@/lib/rbac";
 
 /**
- * Gets the current user identity from either:
- * 1. A real better-auth session cookie (production login)
- * 2. A demo_role / demo_name cookie (demo mode)
- *
- * Returns null only if neither exists.
+ * Gets the current user identity from:
+ * 1. req.cookies (NextRequest)
+ * 2. next/headers cookies() store
+ * 3. better-auth session
  */
 export async function getSessionUser(req: NextRequest) {
-  // Try real auth session first
+  // 1. Try NextRequest built-in cookies
+  let demoRole = req.cookies.get("demo_role")?.value;
+  let demoName = req.cookies.get("demo_name")?.value;
+
+  // 2. Try async next/headers cookies() as fallback
+  if (!demoRole) {
+    try {
+      const cookieStore = await cookies();
+      demoRole = cookieStore.get("demo_role")?.value;
+      demoName = cookieStore.get("demo_name")?.value;
+    } catch (_) {}
+  }
+
+  // 3. Try header split fallback
+  if (!demoRole) {
+    const cookieHeader = req.headers.get("cookie") || "";
+    const parsed = Object.fromEntries(
+      cookieHeader.split(";").map((c) => {
+        const [k, ...v] = c.trim().split("=");
+        return [k, decodeURIComponent(v.join("="))];
+      })
+    );
+    demoRole = parsed.demo_role;
+    demoName = parsed.demo_name;
+  }
+
+  if (demoRole) {
+    return {
+      id: `demo-${demoRole}`,
+      name: demoName || demoRole,
+      email: `${demoRole.toLowerCase().replace(/_/g, ".")}@jkspdc.in`,
+      role: demoRole,
+    };
+  }
+
+  // Fall back to real better-auth session
   try {
     const session = await auth.api.getSession({ headers: req.headers });
     if (session?.user) return session.user;
-  } catch (_) {
-    // ignore auth errors in demo mode
-  }
-
-  // Fall back to demo cookies
-  const cookieHeader = req.headers.get("cookie") || "";
-  const cookies = Object.fromEntries(
-    cookieHeader.split(";").map((c) => {
-      const [k, ...v] = c.trim().split("=");
-      return [k, decodeURIComponent(v.join("="))];
-    })
-  );
-
-  if (cookies.demo_role) {
-    return {
-      id: `demo-${cookies.demo_role}`,
-      name: cookies.demo_name || cookies.demo_role,
-      email: `${cookies.demo_role.toLowerCase().replace(/_/g, ".")}@jkspdc.in`,
-      role: cookies.demo_role,
-    };
-  }
+  } catch (_) {}
 
   return null;
 }
 
 /**
  * Server-side role guard.
- * Returns the user if they have the required permission, or a 403 response.
- *
- * Usage in API route:
- *   const { user, forbidden } = await requireRole(req, "createProject");
- *   if (forbidden) return forbidden;
+ * Returns the user if allowed, or a 403 / 401 response.
  */
 export async function requireRole(
   req: NextRequest,
@@ -61,6 +72,11 @@ export async function requireRole(
         { status: 401 }
       ),
     };
+  }
+
+  // ADMIN always has full access to all system endpoints
+  if (user.role === "ADMIN") {
+    return { user, forbidden: null };
   }
 
   const allowedRoles = CAN[action] || [];

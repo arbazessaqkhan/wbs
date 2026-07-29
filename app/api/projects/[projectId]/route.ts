@@ -60,15 +60,49 @@ export async function GET(
   }
 }
 
+// PUT /api/projects/[projectId] - Update project metadata or Archive/Restore
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const { user, forbidden } = await requireRole(req, "editProject");
-    if (forbidden) return forbidden;
     const { projectId } = await params;
     const body = await req.json();
+
+    // Check action type for RBAC
+    if (body.action === "archive") {
+      const { user, forbidden } = await requireRole(req, "archiveProject");
+      if (forbidden) return forbidden;
+
+      const archived = await db.project.update({
+        where: { id: projectId },
+        data: {
+          isArchived: true,
+          archivedAt: new Date(),
+          status: "ARCHIVED",
+        },
+      });
+      return NextResponse.json(archived);
+    }
+
+    if (body.action === "restore") {
+      const { user, forbidden } = await requireRole(req, "restoreProject");
+      if (forbidden) return forbidden;
+
+      const restored = await db.project.update({
+        where: { id: projectId },
+        data: {
+          isArchived: false,
+          archivedAt: null,
+          status: "AWARD",
+        },
+      });
+      return NextResponse.json(restored);
+    }
+
+    // Standard edit
+    const { user, forbidden } = await requireRole(req, "editProject");
+    if (forbidden) return forbidden;
 
     const updated = await db.project.update({
       where: { id: projectId },
@@ -81,6 +115,7 @@ export async function PUT(
   }
 }
 
+// DELETE /api/projects/[projectId] - Hard permanent delete (Admin only)
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ projectId: string }> }
@@ -91,19 +126,35 @@ export async function DELETE(
 
     const { projectId } = await params;
 
-    // Delete cascading items in transaction
+    // Fetch phase IDs to perform explicit cascading cleanup
+    const phases = await db.phase.findMany({
+      where: { projectId },
+      select: { id: true },
+    });
+    const phaseIds = phases.map((p) => p.id);
+
+    // Delete all related data in transaction
     await db.$transaction([
       db.pertNode.deleteMany({ where: { projectId } }),
+      db.notification.deleteMany({ where: { projectId } }),
+      db.projectUser.deleteMany({ where: { projectId } }),
       db.payment.deleteMany({ where: { projectId } }),
       db.document.deleteMany({ where: { projectId } }),
       db.communication.deleteMany({ where: { projectId } }),
-      db.milestone.deleteMany({ where: { phase: { projectId } } }),
-      db.delayAnalytics.deleteMany({ where: { phase: { projectId } } }),
+      db.delayAnalytics.deleteMany({
+        where: {
+          OR: [
+            { phaseId: { in: phaseIds } },
+            { milestone: { phaseId: { in: phaseIds } } },
+          ],
+        },
+      }),
+      db.milestone.deleteMany({ where: { phaseId: { in: phaseIds } } }),
       db.phase.deleteMany({ where: { projectId } }),
       db.project.delete({ where: { id: projectId } }),
     ]);
 
-    return NextResponse.json({ message: "Project and all associated data deleted successfully" });
+    return NextResponse.json({ message: "Project permanently deleted from system." });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to delete project" }, { status: 500 });
   }

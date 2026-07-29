@@ -10,6 +10,8 @@ export default function CreateProjectPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
+  // State for selected LOA documents
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -55,7 +57,20 @@ export default function CreateProjectPage() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/projects", {
+      const form = new FormData();
+        Object.entries(formData).forEach(([key, value]) => {
+          // Append primitive fields as strings
+          form.append(key, String(value));
+        });
+        // Append selected LOA document files
+        selectedFiles.forEach((file) => {
+          form.append("documents", file);
+        });
+        const res = await fetch("/api/projects", {
+          method: "POST",
+          // Browser will set appropriate multipart/form-data header
+          body: form,
+        });
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
@@ -159,13 +174,21 @@ export default function CreateProjectPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-[#64748d] mb-1">Contractor Contact Email</label>
-            <input
-              type="email"
-              value={formData.contractorEmail}
-              onChange={(e) => setFormData({ ...formData, contractorEmail: e.target.value })}
-              placeholder="projects@hydrotech.in"
-              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-            />
+            {/* LOA Documents Upload */}
+        <div className="mt-4">
+          <label className="block text-xs font-medium text-[#64748d] mb-1">Upload LOA Documents (Tender, Corrigendum, etc.)</label>
+          <input
+            type="file"
+            multiple
+            accept="application/pdf"
+            onChange={(e) => {
+              if (e.target.files) {
+                setSelectedFiles(Array.from(e.target.files));
+              }
+            }}
+            className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+          />
+        </div>
           </div>
         </div>
 

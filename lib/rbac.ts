@@ -20,10 +20,12 @@ export type Role = keyof typeof ROLES;
  * Each key maps to the list of roles that are allowed to perform that action.
  */
 export const CAN: Record<string, string[]> = {
-  // Project lifecycle
+  // Project lifecycle & CRUD
   createProject:    ["ADMIN", "NODAL_OFFICER"],
   editProject:      ["ADMIN", "NODAL_OFFICER"],
-  deleteProject:    ["ADMIN"],
+  archiveProject:   ["ADMIN"],
+  restoreProject:   ["ADMIN"],
+  deleteProject:    ["ADMIN"],  // Hard delete from archive
 
   // Baseline & Schedule
   proposeWbs:       ["CONTRACTOR"],
@@ -31,7 +33,7 @@ export const CAN: Record<string, string[]> = {
 
   // Phase management
   createPhase:      ["NODAL_OFFICER", "ADMIN"],
-  updatePhase:      ["NODAL_OFFICER", "CONTRACTOR"],  // Nodal approves, Contractor updates progress
+  updatePhase:      ["NODAL_OFFICER", "CONTRACTOR"],
   approveGatePhase: ["NODAL_OFFICER"],
 
   // Documents
@@ -50,10 +52,14 @@ export const CAN: Record<string, string[]> = {
   // Delay & LD
   attributeDelay:   ["NODAL_OFFICER"],
 
-  // User management
+  // User management CRUD
   manageUsers:      ["ADMIN"],
+  createUser:       ["ADMIN"],
+  editUser:         ["ADMIN"],
+  archiveUser:      ["ADMIN"],
+  deleteUser:       ["ADMIN"],
 
-  // Read-only (all roles can read)
+  // Read permissions
   readProjects:     ["ADMIN", "NODAL_OFFICER", "CONTRACTOR", "SITE_ENGINEER", "FINANCE_OFFICER", "MANAGEMENT"],
   readAnalytics:    ["ADMIN", "NODAL_OFFICER", "MANAGEMENT"],
   readPayments:     ["ADMIN", "NODAL_OFFICER", "FINANCE_OFFICER", "MANAGEMENT"],
@@ -64,52 +70,20 @@ export const CAN: Record<string, string[]> = {
  */
 export function can(role: string | undefined | null, action: string): boolean {
   if (!role) return false;
+  if (role === "ADMIN") return true;
   return (CAN[action] || []).includes(role);
 }
 
 /**
  * Navigation menu items with role visibility.
- * Used by the sidebar.
  */
 export const NAV_ITEMS = [
-  {
-    name: "Dashboard",
-    href: "/dashboard",
-    roles: ["ALL"],
-  },
-  {
-    name: "Projects",
-    href: "/projects",
-    roles: ["ALL"],
-  },
-  {
-    name: "Milestones",
-    href: "/milestones",
-    roles: ["NODAL_OFFICER", "SITE_ENGINEER", "CONTRACTOR", "ADMIN"],
-  },
-  {
-    name: "Payments & Financials",
-    href: "/payments",
-    roles: ["FINANCE_OFFICER", "NODAL_OFFICER", "MANAGEMENT", "ADMIN"],
-  },
-  {
-    name: "Documents",
-    href: "/documents",
-    roles: ["ALL"],
-  },
-  {
-    name: "Communications",
-    href: "/communications",
-    roles: ["ALL"],
-  },
-  {
-    name: "Historical Analytics",
-    href: "/analytics",
-    roles: ["MANAGEMENT", "NODAL_OFFICER", "ADMIN"],
-  },
-  {
-    name: "User & Master Mgmt",
-    href: "/admin",
-    roles: ["ADMIN"],
-  },
+  { name: "Dashboard", href: "/dashboard", roles: ["ALL"] },
+  { name: "Projects", href: "/projects", roles: ["ALL"] },
+  { name: "Milestones", href: "/milestones", roles: ["NODAL_OFFICER", "SITE_ENGINEER", "CONTRACTOR", "ADMIN"] },
+  { name: "Payments & Financials", href: "/payments", roles: ["FINANCE_OFFICER", "NODAL_OFFICER", "MANAGEMENT", "ADMIN"] },
+  { name: "Documents", href: "/documents", roles: ["ALL"] },
+  { name: "Communications", href: "/communications", roles: ["ALL"] },
+  { name: "Historical Analytics", href: "/analytics", roles: ["MANAGEMENT", "NODAL_OFFICER", "ADMIN"] },
+  { name: "Administration", href: "/admin", roles: ["ADMIN"] },
 ] as const;
