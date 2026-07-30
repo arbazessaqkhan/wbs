@@ -1,0 +1,194 @@
+"use client";
+
+import { useState } from "react";
+import { ProjectDTO } from "@/types";
+import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, FileText, Calendar, MessageSquare, Loader2 } from "lucide-react";
+import { format } from "date-fns";
+
+interface NodalWbsReviewCardProps {
+  project: ProjectDTO;
+  onSuccess?: () => void;
+}
+
+export function NodalWbsReviewCard({ project, onSuccess }: NodalWbsReviewCardProps) {
+  const [feedback, setFeedback] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleDecision = async (agreed: boolean) => {
+    setLoading(true);
+    setError(null);
+    setActionSuccess(null);
+
+    try {
+      const res = await fetch(`/api/projects/${project.id}/wbs-agree`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agreed, feedback }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to process WBS decision");
+
+      setActionSuccess(
+        agreed
+          ? "WBS Baseline Schedule Agreed & Baseline Locked successfully! PERT Chart generated."
+          : "WBS Revision request sent to Contractor."
+      );
+      if (onSuccess) onSuccess();
+    } catch (err: any) {
+      setError(err.message || "Failed to process WBS decision");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const isLocked = project.baselineLocked;
+  const wbsStatus = project.wbsStatus || (isLocked ? "AGREED_AND_LOCKED" : "NOT_SUBMITTED");
+
+  return (
+    <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#e3e8ee] pb-4">
+        <div>
+          <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider">
+            Nodal Officer Baseline Approval Gate
+          </span>
+          <h3 className="text-sm font-semibold text-[#0d253d]">Contractor WBS Workflow & Timeline Agreement</h3>
+          <p className="text-xs text-[#64748d]">
+            Review contractor proposed timelines and submitted documents against LOA requirements before locking baseline.
+          </p>
+        </div>
+
+        <div>
+          {isLocked ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> WBS Agreed & Baseline Locked
+            </span>
+          ) : wbsStatus === "REVISION_REQUESTED" ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-600" /> Revision Requested from Contractor
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+              <Calendar className="w-4 h-4 text-blue-600" /> Pending Nodal Agreement
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Proposed Phases & Timelines Table */}
+      <div className="space-y-3">
+        <h4 className="text-xs font-bold text-[#0d253d] uppercase tracking-wider">Proposed Phase Breakdown</h4>
+        <div className="divide-y divide-[#e3e8ee] border border-[#e3e8ee] rounded-lg overflow-hidden">
+          {project.phases?.map((phase, idx) => (
+            <div key={phase.id} className="p-3 bg-[#f6f9fc] flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-3">
+                <span className="w-5 h-5 rounded-full bg-[#1c1e54] text-white text-[10px] font-bold flex items-center justify-center">
+                  {idx + 1}
+                </span>
+                <div>
+                  <span className="font-semibold text-[#0d253d]">{phase.title}</span>
+                  <span className="text-[10px] text-[#64748d] block font-mono">Type: {phase.type}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4 text-[11px]">
+                <div className="bg-white px-2.5 py-1 rounded border border-[#e3e8ee]">
+                  <span className="text-[9px] text-[#64748d] block">Planned Start</span>
+                  <span className="font-mono text-[#0d253d]">
+                    {phase.plannedStart ? format(new Date(phase.plannedStart), "MMM dd, yyyy") : "N/A"}
+                  </span>
+                </div>
+                <div className="bg-white px-2.5 py-1 rounded border border-[#e3e8ee]">
+                  <span className="text-[9px] text-[#64748d] block">Planned Completion</span>
+                  <span className="font-mono text-[#0d253d]">
+                    {phase.plannedEnd ? format(new Date(phase.plannedEnd), "MMM dd, yyyy") : "N/A"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Uploaded Supporting Documents */}
+      <div className="space-y-2">
+        <h4 className="text-xs font-bold text-[#0d253d] uppercase tracking-wider">Submitted Contract Documents</h4>
+        {project.documents && project.documents.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {project.documents.map((doc) => (
+              <a
+                key={doc.id}
+                href={doc.fileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="p-2.5 bg-white border border-[#e3e8ee] hover:border-[#533afd] rounded-lg text-xs flex items-center justify-between group transition-all"
+              >
+                <div className="flex items-center gap-2 overflow-hidden">
+                  <FileText className="w-4 h-4 text-[#533afd] shrink-0" />
+                  <span className="font-medium text-[#0d253d] truncate group-hover:text-[#533afd]">{doc.title}</span>
+                </div>
+                <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded text-[#64748d] font-mono shrink-0">
+                  {doc.category}
+                </span>
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[#64748d] italic">No submission documents attached yet.</p>
+        )}
+      </div>
+
+      {/* Decision Remarks & Action Buttons */}
+      {!isLocked && (
+        <div className="space-y-4 pt-2 border-t border-[#e3e8ee]">
+          <div>
+            <label className="text-xs font-semibold text-[#0d253d] flex items-center gap-1.5 mb-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[#533afd]" /> Nodal Officer Review Remarks & Feedback
+            </label>
+            <textarea
+              rows={2}
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+              placeholder="Enter contractual observations or justification for agreement/revision request..."
+              className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d]"
+            />
+          </div>
+
+          {actionSuccess && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700 font-medium">
+              {actionSuccess}
+            </div>
+          )}
+
+          {error && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              onClick={() => handleDecision(false)}
+              disabled={loading}
+              className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2"
+            >
+              <XCircle className="w-4 h-4 text-rose-600" />
+              {loading ? "Processing..." : "Disagree & Request Revision"}
+            </button>
+
+            <button
+              onClick={() => handleDecision(true)}
+              disabled={loading}
+              className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+              {loading ? "Locking Baseline..." : "Agree & Lock Baseline Schedule"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

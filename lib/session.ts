@@ -37,12 +37,41 @@ export async function getSessionUser(req: NextRequest) {
   }
 
   if (demoRole) {
-    return {
-      id: `demo-${demoRole}`,
-      name: demoName || demoRole,
-      email: `${demoRole.toLowerCase().replace(/_/g, ".")}@jkspdc.in`,
-      role: demoRole,
-    };
+    const demoUserId = `demo-${demoRole}`;
+    const demoEmail = `${demoRole.toLowerCase().replace(/_/g, ".")}@jkspdc.in`;
+    const name = demoName || demoRole;
+
+    try {
+      const { db } = await import("@/lib/db");
+      let existingUser = await db.user.findFirst({
+        where: { OR: [{ id: demoUserId }, { email: demoEmail }] },
+      });
+
+      if (!existingUser) {
+        existingUser = await db.user.create({
+          data: {
+            id: demoUserId,
+            name,
+            email: demoEmail,
+            role: demoRole,
+          },
+        });
+      }
+
+      return {
+        id: existingUser.id,
+        name: existingUser.name,
+        email: existingUser.email,
+        role: existingUser.role,
+      };
+    } catch (_) {
+      return {
+        id: demoUserId,
+        name,
+        email: demoEmail,
+        role: demoRole,
+      };
+    }
   }
 
   // Fall back to real better-auth session

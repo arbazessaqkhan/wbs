@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PhaseDTO } from "@/types";
-import { Calendar, Save, CheckCircle } from "lucide-react";
+import { Calendar, Save, CheckCircle, UploadCloud, FileText } from "lucide-react";
 
 interface WbsProposalFormProps {
   projectId: string;
@@ -19,6 +19,7 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
       plannedEnd: p.plannedEnd ? new Date(p.plannedEnd).toISOString().split("T")[0] : "",
     }))
   );
+  const [wbsFiles, setWbsFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -46,6 +47,32 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
         });
       }
 
+      // Upload attached documents if any
+      if (wbsFiles.length > 0) {
+        for (const file of wbsFiles) {
+          const formData = new FormData();
+          formData.append("file", file);
+          formData.append("projectId", projectId);
+          formData.append("title", file.name);
+          formData.append("category", "WBS_SCHEDULE");
+
+          await fetch("/api/upload", {
+            method: "POST",
+            body: formData,
+          });
+        }
+      }
+
+      // Update project wbsStatus
+      await fetch(`/api/projects/${projectId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          wbsStatus: "SUBMITTED_FOR_REVIEW",
+          wbsSubmittedAt: new Date().toISOString(),
+        }),
+      });
+
       setSaved(true);
       if (onSuccess) onSuccess();
     } catch (err: any) {
@@ -60,12 +87,12 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
       <div className="flex items-center justify-between">
         <div>
           <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider">Contractor WBS Action</span>
-          <h3 className="text-sm font-semibold text-[#0d253d]">Propose Work Breakdown Schedule (WBS) Planned Dates</h3>
-          <p className="text-xs text-[#64748d]">Propose planned start & completion dates for Nodal Officer baseline review</p>
+          <h3 className="text-sm font-semibold text-[#0d253d]">Propose Work Breakdown Schedule (WBS) & Submission Documents</h3>
+          <p className="text-xs text-[#64748d]">Submit phase-wise planned dates and upload required initial submission documents to Nodal Officer</p>
         </div>
         {saved && (
           <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full flex items-center gap-1 border border-emerald-200">
-            <CheckCircle className="w-3.5 h-3.5" /> WBS Schedule Saved & Submitted
+            <CheckCircle className="w-3.5 h-3.5" /> WBS Schedule & Docs Submitted
           </span>
         )}
       </div>
@@ -107,14 +134,34 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
           ))}
         </div>
 
+        {/* File attachment upload box */}
+        <div className="p-4 border border-dashed border-[#a8c3de] rounded-xl bg-[#f6f9fc] space-y-2">
+          <label className="block text-xs font-semibold text-[#0d253d] flex items-center gap-2">
+            <UploadCloud className="w-4 h-4 text-[#533afd]" /> Attach Submission Documents (WBS File, Quality Plan, Safety Plan, BG)
+          </label>
+          <input
+            type="file"
+            multiple
+            onChange={(e) => {
+              if (e.target.files) {
+                setWbsFiles(Array.from(e.target.files));
+              }
+            }}
+            className="w-full bg-white border border-[#a8c3de] rounded-lg p-2 text-xs text-[#0d253d]"
+          />
+          {wbsFiles.length > 0 && (
+            <p className="text-xs text-[#533afd] font-medium">{wbsFiles.length} file(s) selected for cloud upload</p>
+          )}
+        </div>
+
         <div className="flex justify-end">
           <button
             type="submit"
             disabled={loading}
-            className="bg-[#533afd] text-white text-xs font-semibold px-6 py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2"
+            className="bg-[#533afd] text-white text-xs font-semibold px-6 py-2.5 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2 shadow-sm"
           >
             <Save className="w-3.5 h-3.5" />
-            {loading ? "Saving WBS Schedule..." : "Submit WBS Schedule to Nodal Officer"}
+            {loading ? "Submitting WBS & Documents..." : "Submit WBS Schedule & Documents to Nodal Officer"}
           </button>
         </div>
       </form>

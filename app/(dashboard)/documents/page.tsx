@@ -1,11 +1,24 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { useProjects } from "@/hooks/use-projects";
 import { DocumentVersionTable } from "@/components/documents/document-version-table";
-import { FileText, Loader2 } from "lucide-react";
+import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
+import { FileText, Loader2, UploadCloud, Plus } from "lucide-react";
 
 export default function DocumentsPage() {
-  const { data: projects = [], isLoading } = useProjects();
+  const { data: projects = [], isLoading, refetch } = useProjects();
+  const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
+  const [userRole, setUserRole] = useState("NODAL_OFFICER");
+
+  useEffect(() => {
+    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
+      const [key, val] = cookie.trim().split("=");
+      if (key && val) acc[key] = decodeURIComponent(val);
+      return acc;
+    }, {});
+    if (cookies.demo_role) setUserRole(cookies.demo_role);
+  }, []);
 
   if (isLoading) {
     return (
@@ -26,15 +39,35 @@ export default function DocumentsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs">
         <div>
           <h1 className="text-xl font-light text-[#0d253d]">
-            Project Documents & <span className="font-semibold text-[#533afd]">Version Control Vault</span>
+            Project Documents & <span className="font-semibold text-[#533afd]">Cloud Version Vault</span>
           </h1>
-          <p className="text-xs text-[#64748d]">All submitted tender documents, corrigendums, WBS schedules, designs, and inspection reports</p>
+          <p className="text-xs text-[#64748d]">
+            Centralized cloud storage for LOA tenders, corrigendums, contractor WBS schedules, designs, and EWS certificates
+          </p>
         </div>
+
+        <button
+          onClick={() => setShowUploadModal(true)}
+          className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-3 rounded-full transition-all shadow-sm flex items-center gap-2 shrink-0"
+        >
+          <UploadCloud className="w-4 h-4" />
+          Upload Document Batch to Cloud
+        </button>
       </div>
 
+      {/* Modal Popup */}
+      <DocumentUploadModal
+        isOpen={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        userRole={userRole}
+        onSuccess={() => refetch()}
+      />
+
+      {/* All Uploaded Documents Table */}
       <DocumentVersionTable documents={allDocuments} />
     </div>
   );

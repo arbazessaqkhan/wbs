@@ -43,6 +43,9 @@ export interface ProjectDTO {
   status: string;
   baselineLocked: boolean;
   baselineLockedAt?: Date | string | null;
+  wbsStatus?: string;
+  wbsSubmittedAt?: Date | string | null;
+  wbsFeedback?: string | null;
   isEwsProject: boolean;
   ewsWaterMarked: boolean;
   ewsHooterInstalled: boolean;
@@ -121,8 +124,11 @@ export interface DocumentDTO {
   phaseId?: string | null;
   milestoneId?: string | null;
   title: string;
+  description?: string | null;
   category: string;
   fileUrl: string;
+  fileSize?: number | null;
+  mimeType?: string | null;
   version: number;
   isLatest: boolean;
   status: string;

@@ -3,10 +3,13 @@
 import { use, useEffect, useState } from "react";
 import { useProjectDetail, useLockBaseline } from "@/hooks/use-projects";
 import { PertChart } from "@/components/projects/pert-chart";
+import { GanttChart } from "@/components/projects/gantt-chart";
+import { NodalWbsReviewCard } from "@/components/projects/nodal-wbs-review-card";
 import { PhaseTimeline } from "@/components/phases/phase-timeline";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { DelayAnalyticsPanel } from "@/components/delay/delay-analytics-panel";
 import { DocumentVersionTable } from "@/components/documents/document-version-table";
+import { CloudUploadDropzone } from "@/components/documents/cloud-upload-dropzone";
 import { PaymentEligibilityCard } from "@/components/payments/payment-eligibility-card";
 import { WbsProposalForm } from "@/components/projects/wbs-proposal-form";
 import { ProgressUpdateModal } from "@/components/phases/progress-update-modal";
@@ -14,7 +17,19 @@ import { DocumentUploadModal } from "@/components/documents/document-upload-moda
 import { SiteInspectionModal } from "@/components/site/site-inspection-modal";
 import { can } from "@/lib/rbac";
 
-import { ShieldCheck, Lock, FileText, IndianRupee, AlertTriangle, Play, Loader2 } from "lucide-react";
+import {
+  ShieldCheck,
+  Lock,
+  FileText,
+  IndianRupee,
+  AlertTriangle,
+  Play,
+  Loader2,
+  BarChart3,
+  UploadCloud,
+  CheckSquare,
+  Activity,
+} from "lucide-react";
 import { format } from "date-fns";
 
 export default function ProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
@@ -23,8 +38,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const { data: project, isLoading, refetch } = useProjectDetail(projectId);
   const lockBaselineMutation = useLockBaseline(projectId);
 
-  const [activeTab, setActiveTab] = useState<"pert" | "phases" | "payments" | "documents" | "delay" | "actions">("pert");
+  const [activeTab, setActiveTab] = useState<
+    "pert" | "gantt" | "nodal_review" | "phases" | "payments" | "documents" | "cloud_upload" | "delay" | "actions"
+  >("pert");
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
+  const [showUploadModal, setShowUploadModal] = useState(false);
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -66,6 +84,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           <div className="flex items-center gap-3 mb-1">
             <h1 className="text-xl font-bold text-[#0d253d]">{project.title}</h1>
             <PhaseStatusBadge status={project.status} />
+            {project.isEwsProject && (
+              <span className="text-[10px] uppercase font-extrabold bg-[#533afd] text-white px-2.5 py-0.5 rounded-full tracking-wider">
+                EWS Hydro Project
+              </span>
+            )}
           </div>
           <p className="text-xs text-[#64748d]">
             Code: <span className="font-mono text-[#0d253d] font-semibold">{project.code}</span> · LOA:{" "}
@@ -117,15 +140,46 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
       </div>
 
+      {/* EWS Specific Site Telemetry Bar */}
+      {project.isEwsProject && (
+        <div className="bg-[#1c1e54] text-white p-5 rounded-2xl shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Activity className="w-5 h-5 text-[#533afd]" />
+              <h3 className="text-sm font-bold">Early Warning System (EWS) Field Implementation Status</h3>
+            </div>
+            <span className="text-xs text-slate-300 font-mono">Trigger Threshold: {project.ewsThresholdLevel || 450} meters</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+            <div className={`p-3 rounded-xl border flex items-center justify-between ${project.ewsWaterMarked ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300" : "bg-slate-900/60 border-slate-700 text-slate-400"}`}>
+              <span className="text-xs font-semibold">1. Site Level Marking</span>
+              <span className="text-xs font-bold">{project.ewsWaterMarked ? "✓ COMPLETED" : "PENDING"}</span>
+            </div>
+            <div className={`p-3 rounded-xl border flex items-center justify-between ${project.ewsHooterInstalled ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300" : "bg-slate-900/60 border-slate-700 text-slate-400"}`}>
+              <span className="text-xs font-semibold">2. Auto Alarm Hooter</span>
+              <span className="text-xs font-bold">{project.ewsHooterInstalled ? "✓ INSTALLED" : "PENDING"}</span>
+            </div>
+            <div className={`p-3 rounded-xl border flex items-center justify-between ${project.ewsTriggerTested ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300" : "bg-slate-900/60 border-slate-700 text-slate-400"}`}>
+              <span className="text-xs font-semibold">3. Trigger Level Testing</span>
+              <span className="text-xs font-bold">{project.ewsTriggerTested ? "✓ VERIFIED" : "PENDING"}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Navigation Tabs */}
-      <div className="flex border-b border-[#e3e8ee] gap-8">
+      <div className="flex border-b border-[#e3e8ee] gap-6 overflow-x-auto">
         {[
-          { id: "pert", label: "PERT Network & CPM", icon: ShieldCheck },
-          { id: "phases", label: "Phase Baseline & Progress", icon: Lock },
-          { id: "actions", label: `Interactive ${userRole.replace("_", " ")} Actions`, icon: Play },
-          { id: "payments", label: "Milestone Payments", icon: IndianRupee },
-          { id: "documents", label: "Documents & Versions", icon: FileText },
-          { id: "delay", label: "Delay Attribution & LD Engine", icon: AlertTriangle },
+          { id: "pert", label: "PERT Network (CPM)", icon: ShieldCheck },
+          { id: "gantt", label: "Gantt Timeline", icon: BarChart3 },
+          { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare },
+          { id: "phases", label: "Phase Progress", icon: Lock },
+          { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud },
+          { id: "documents", label: "Document Vault", icon: FileText },
+          { id: "payments", label: "Payments", icon: IndianRupee },
+          { id: "delay", label: "Delay Analytics & LD", icon: AlertTriangle },
+          { id: "actions", label: "Role Actions", icon: Play },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -133,7 +187,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all ${
+              className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all shrink-0 ${
                 isActive
                   ? "border-[#533afd] text-[#533afd] font-semibold"
                   : "border-transparent text-[#64748d] hover:text-[#0d253d]"
@@ -148,7 +202,39 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       {/* Tab Contents */}
       {activeTab === "pert" && <PertChart nodes={project.pertNodes || []} />}
 
+      {activeTab === "gantt" && <GanttChart phases={project.phases || []} />}
+
+      {activeTab === "nodal_review" && <NodalWbsReviewCard project={project} onSuccess={refetch} />}
+
       {activeTab === "phases" && <PhaseTimeline phases={project.phases || []} />}
+
+      {activeTab === "cloud_upload" && (
+        <CloudUploadDropzone projectId={project.id} userRole={userRole} onSuccess={refetch} />
+      )}
+
+      {activeTab === "documents" && <DocumentVersionTable documents={project.documents || []} />}
+
+      {activeTab === "payments" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {project.payments?.length === 0 ? (
+            <div className="col-span-2 p-8 text-center bg-white border border-[#e3e8ee] rounded-xl text-xs text-[#64748d]">
+              No payment milestones created for this project yet.
+            </div>
+          ) : (
+            project.payments?.map((payment) => (
+              <PaymentEligibilityCard key={payment.id} payment={payment} canRelease={canRelease} />
+            ))
+          )}
+        </div>
+      )}
+
+      {activeTab === "delay" && (
+        <DelayAnalyticsPanel
+          projectId={project.id}
+          contractValue={project.contractValue}
+          onSuccess={() => refetch()}
+        />
+      )}
 
       {activeTab === "actions" && (
         <div className="space-y-6">
@@ -162,7 +248,21 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           )}
 
           {canUploadDoc && (
-            <DocumentUploadModal projectId={project.id} userRole={userRole} onSuccess={refetch} />
+            <div>
+              <button
+                onClick={() => setShowUploadModal(true)}
+                className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2"
+              >
+                <UploadCloud className="w-4 h-4" /> Open Cloud Document Batch Uploader
+              </button>
+              <DocumentUploadModal
+                isOpen={showUploadModal}
+                onClose={() => setShowUploadModal(false)}
+                projectId={project.id}
+                userRole={userRole}
+                onSuccess={refetch}
+              />
+            </div>
           )}
 
           {/* Site Engineer Specific Actions */}
@@ -195,30 +295,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             </div>
           )}
         </div>
-      )}
-
-      {activeTab === "payments" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {project.payments?.length === 0 ? (
-            <div className="col-span-2 p-8 text-center bg-white border border-[#e3e8ee] rounded-xl text-xs text-[#64748d]">
-              No payment milestones created for this project yet.
-            </div>
-          ) : (
-            project.payments?.map((payment) => (
-              <PaymentEligibilityCard key={payment.id} payment={payment} canRelease={canRelease} />
-            ))
-          )}
-        </div>
-      )}
-
-      {activeTab === "documents" && <DocumentVersionTable documents={project.documents || []} />}
-
-      {activeTab === "delay" && (
-        <DelayAnalyticsPanel
-          projectId={project.id}
-          contractValue={project.contractValue}
-          onSuccess={() => refetch()}
-        />
       )}
     </div>
   );
