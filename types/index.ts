@@ -137,6 +137,11 @@ export interface DocumentDTO {
   approvedById?: string | null;
   uploadedBy?: UserDTO;
   approvedBy?: UserDTO;
+  isLocked?: boolean;
+  lockedAt?: Date | string | null;
+  isArchived?: boolean;
+  archivedAt?: Date | string | null;
+  hiddenForContractor?: boolean;
   createdAt: Date | string;
 }
 

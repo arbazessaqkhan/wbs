@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useProjects } from "@/hooks/use-projects";
 import { DocumentVersionTable } from "@/components/documents/document-version-table";
 import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
-import { FileText, Loader2, UploadCloud, Plus } from "lucide-react";
+import { FileText, Loader2, UploadCloud } from "lucide-react";
 
 export default function DocumentsPage() {
   const { data: projects = [], isLoading, refetch } = useProjects();
@@ -28,6 +28,9 @@ export default function DocumentsPage() {
     );
   }
 
+  // Upload option only available to Nodal Officer, Contractor, and Admin
+  const canUpload = userRole === "NODAL_OFFICER" || userRole === "CONTRACTOR" || userRole === "ADMIN";
+
   // Flatten documents across all projects
   const allDocuments = projects.flatMap((proj) =>
     (proj.documents || []).map((d) => ({
@@ -50,25 +53,29 @@ export default function DocumentsPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowUploadModal(true)}
-          className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-3 rounded-full transition-all shadow-sm flex items-center gap-2 shrink-0"
-        >
-          <UploadCloud className="w-4 h-4" />
-          Upload Document Batch to Cloud
-        </button>
+        {canUpload && (
+          <button
+            onClick={() => setShowUploadModal(true)}
+            className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-3 rounded-full transition-all shadow-sm flex items-center gap-2 shrink-0"
+          >
+            <UploadCloud className="w-4 h-4" />
+            Upload Document Batch to Cloud
+          </button>
+        )}
       </div>
 
       {/* Modal Popup */}
-      <DocumentUploadModal
-        isOpen={showUploadModal}
-        onClose={() => setShowUploadModal(false)}
-        userRole={userRole}
-        onSuccess={() => refetch()}
-      />
+      {canUpload && (
+        <DocumentUploadModal
+          isOpen={showUploadModal}
+          onClose={() => setShowUploadModal(false)}
+          userRole={userRole}
+          onSuccess={() => refetch()}
+        />
+      )}
 
       {/* All Uploaded Documents Table */}
-      <DocumentVersionTable documents={allDocuments} />
+      <DocumentVersionTable documents={allDocuments} userRole={userRole} onRefresh={() => refetch()} />
     </div>
   );
 }
