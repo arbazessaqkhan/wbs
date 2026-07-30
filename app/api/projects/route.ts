@@ -4,6 +4,7 @@ import { promises as fs } from "fs";
 import { db } from "@/lib/db";
 import { getSessionUser, requireRole } from "@/lib/session";
 import { ProjectStatus } from "@prisma/client";
+import { getStorageProvider } from "@/lib/cloud/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -131,17 +132,15 @@ export async function POST(req: NextRequest) {
 
     // Save uploaded LOA documents if any
     if (files.length > 0) {
-      const uploadDir = path.join(process.cwd(), 'public', 'uploads', project.id);
-      await fs.mkdir(uploadDir, { recursive: true });
+      const storage = await getStorageProvider();
       const docCreates: any[] = [];
       for (const file of files) {
         const arrayBuffer = await file.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
         const timestamp = Date.now();
         const safeName = `${timestamp}-${file.name}`.replace(/\s+/g, '_');
-        const filePath = path.join(uploadDir, safeName);
-        await fs.writeFile(filePath, buffer);
-        const fileUrl = `/uploads/${project.id}/${safeName}`;
+        const key = `${project.id}/${safeName}`;
+        const fileUrl = await storage.upload(key, buffer, file.type || 'application/octet-stream');
         docCreates.push({
           projectId: project.id,
           title: file.name,
@@ -158,55 +157,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message || "Failed to create project" }, { status: 500 });
   }
 }
-  try {
-    const { user, forbidden } = await requireRole(req, "createProject");
-    if (forbidden) return forbidden;
-
-    const body = await req.json();
-    const { title, code, description, loaNumber, loaDate, contractorName, contractorEmail, contractValue, isEwsProject } = body;
-
-    if (!title || !code || !loaNumber || !contractorName || !contractValue) {
-      return NextResponse.json({ error: "Missing required project fields" }, { status: 400 });
-    }
-
-    const defaultPhases = [
-      { title: "Initial Contractor Submissions & WBS", type: "DOCUMENT_SUBMISSION", sequenceOrder: 1, isGatePhase: false },
-      { title: "Design Stage & Approval", type: "DESIGN", sequenceOrder: 2, isGatePhase: true },
-      { title: "Procurement & Material Approval", type: "PROCUREMENT", sequenceOrder: 3, isGatePhase: false },
-      { title: "Supply & Dispatch", type: "SUPPLY", sequenceOrder: 4, isGatePhase: false },
-      { title: "Supply, Installation, Testing & Commissioning (SITC)", type: "SITC", sequenceOrder: 5, isGatePhase: true },
-      { title: "Final Inspection & Closure", type: "FINAL_CLOSURE", sequenceOrder: 6, isGatePhase: false },
-    ];
-
-    const project = await db.project.create({
-      data: {
-        title,
-        code,
-        description,
-        loaNumber,
-        loaDate: new Date(loaDate || Date.now()),
-        contractorName,
-        contractorEmail,
-        contractValue: parseFloat(contractValue),
-        isEwsProject: Boolean(isEwsProject),
-        status: ProjectStatus.AWARD,
-        isArchived: false,
-        phases: {
-          create: defaultPhases.map((p) => ({
-            title: p.title,
-            type: p.type as any,
-            sequenceOrder: p.sequenceOrder,
-            isGatePhase: p.isGatePhase,
-            plannedStart: new Date(),
-            plannedEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000 * p.sequenceOrder),
-          })),
-        },
-      },
-      include: { phases: true },
-    });
-
-    return NextResponse.json(project, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to create project" }, { status: 500 });
-  }
-}
+// Duplicate POST block removed

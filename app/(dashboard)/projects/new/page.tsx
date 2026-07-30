@@ -10,7 +10,6 @@ export default function CreateProjectPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
-  // State for selected LOA documents
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
   useEffect(() => {
@@ -58,22 +57,16 @@ export default function CreateProjectPage() {
 
     try {
       const form = new FormData();
-        Object.entries(formData).forEach(([key, value]) => {
-          // Append primitive fields as strings
-          form.append(key, String(value));
-        });
-        // Append selected LOA document files
-        selectedFiles.forEach((file) => {
-          form.append("documents", file);
-        });
-        const res = await fetch("/api/projects", {
-          method: "POST",
-          // Browser will set appropriate multipart/form-data header
-          body: form,
-        });
+      Object.entries(formData).forEach(([key, value]) => {
+        form.append(key, String(value));
+      });
+      selectedFiles.forEach((file) => {
+        form.append("documents", file);
+      });
+
+      const res = await fetch("/api/projects", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: form,
       });
 
       const data = await res.json();
@@ -99,6 +92,7 @@ export default function CreateProjectPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="bg-white border border-[#e3e8ee] rounded-xl p-8 shadow-xs space-y-4">
+        {/* Project Title */}
         <div>
           <label className="block text-xs font-medium text-[#64748d] mb-1">Project Work Title</label>
           <input
@@ -174,13 +168,25 @@ export default function CreateProjectPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-[#64748d] mb-1">Contractor Contact Email</label>
-            {/* LOA Documents Upload */}
-        <div className="mt-4">
-          <label className="block text-xs font-medium text-[#64748d] mb-1">Upload LOA Documents (Tender, Corrigendum, etc.)</label>
+            <input
+              type="email"
+              value={formData.contractorEmail}
+              onChange={(e) => setFormData({ ...formData, contractorEmail: e.target.value })}
+              placeholder="contact@hydrotech.com"
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            />
+          </div>
+        </div>
+
+        {/* LOA Documents Upload */}
+        <div>
+          <label className="block text-xs font-medium text-[#64748d] mb-1">
+            Upload LOA Documents (Tender, Corrigendum, etc.)
+          </label>
           <input
             type="file"
             multiple
-            accept="application/pdf"
+            accept="application/pdf,.pdf,.doc,.docx"
             onChange={(e) => {
               if (e.target.files) {
                 setSelectedFiles(Array.from(e.target.files));
@@ -188,12 +194,14 @@ export default function CreateProjectPage() {
             }}
             className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
           />
-        </div>
-          </div>
+          {selectedFiles.length > 0 && (
+            <p className="mt-1 text-xs text-[#533afd]">{selectedFiles.length} file(s) selected</p>
+          )}
         </div>
 
+        {/* Description */}
         <div>
-          <label className="block text-xs font-medium text-[#64748d] mb-1">Project Description & Scope Summary</label>
+          <label className="block text-xs font-medium text-[#64748d] mb-1">Project Description &amp; Scope Summary</label>
           <textarea
             rows={3}
             value={formData.description}
@@ -203,6 +211,7 @@ export default function CreateProjectPage() {
           />
         </div>
 
+        {/* EWS Checkbox */}
         <div className="flex items-center gap-2 pt-2">
           <input
             type="checkbox"
@@ -216,6 +225,7 @@ export default function CreateProjectPage() {
           </label>
         </div>
 
+        {/* Actions */}
         <div className="pt-4 border-t border-[#e3e8ee] flex items-center justify-end gap-3">
           <button
             type="button"
