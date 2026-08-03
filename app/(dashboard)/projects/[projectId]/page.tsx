@@ -224,6 +224,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           nodes={project.pertNodes || []}
           projectId={project.id}
           userRole={userRole}
+          isBaselineLocked={Boolean(project.baselineLocked)}
           onRefresh={refetch}
         />
       )}

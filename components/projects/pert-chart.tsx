@@ -20,10 +20,17 @@ interface PertChartProps {
   nodes: PertNodeDTO[];
   projectId?: string;
   userRole?: string;
+  isBaselineLocked?: boolean;
   onRefresh?: () => void;
 }
 
-export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh }: PertChartProps) {
+export function PertChart({
+  nodes,
+  projectId,
+  userRole = "CONTRACTOR",
+  isBaselineLocked = false,
+  onRefresh,
+}: PertChartProps) {
   const [selectedNode, setSelectedNode] = useState<PertNodeDTO | null>(null);
   const [status, setStatus] = useState<string>("IN_PROGRESS");
   const [actualStart, setActualStart] = useState<string>("");
@@ -179,13 +186,13 @@ export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh
     }
   };
 
-  if (!nodes || nodes.length === 0) {
+  if (!isBaselineLocked || !nodes || nodes.length === 0) {
     return (
       <div className="p-8 text-center bg-[#f6f9fc] border border-dashed border-[#e3e8ee] rounded-xl text-xs text-[#64748d] space-y-3">
         <Activity className="w-8 h-8 text-[#a8c3de] mx-auto" />
-        <p className="font-semibold text-[#0d253d]">PERT Network & CPM Chart Not Initialized</p>
+        <p className="font-semibold text-[#0d253d]">PERT Network & CPM Chart Inactive</p>
         <p className="text-[11px] text-[#64748d]">
-          The Critical Path Method (CPM) diagram automatically calculates from project phases & sub-stages in Phase Progress.
+          The Project Baseline is currently unlocked. The Critical Path Method (CPM) diagram will automatically calculate once the baseline is locked and approved by the Nodal Officer or Admin.
         </p>
       </div>
     );
@@ -201,7 +208,7 @@ export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh
             PERT Network & Critical Path Method (CPM)
           </h3>
           <p className="text-xs text-[#64748d]">
-            Reorder nodes, select path types, and hover over node metrics for plain-English definitions
+            Approved baseline schedule metrics — hover over node values for plain-English definitions
           </p>
         </div>
 
@@ -214,6 +221,9 @@ export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh
             <span className="w-3 h-3 rounded-full bg-[#533afd]" />
             <span className="text-[#0d253d] text-[11px]">Non-Critical Path</span>
           </div>
+          <div className="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold border border-emerald-200">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Read-Only Baseline Schedule
+          </div>
         </div>
       </div>
 
@@ -225,85 +235,27 @@ export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh
           return (
             <div key={node.id} className="flex items-center gap-4 shrink-0">
               <div
-                className={`w-72 p-4 rounded-xl border transition-all hover:shadow-md relative ${
+                className={`w-72 p-4 rounded-xl border transition-all relative ${
                   node.isCritical
-                    ? "border-[#ea2261] bg-rose-50/40 hover:bg-rose-50"
-                    : isStageSubNode
-                    ? "border-[#a8c3de] bg-slate-50 hover:bg-white"
-                    : "border-[#533afd]/30 bg-[#533afd]/5 hover:bg-[#533afd]/10"
+                    ? "bg-[#ea2261]/5 border-[#ea2261] shadow-xs"
+                    : "bg-[#f6f9fc] border-[#a8c3de]"
                 }`}
               >
-                {/* Node Controls Top Bar */}
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5">
-                    {/* Left / Right Shift Controls */}
-                    {isContractorOrNodal && !isStageSubNode && (
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          disabled={index === 0 || reordering}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleMoveNode(index, "LEFT");
-                          }}
-                          className="p-0.5 text-slate-400 hover:text-[#533afd] disabled:opacity-30 rounded hover:bg-slate-200"
-                          title="Move Node Left (Earlier Sequence)"
-                        >
-                          <ArrowLeft className="w-3 h-3" />
-                        </button>
-                        <button
-                          disabled={index === sortedNodes.length - 1 || reordering}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleMoveNode(index, "RIGHT");
-                          }}
-                          className="p-0.5 text-slate-400 hover:text-[#533afd] disabled:opacity-30 rounded hover:bg-slate-200"
-                          title="Move Node Right (Later Sequence)"
-                        >
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
+                {/* Node Top Header */}
+                <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#e3e8ee]">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#64748d]">
+                    Node #{index + 1} {isStageSubNode ? "(Sub-Stage)" : "(Phase)"}
+                  </span>
 
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-[#64748d]">
-                      Node #{index + 1} {isStageSubNode ? "(Sub-Stage)" : "(Phase)"}
+                  {node.isCritical && (
+                    <span className="text-[9px] bg-[#ea2261] text-white px-2 py-0.5 rounded-full font-bold">
+                      CRITICAL PATH
                     </span>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    {node.isCritical && (
-                      <span className="text-[9px] bg-[#ea2261] text-white px-2 py-0.5 rounded-full font-bold">
-                        CRITICAL PATH
-                      </span>
-                    )}
-
-                    {/* Delete Node Trigger */}
-                    {isContractorOrNodal && !isStageSubNode && node.phaseId && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteNodeFromCpm(node.phaseId, node.activityName);
-                        }}
-                        className="text-slate-400 hover:text-rose-600 p-0.5 rounded"
-                        title="Delete node from PERT network"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
 
-                {/* Node Title */}
-                <h4
-                  onClick={() => {
-                    if (isContractorOrNodal) {
-                      setSelectedNode(node);
-                      setStatus("IN_PROGRESS");
-                      setActualStart(new Date().toISOString().split("T")[0]);
-                    }
-                  }}
-                  className="text-xs font-bold text-[#0d253d] mb-2 line-clamp-2 cursor-pointer hover:text-[#533afd]"
-                  title="Click to update execution status"
-                >
+                {/* Node Title (Read-Only) */}
+                <h4 className="text-xs font-bold text-[#0d253d] mb-2 line-clamp-2">
                   {node.activityName}
                 </h4>
 

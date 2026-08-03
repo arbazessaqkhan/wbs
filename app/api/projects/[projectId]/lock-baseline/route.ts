@@ -26,6 +26,11 @@ export async function POST(
         );
       }
 
+      // Delete all PERT nodes for this project when baseline is unlocked
+      await db.pertNode.deleteMany({
+        where: { projectId },
+      });
+
       await db.project.update({
         where: { id: projectId },
         data: {

@@ -104,7 +104,7 @@ export async function POST(
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);
-    } catch (_) {}
+    } catch (_) { }
 
     return NextResponse.json(phase, { status: 201 });
   } catch (error: any) {
