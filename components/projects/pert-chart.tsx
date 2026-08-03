@@ -238,7 +238,7 @@ export function PertChart({
                 className={`w-72 p-4 rounded-xl border transition-all relative ${
                   node.isCritical
                     ? "bg-[#ea2261]/5 border-[#ea2261] shadow-xs"
-                    : "bg-[#f6f9fc] border-[#a8c3de]"
+                    : "bg-[#533afd]/5 border-[#533afd] shadow-xs"
                 }`}
               >
                 {/* Node Top Header */}
@@ -247,9 +247,13 @@ export function PertChart({
                     Node #{index + 1} {isStageSubNode ? "(Sub-Stage)" : "(Phase)"}
                   </span>
 
-                  {node.isCritical && (
+                  {node.isCritical ? (
                     <span className="text-[9px] bg-[#ea2261] text-white px-2 py-0.5 rounded-full font-bold">
                       CRITICAL PATH
+                    </span>
+                  ) : (
+                    <span className="text-[9px] bg-[#533afd] text-white px-2 py-0.5 rounded-full font-bold">
+                      NON-CRITICAL
                     </span>
                   )}
                 </div>

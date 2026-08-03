@@ -41,14 +41,13 @@ export async function recalculateProjectCpm(projectId: string) {
   let currentDay = 0;
 
   project.phases.forEach((phase, phaseIdx) => {
+    const hasDates = Boolean(phase.plannedStart && phase.plannedEnd);
     const pStartObj = phase.plannedStart ? new Date(phase.plannedStart) : new Date();
-    const pEndObj = phase.plannedEnd
-      ? new Date(phase.plannedEnd)
-      : new Date(pStartObj.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const pEndObj = phase.plannedEnd ? new Date(phase.plannedEnd) : pStartObj;
 
-    const pStart = pStartObj.getTime();
-    const pEnd = pEndObj.getTime();
-    const phaseDuration = Math.max(1, Math.ceil((pEnd - pStart) / (1000 * 60 * 60 * 24)));
+    const phaseDuration = hasDates
+      ? Math.max(0, Math.ceil((new Date(phase.plannedEnd!).getTime() - new Date(phase.plannedStart!).getTime()) / (1000 * 60 * 60 * 24)))
+      : 0;
 
     const prevPhaseId = phaseIdx > 0 ? [project.phases[phaseIdx - 1].id] : [];
 
