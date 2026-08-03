@@ -180,7 +180,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       <div className="flex border-b border-[#e3e8ee] gap-6 overflow-x-auto">
         {[
           { id: "phases", label: "Phase Progress", icon: Activity },
-          { id: "pert", label: "PERT Network (CPM)", icon: ShieldCheck },
+          { id: "pert", label: "PERT & Gantt Schedule (CPM)", icon: ShieldCheck },
           { id: "gantt", label: "Gantt Timeline", icon: BarChart3 },
           { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare },
           { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud },
@@ -220,13 +220,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       )}
 
       {activeTab === "pert" && (
-        <PertChart
-          nodes={project.pertNodes || []}
-          projectId={project.id}
-          userRole={userRole}
-          isBaselineLocked={Boolean(project.baselineLocked)}
-          onRefresh={refetch}
-        />
+        <div className="space-y-6">
+          <GanttChart phases={project.phases || []} />
+          <PertChart
+            nodes={project.pertNodes || []}
+            projectId={project.id}
+            userRole={userRole}
+            isBaselineLocked={Boolean(project.baselineLocked)}
+            onRefresh={refetch}
+          />
+        </div>
       )}
 
       {activeTab === "gantt" && <GanttChart phases={project.phases || []} />}

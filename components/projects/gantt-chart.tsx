@@ -1,8 +1,8 @@
 "use client";
 
 import { PhaseDTO } from "@/types";
-import { format, differenceInDays } from "date-fns";
-import { Calendar, CheckCircle2, Clock, AlertCircle } from "lucide-react";
+import { format } from "date-fns";
+import { BarChart3, CheckCircle2, AlertCircle } from "lucide-react";
 
 interface GanttChartProps {
   phases: PhaseDTO[];
@@ -18,91 +18,163 @@ export function GanttChart({ phases }: GanttChartProps) {
   }
 
   // Calculate project overall timeline range
-  const startDates = phases.map((p) =>
-    p.plannedStart ? new Date(p.plannedStart).getTime() : new Date().getTime()
-  );
-  const endDates = phases.map((p) =>
-    p.plannedEnd ? new Date(p.plannedEnd).getTime() : new Date().getTime() + 30 * 24 * 60 * 60 * 1000
-  );
-  const minStart = Math.min(...startDates);
-  const maxEnd = Math.max(...endDates);
+  const validStartDates = phases.filter((p) => p.plannedStart).map((p) => new Date(p.plannedStart!).getTime());
+  const validEndDates = phases.filter((p) => p.plannedEnd).map((p) => new Date(p.plannedEnd!).getTime());
+
+  const minStart = validStartDates.length > 0 ? Math.min(...validStartDates) : new Date().getTime();
+  const maxEnd = validEndDates.length > 0 ? Math.max(...validEndDates) : minStart + 30 * 24 * 60 * 60 * 1000;
   const totalDays = Math.max(1, Math.ceil((maxEnd - minStart) / (1000 * 60 * 60 * 24)));
 
+  const startStr = validStartDates.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
+  const endStr = validEndDates.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
+
+  // Calculate duration metrics
+  const phaseMetrics = phases.map((phase) => {
+    const hasDates = Boolean(phase.plannedStart && phase.plannedEnd);
+    const durationDays = hasDates
+      ? Math.max(0, Math.ceil((new Date(phase.plannedEnd!).getTime() - new Date(phase.plannedStart!).getTime()) / (1000 * 60 * 60 * 24)))
+      : 0;
+    return {
+      phase,
+      durationDays,
+      hasDates,
+    };
+  });
+
+  const totalCalculatedDays = phaseMetrics.reduce((sum, item) => sum + item.durationDays, 0);
+
   return (
-    <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6 overflow-x-auto">
-      <div className="flex items-center justify-between">
+    <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-5 overflow-x-auto">
+      {/* Header & Legend */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h3 className="text-sm font-semibold text-[#0d253d]">Interactive Gantt Schedule Chart</h3>
+          <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-[#533afd]" />
+            Unified Project Single-Line Gantt Schedule
+          </h3>
           <p className="text-xs text-[#64748d]">
-            Phase-wise and task-wise timeline visualization spanning {totalDays} total planned days
+            Single continuous project timeline bar with phase strip line dividers
           </p>
         </div>
-        <div className="flex items-center gap-4 text-xs font-medium">
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-[#533afd]" />
-            <span className="text-[#0d253d]">Planned Timeline</span>
+
+        <div className="flex items-center gap-4 text-xs font-medium shrink-0 flex-wrap">
+          <div className="flex items-center gap-1.5" title="Critical path phase segment">
+            <span className="w-3 h-3 rounded-full bg-[#ea2261]" />
+            <span className="text-[#0d253d] text-[11px]">Critical Path</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-emerald-500" />
-            <span className="text-[#0d253d]">Completed</span>
+          <div className="flex items-center gap-1.5" title="Non-critical path phase segment">
+            <span className="w-3 h-3 rounded-full bg-[#533afd]" />
+            <span className="text-[#0d253d] text-[11px]">Non-Critical Path</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-[#ea2261]" />
-            <span className="text-[#0d253d]">Delayed / Critical</span>
+          <div className="flex items-center gap-1.5" title="Completed phase segment">
+            <span className="w-3 h-3 rounded-full bg-emerald-500" />
+            <span className="text-[#0d253d] text-[11px]">Completed</span>
+          </div>
+          <div className="flex items-center gap-1.5" title="Strip line divider separating adjacent phases">
+            <span className="w-1.5 h-3 bg-[#a8c3de] rounded-full" />
+            <span className="text-[#0d253d] text-[11px]">Phase Strip Divider</span>
           </div>
         </div>
       </div>
 
-      <div className="min-w-[750px] space-y-4">
+      {/* Unified Timeline Section */}
+      <div className="min-w-[700px] space-y-3">
         {/* Date Axis Header */}
-        <div className="flex items-center justify-between text-[10px] font-mono text-[#64748d] border-b border-[#e3e8ee] pb-2 px-2">
-          <span>Start: {format(new Date(minStart), "MMM dd, yyyy")}</span>
-          <span>End: {format(new Date(maxEnd), "MMM dd, yyyy")}</span>
+        <div className="flex items-center justify-between text-[11px] font-mono text-[#64748d] bg-[#f6f9fc] px-3 py-1.5 rounded-lg border border-[#e3e8ee]">
+          <span className="font-semibold text-[#0d253d]">🚀 Project Start: {startStr}</span>
+          <span className="text-xs text-[#533afd] font-sans font-bold">
+            Total Project Lifecycle ({totalDays} Days)
+          </span>
+          <span className="font-semibold text-[#0d253d]">🏁 Completion: {endStr}</span>
         </div>
 
-        {/* Phase Rows */}
-        <div className="space-y-3">
-          {phases.map((phase, idx) => {
-            const pStart = new Date(phase.plannedStart).getTime();
-            const pEnd = new Date(phase.plannedEnd).getTime();
-
-            const offsetDays = Math.max(0, Math.ceil((pStart - minStart) / (1000 * 60 * 60 * 24)));
-            const durationDays = Math.max(1, Math.ceil((pEnd - pStart) / (1000 * 60 * 60 * 24)));
-
-            const leftPct = (offsetDays / totalDays) * 100;
-            const widthPct = Math.min(100 - leftPct, (durationDays / totalDays) * 100);
+        {/* SINGLE CONTINUOUS GANTT LINE BAR WITH STRIP DIVIDERS */}
+        <div className="w-full h-14 bg-slate-100 border border-[#a8c3de] rounded-2xl p-1 flex items-center shadow-inner overflow-hidden">
+          {phaseMetrics.map((item, idx) => {
+            const { phase, durationDays } = item;
+            const flexWeight = totalCalculatedDays > 0 && durationDays > 0 ? durationDays : 1;
 
             const isCompleted = phase.status === "COMPLETED";
-            const isDelayed = phase.status === "DELAYED" || phase.status === "LD_APPLICABLE";
+            const isCritical = phase.pathOverride === "CRITICAL" || (!phase.pathOverride && durationDays > 0);
+            const isNonCritical = phase.pathOverride === "NON_CRITICAL";
+
+            let bgClass = "bg-[#533afd]";
+            if (isCompleted) bgClass = "bg-emerald-500";
+            else if (isCritical && !isNonCritical) bgClass = "bg-[#ea2261]";
+
+            const pStartStr = phase.plannedStart ? format(new Date(phase.plannedStart), "MMM dd") : "N/A";
+            const pEndStr = phase.plannedEnd ? format(new Date(phase.plannedEnd), "MMM dd") : "N/A";
 
             return (
-              <div key={phase.id} className="space-y-1">
-                <div className="flex items-center justify-between text-xs font-medium text-[#0d253d] px-1">
-                  <span className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#1c1e54] text-white text-[9px] font-bold flex items-center justify-center">
-                      {idx + 1}
+              <div key={phase.id} style={{ flex: flexWeight }} className="h-full flex items-center relative">
+                {/* Single Phase Segment Box */}
+                <div
+                  className={`w-full h-full ${bgClass} rounded-xl text-white text-[11px] font-bold flex items-center justify-between px-3 shadow-xs transition-all hover:opacity-95 cursor-pointer overflow-hidden`}
+                  title={`Phase #${phase.sequenceOrder}: ${phase.title}\nPlanned: ${pStartStr} → ${pEndStr}\nDuration: ${durationDays}d`}
+                >
+                  <span className="truncate flex items-center gap-1.5">
+                    <span className="w-4 h-4 rounded-full bg-white/20 text-white text-[9px] flex items-center justify-center shrink-0 font-extrabold">
+                      {phase.sequenceOrder}
                     </span>
-                    {phase.title}
+                    <span className="truncate">{phase.title}</span>
                   </span>
-                  <span className="text-[11px] font-mono text-[#64748d]">
-                    {durationDays} Days ({format(new Date(phase.plannedStart), "MMM dd")} - {format(new Date(phase.plannedEnd), "MMM dd")})
+                  <span className="font-mono text-[10px] bg-white/25 px-1.5 py-0.5 rounded-full shrink-0 ml-1">
+                    {durationDays}d
                   </span>
                 </div>
 
-                {/* Bar track container */}
-                <div className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg h-7 relative overflow-hidden">
-                  <div
-                    style={{ left: `${leftPct}%`, width: `${Math.max(3, widthPct)}%` }}
-                    className={`absolute top-1 bottom-1 rounded-md transition-all flex items-center px-2 text-[10px] font-bold text-white shadow-xs ${
-                      isCompleted
-                        ? "bg-emerald-500"
-                        : isDelayed
-                        ? "bg-[#ea2261]"
-                        : "bg-[#533afd]"
-                    }`}
-                  >
-                    <span className="truncate">{phase.title}</span>
+                {/* STRIP LINE SEPARATING EACH PHASE */}
+                {idx < phases.length - 1 && (
+                  <div className="w-1.5 h-full bg-white shrink-0 mx-0.5 rounded-full shadow-2xs z-10" title="Phase Boundary Strip Line" />
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Phase Breakdown Summary Cards Grid below Single Gantt Line */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2">
+          {phaseMetrics.map((item) => {
+            const { phase, durationDays } = item;
+            const isCompleted = phase.status === "COMPLETED";
+            const isCritical = phase.pathOverride === "CRITICAL" || (!phase.pathOverride && durationDays > 0);
+            const isNonCritical = phase.pathOverride === "NON_CRITICAL";
+
+            let dotColor = "bg-[#533afd]";
+            let badgeText = "NON-CRITICAL";
+            let badgeStyle = "bg-purple-50 text-[#533afd] border-purple-200";
+
+            if (isCompleted) {
+              dotColor = "bg-emerald-500";
+              badgeText = "COMPLETED";
+              badgeStyle = "bg-emerald-50 text-emerald-700 border-emerald-200";
+            } else if (isCritical && !isNonCritical) {
+              dotColor = "bg-[#ea2261]";
+              badgeText = "CRITICAL PATH";
+              badgeStyle = "bg-rose-50 text-[#ea2261] border-rose-200";
+            }
+
+            const pStartStr = phase.plannedStart ? format(new Date(phase.plannedStart), "MMM dd, yyyy") : "N/A";
+            const pEndStr = phase.plannedEnd ? format(new Date(phase.plannedEnd), "MMM dd, yyyy") : "N/A";
+
+            return (
+              <div key={phase.id} className="p-3 bg-[#f6f9fc] border border-[#e3e8ee] rounded-xl space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1.5 overflow-hidden">
+                    <span className={`w-2.5 h-2.5 rounded-full ${dotColor} shrink-0`} />
+                    <span className="text-xs font-bold text-[#0d253d] truncate">
+                      #{phase.sequenceOrder}. {phase.title}
+                    </span>
                   </div>
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-[#64748d]">
+                  <span>Duration: <strong className="text-[#0d253d]">{durationDays}d</strong></span>
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${badgeStyle}`}>
+                    {badgeText}
+                  </span>
+                </div>
+                <div className="text-[10px] text-[#64748d] font-mono border-t border-[#e3e8ee] pt-1">
+                  {pStartStr} → {pEndStr}
                 </div>
               </div>
             );
