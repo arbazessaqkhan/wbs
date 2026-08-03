@@ -67,11 +67,11 @@ export async function PATCH(
         phase.title,
         immediatePredecessor
           ? {
-              title: immediatePredecessor.title,
-              status: immediatePredecessor.status,
-              isGatePhase: immediatePredecessor.isGatePhase,
-              gateApproved: immediatePredecessor.gateApproved,
-            }
+            title: immediatePredecessor.title,
+            status: immediatePredecessor.status,
+            isGatePhase: immediatePredecessor.isGatePhase,
+            gateApproved: immediatePredecessor.gateApproved,
+          }
           : null
       );
 
@@ -81,29 +81,35 @@ export async function PATCH(
     }
 
     const updateData: any = {};
-    if (body.title) updateData.title = body.title;
-    if (body.status) updateData.status = body.status;
-    if (body.nextResponsibleRole) updateData.nextResponsibleRole = body.nextResponsibleRole;
+    if (body.title !== undefined) updateData.title = body.title;
+    if (body.status !== undefined) updateData.status = body.status;
+    if (body.nextResponsibleRole !== undefined) updateData.nextResponsibleRole = body.nextResponsibleRole;
 
-    if (body.plannedStart) updateData.plannedStart = new Date(body.plannedStart);
-    if (body.plannedEnd) updateData.plannedEnd = new Date(body.plannedEnd);
+    const parseDateOrNull = (val: any) => {
+      if (!val) return null;
+      const d = new Date(val);
+      return isNaN(d.getTime()) ? null : d;
+    };
 
-    if (body.actualStart) updateData.actualStart = new Date(body.actualStart);
-    if (body.actualEnd) updateData.actualEnd = new Date(body.actualEnd);
+    if (body.plannedStart !== undefined) updateData.plannedStart = parseDateOrNull(body.plannedStart);
+    if (body.plannedEnd !== undefined) updateData.plannedEnd = parseDateOrNull(body.plannedEnd);
+
+    if (body.actualStart !== undefined) updateData.actualStart = parseDateOrNull(body.actualStart);
+    if (body.actualEnd !== undefined) updateData.actualEnd = parseDateOrNull(body.actualEnd);
 
     // REQUIREMENT 4: 3-Party Independent Proposed Timelines
-    if (body.contractorStart) updateData.contractorStart = new Date(body.contractorStart);
-    if (body.contractorEnd) updateData.contractorEnd = new Date(body.contractorEnd);
+    if (body.contractorStart !== undefined) updateData.contractorStart = parseDateOrNull(body.contractorStart);
+    if (body.contractorEnd !== undefined) updateData.contractorEnd = parseDateOrNull(body.contractorEnd);
 
-    if (body.nodalStart) updateData.nodalStart = new Date(body.nodalStart);
-    if (body.nodalEnd) updateData.nodalEnd = new Date(body.nodalEnd);
+    if (body.nodalStart !== undefined) updateData.nodalStart = parseDateOrNull(body.nodalStart);
+    if (body.nodalEnd !== undefined) updateData.nodalEnd = parseDateOrNull(body.nodalEnd);
 
-    if (body.adminStart) updateData.adminStart = new Date(body.adminStart);
-    if (body.adminEnd) updateData.adminEnd = new Date(body.adminEnd);
+    if (body.adminStart !== undefined) updateData.adminStart = parseDateOrNull(body.adminStart);
+    if (body.adminEnd !== undefined) updateData.adminEnd = parseDateOrNull(body.adminEnd);
 
     if (body.remarks !== undefined) updateData.remarks = body.remarks;
-    if (body.gateApproved !== undefined) updateData.gateApproved = body.gateApproved;
-    if (body.isGatePhase !== undefined) updateData.isGatePhase = body.isGatePhase;
+    if (body.gateApproved !== undefined) updateData.gateApproved = Boolean(body.gateApproved);
+    if (body.isGatePhase !== undefined) updateData.isGatePhase = Boolean(body.isGatePhase);
     if (body.pathOverride !== undefined) updateData.pathOverride = body.pathOverride;
 
     const updatedPhase = await db.phase.update({
@@ -114,7 +120,7 @@ export async function PATCH(
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);
-    } catch (_) {}
+    } catch (_) { }
 
     return NextResponse.json(updatedPhase);
   } catch (error: any) {

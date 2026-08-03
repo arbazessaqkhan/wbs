@@ -26,7 +26,7 @@ import {
   HelpCircle,
   Unlock,
 } from "lucide-react";
-import { format } from "date-fns";
+import { format, addDays } from "date-fns";
 
 interface WbsPhaseManagerProps {
   projectId: string;
@@ -66,6 +66,14 @@ export function WbsPhaseManager({
   const [plannedStart, setPlannedStart] = useState("");
   const [plannedEnd, setPlannedEnd] = useState("");
   const [addingPhase, setAddingPhase] = useState(false);
+
+  // Preset Phase Cards State & Placement Target
+  const [presetCards, setPresetCards] = useState<Array<{ title: string; type: string; isGatePhase: boolean }>>(() => {
+    const initial = workType === "OM_WORKS" ? OM_WORKS_PHASES : CAPITAL_WORKS_PHASES;
+    return initial.map((p) => ({ title: p.title, type: p.type, isGatePhase: p.isGatePhase }));
+  });
+  const [placingPreset, setPlacingPreset] = useState<{ title: string; type: string; isGatePhase: boolean } | null>(null);
+  const [targetSeq, setTargetSeq] = useState<number | null>(null);
 
   // New Sub-Stage Modal State
   const [activeSubStagePhaseId, setActiveSubStagePhaseId] = useState<string | null>(null);
@@ -128,10 +136,21 @@ export function WbsPhaseManager({
     setPhaseTitle("");
     setPhaseType("CUSTOM");
     setIsGatePhase(false);
-    setPathOverride("AUTO");
     setPlannedStart("");
     setPlannedEnd("");
+    setTargetSeq(phases.length + 1);
     setShowAddPhaseModal(true);
+  };
+
+  const handleSelectPresetToPlace = (
+    preset: { title: string; type: string; isGatePhase: boolean },
+    preferredSeq?: number
+  ) => {
+    setPlacingPreset(preset);
+    setPlannedStart("");
+    setPlannedEnd("");
+    setPathOverride("AUTO");
+    setTargetSeq(preferredSeq ?? phases.length + 1);
   };
 
   const handleDropPreset = (e: React.DragEvent) => {
@@ -140,28 +159,23 @@ export function WbsPhaseManager({
     const type = e.dataTransfer.getData("presetType");
     const isGate = e.dataTransfer.getData("isGate") === "true";
     if (title) {
-      setPhaseTitle(title);
-      setPhaseType(type || "CUSTOM");
-      setIsGatePhase(isGate);
-      setPlannedStart("");
-      setPlannedEnd("");
-      setShowAddPhaseModal(true);
+      handleSelectPresetToPlace({ title, type: type || "CUSTOM", isGatePhase: isGate });
     }
   };
 
-  const toggleExpand = (phaseId: string) => {
-    setExpandedPhaseIds((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
-  };
-
-  // Move Phase Sequence Order Up or Down
-  const handleMovePhase = async (phaseIndex: number, direction: "UP" | "DOWN") => {
+  const handleReorderExistingPhase = async (movedPhaseId: string, targetSequence: number) => {
     if (!canManagePhases || isBaselineLocked || reordering) return;
-    const targetIndex = direction === "UP" ? phaseIndex - 1 : phaseIndex + 1;
-    if (targetIndex < 0 || targetIndex >= phases.length) return;
+    const movedPhaseIndex = phases.findIndex((p) => p.id === movedPhaseId);
+    if (movedPhaseIndex === -1) return;
 
     const reorderedList = [...phases];
-    const [movedPhase] = reorderedList.splice(phaseIndex, 1);
-    reorderedList.splice(targetIndex, 0, movedPhase);
+    const [movedPhase] = reorderedList.splice(movedPhaseIndex, 1);
+
+    let insertIndex = targetSequence - 1;
+    if (insertIndex < 0) insertIndex = 0;
+    if (insertIndex > reorderedList.length) insertIndex = reorderedList.length;
+
+    reorderedList.splice(insertIndex, 0, movedPhase);
 
     const phaseOrders = reorderedList.map((p, idx) => ({
       phaseId: p.id,
@@ -185,6 +199,10 @@ export function WbsPhaseManager({
     } finally {
       setReordering(false);
     }
+  };
+
+  const toggleExpand = (phaseId: string) => {
+    setExpandedPhaseIds((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
   };
 
   // Save Phase Title, Dates & Path Selection Edit
@@ -219,10 +237,10 @@ export function WbsPhaseManager({
     }
   };
 
-  // Add Phase
+  // Add Custom Phase directly to WBS Schedule Database
   const handleAddPhase = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phaseTitle) return;
+    if (!phaseTitle.trim()) return;
 
     setAddingPhase(true);
     try {
@@ -230,9 +248,10 @@ export function WbsPhaseManager({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: phaseTitle,
-          type: phaseType,
+          title: phaseTitle.trim(),
+          type: phaseType || "CUSTOM",
           isGatePhase,
+          sequenceOrder: targetSeq || phases.length + 1,
           pathOverride,
           plannedStart: plannedStart || undefined,
           plannedEnd: plannedEnd || undefined,
@@ -242,9 +261,63 @@ export function WbsPhaseManager({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to add phase");
 
-      alert("✅ Phase added to WBS!");
+      alert("✅ Phase added to WBS Schedule!");
       setShowAddPhaseModal(false);
       setPhaseTitle("");
+      setIsGatePhase(false);
+      setTargetSeq(null);
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setAddingPhase(false);
+    }
+  };
+
+  // Add Custom Card to Standard Preset Palette
+  const handleAddCustomPresetCard = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!phaseTitle.trim()) return;
+
+    const newPreset = {
+      title: phaseTitle.trim(),
+      type: phaseType || "CUSTOM",
+      isGatePhase,
+    };
+
+    setPresetCards((prev) => [...prev, newPreset]);
+    setShowAddPhaseModal(false);
+    setPhaseTitle("");
+    setIsGatePhase(false);
+  };
+
+  // Confirm Place Phase into Project WBS Schedule Database
+  const handleConfirmPlacePhase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!placingPreset) return;
+
+    setAddingPhase(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/phases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: placingPreset.title,
+          type: placingPreset.type,
+          isGatePhase: placingPreset.isGatePhase,
+          sequenceOrder: targetSeq || phases.length + 1,
+          pathOverride,
+          plannedStart: plannedStart || undefined,
+          plannedEnd: plannedEnd || undefined,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to place phase in schedule");
+
+      alert("✅ Phase added to WBS Schedule!");
+      setPlacingPreset(null);
+      setTargetSeq(null);
       if (onRefresh) onRefresh();
     } catch (err: any) {
       alert("Error: " + err.message);
@@ -445,7 +518,7 @@ export function WbsPhaseManager({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-            {defaultPresets.map((preset) => (
+            {presetCards.map((preset) => (
               <div
                 key={preset.title}
                 draggable
@@ -454,24 +527,17 @@ export function WbsPhaseManager({
                   e.dataTransfer.setData("presetType", preset.type);
                   e.dataTransfer.setData("isGate", String(preset.isGatePhase));
                 }}
-                onClick={() => {
-                  setPhaseTitle(preset.title);
-                  setPhaseType(preset.type);
-                  setIsGatePhase(preset.isGatePhase);
-                  setPlannedStart("");
-                  setPlannedEnd("");
-                  setShowAddPhaseModal(true);
-                }}
+                onClick={() => handleSelectPresetToPlace(preset)}
                 className="p-2.5 bg-white hover:bg-[#533afd]/5 border border-[#e3e8ee] hover:border-[#533afd] rounded-xl transition-all cursor-pointer shadow-2xs group flex flex-col justify-between text-left h-full"
                 title={`Click or drag to add '${preset.title}' and edit start & completion dates`}
               >
-                {preset.isGatePhase && (
-                  <div className="flex items-center justify-end mb-1">
+                <div className="h-4 flex items-center justify-end mb-1">
+                  {preset.isGatePhase && (
                     <span className="text-[8px] bg-amber-50 text-amber-700 px-1.5 py-0.2 rounded font-bold border border-amber-200">
                       Gate
                     </span>
-                  </div>
-                )}
+                  )}
+                </div>
                 <p className="text-[11px] font-semibold text-[#0d253d] group-hover:text-[#533afd] line-clamp-2 leading-tight">
                   {preset.title}
                 </p>
@@ -517,7 +583,25 @@ export function WbsPhaseManager({
             return (
               <div
                 key={phase.id}
-                className="border border-[#e3e8ee] rounded-2xl bg-white shadow-2xs overflow-hidden transition-all hover:border-[#a8c3de]"
+                draggable={canManagePhases && !isBaselineLocked}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("existingPhaseId", phase.id);
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const title = e.dataTransfer.getData("presetTitle");
+                  const type = e.dataTransfer.getData("presetType");
+                  const isGate = e.dataTransfer.getData("isGate") === "true";
+                  const existingId = e.dataTransfer.getData("existingPhaseId");
+                  if (title) {
+                    handleSelectPresetToPlace({ title, type: type || "CUSTOM", isGatePhase: isGate }, phase.sequenceOrder);
+                  } else if (existingId && existingId !== phase.id) {
+                    handleReorderExistingPhase(existingId, phase.sequenceOrder);
+                  }
+                }}
+                className="border border-[#e3e8ee] rounded-2xl bg-white shadow-2xs overflow-hidden transition-all hover:border-[#533afd]"
               >
                 {/* Phase Main Row */}
                 <div className="p-4 bg-[#f6f9fc]/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -818,13 +902,13 @@ export function WbsPhaseManager({
         </div>
       )}
 
-      {/* ADD PHASE MODAL */}
+      {/* ADD CUSTOM PHASE MODAL */}
       {showAddPhaseModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
               <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#533afd]" /> Add Phase to WBS Schedule
+                <Plus className="w-4 h-4 text-[#533afd]" /> Create Custom Phase in WBS Schedule
               </h3>
               <button onClick={() => setShowAddPhaseModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-4 h-4" />
@@ -832,7 +916,6 @@ export function WbsPhaseManager({
             </div>
 
             <form onSubmit={handleAddPhase} className="space-y-4">
-
               <div>
                 <label className="block text-xs font-semibold text-[#0d253d] mb-1">
                   Phase Title <span className="text-rose-500">*</span>
@@ -845,6 +928,30 @@ export function WbsPhaseManager({
                   placeholder="e.g. Conduct of CEC or Civil Foundation Erection"
                   className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
                 />
+              </div>
+
+              {/* Target Placement Position Selection */}
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Target Sequence Position (Where to Place)
+                </label>
+                <select
+                  value={targetSeq || phases.length + 1}
+                  onChange={(e) => setTargetSeq(Number(e.target.value))}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
+                >
+                  <option value={phases.length + 1}>
+                    ➕ Insert at End (Position #{phases.length + 1})
+                  </option>
+                  <option value={1}>
+                    ⬆️ Insert at Beginning (Position #1)
+                  </option>
+                  {phases.map((p) => (
+                    <option key={p.id} value={p.sequenceOrder}>
+                      📌 Insert Before Position #{p.sequenceOrder}: "{p.title}"
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -911,6 +1018,105 @@ export function WbsPhaseManager({
                   className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
                 >
                   {addingPhase ? "Adding..." : "Add Phase to Schedule"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CONFIGURE & PLACE PRESET PHASE INTO WBS SCHEDULE MODAL */}
+      {placingPreset && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[#533afd]" /> Configure & Place Phase in WBS Schedule
+                </h3>
+                <p className="text-xs text-[#533afd] font-semibold mt-0.5">{placingPreset.title}</p>
+              </div>
+              <button onClick={() => setPlacingPreset(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmPlacePhase} className="space-y-4">
+              {/* Target Placement Position Selection */}
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Target Sequence Position (Where to Place)
+                </label>
+                <select
+                  value={targetSeq || phases.length + 1}
+                  onChange={(e) => setTargetSeq(Number(e.target.value))}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
+                >
+                  <option value={phases.length + 1}>
+                    ➕ Insert at End (Position #{phases.length + 1})
+                  </option>
+                  <option value={1}>
+                    ⬆️ Insert at Beginning (Position #1)
+                  </option>
+                  {phases.map((p) => (
+                    <option key={p.id} value={p.sequenceOrder}>
+                      📌 Insert Before Position #{p.sequenceOrder}: "{p.title}"
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Start</label>
+                  <input
+                    type="date"
+                    value={plannedStart}
+                    onChange={(e) => setPlannedStart(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Completion</label>
+                  <input
+                    type="date"
+                    value={plannedEnd}
+                    onChange={(e) => setPlannedEnd(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  />
+                </div>
+              </div>
+
+              {/* Critical / Non-Critical Path Selection */}
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  CPM Path Type Selection
+                </label>
+                <select
+                  value={pathOverride}
+                  onChange={(e) => setPathOverride(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
+                >
+                  <option value="AUTO">⚙️ Auto-Calculate via CPM Math (Standard)</option>
+                  <option value="CRITICAL">🔴 Force Critical Path (Crimson Red, 0d Float)</option>
+                  <option value="NON_CRITICAL">🔵 Force Non-Critical Path (Purple)</option>
+                </select>
+              </div>
+
+              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPlacingPreset(null)}
+                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingPhase}
+                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
+                >
+                  {addingPhase ? "Placing Phase..." : "Place Phase in WBS Schedule"}
                 </button>
               </div>
             </form>

@@ -71,25 +71,33 @@ export async function POST(
       return NextResponse.json({ error: "Phase title is required" }, { status: 400 });
     }
 
-    // Determine sequence order
+    // Determine sequence order & shift existing phases if inserting at specific position
     const existingPhases = await db.phase.findMany({
       where: { projectId },
-      orderBy: { sequenceOrder: "desc" },
-      take: 1,
+      orderBy: { sequenceOrder: "asc" },
     });
 
-    const nextSeq = body.sequenceOrder || (existingPhases.length > 0 ? existingPhases[0].sequenceOrder + 1 : 1);
+    let targetSeq = Number(body.sequenceOrder);
+    if (!targetSeq || isNaN(targetSeq) || targetSeq > existingPhases.length + 1) {
+      targetSeq = existingPhases.length + 1;
+    } else {
+      const toShift = existingPhases.filter((p) => p.sequenceOrder >= targetSeq);
+      for (const p of toShift) {
+        await db.phase.update({
+          where: { id: p.id },
+          data: { sequenceOrder: p.sequenceOrder + 1 },
+        });
+      }
+    }
 
-    const plannedStart = body.plannedStart ? new Date(body.plannedStart) : new Date();
-    const plannedEnd = body.plannedEnd
-      ? new Date(body.plannedEnd)
-      : new Date(plannedStart.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const plannedStart = body.plannedStart ? new Date(body.plannedStart) : null;
+    const plannedEnd = body.plannedEnd ? new Date(body.plannedEnd) : null;
 
     const phaseData: any = {
       projectId,
       title: body.title,
       type: body.type || "CUSTOM",
-      sequenceOrder: nextSeq,
+      sequenceOrder: targetSeq,
       plannedStart,
       plannedEnd,
       isGatePhase: Boolean(body.isGatePhase),
