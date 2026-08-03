@@ -1,21 +1,21 @@
-import { 
-  Role, 
-  ProjectStatus, 
-  PhaseType, 
-  PhaseStatus, 
-  DelayClassification, 
-  PaymentStatus, 
-  DesignProvider 
+import {
+  Role,
+  ProjectStatus,
+  PhaseType,
+  PhaseStatus,
+  DelayClassification,
+  PaymentStatus,
+  DesignProvider
 } from "@prisma/client";
 
-export { 
-  Role, 
-  ProjectStatus, 
-  PhaseType, 
-  PhaseStatus, 
-  DelayClassification, 
-  PaymentStatus, 
-  DesignProvider 
+export {
+  Role,
+  ProjectStatus,
+  PhaseType,
+  PhaseStatus,
+  DelayClassification,
+  PaymentStatus,
+  DesignProvider
 };
 
 export interface UserDTO {
@@ -51,6 +51,7 @@ export interface ProjectDTO {
   ewsHooterInstalled: boolean;
   ewsTriggerTested: boolean;
   ewsThresholdLevel?: number | null;
+  workType?: string;
   createdAt: Date | string;
   updatedAt: Date | string;
   pertNodes?: PertNodeDTO[];
@@ -76,10 +77,18 @@ export interface PhaseDTO {
   plannedEnd: Date | string;
   actualStart?: Date | string | null;
   actualEnd?: Date | string | null;
+  contractorStart?: Date | string | null;
+  contractorEnd?: Date | string | null;
+  nodalStart?: Date | string | null;
+  nodalEnd?: Date | string | null;
+  adminStart?: Date | string | null;
+  adminEnd?: Date | string | null;
+  nextResponsibleRole?: string | null;
   status: string;
   designBy?: string | null;
   isGatePhase: boolean;
   gateApproved: boolean;
+  pathOverride?: string | null;
   remarks?: string | null;
   milestones?: MilestoneDTO[];
   documents?: DocumentDTO[];
@@ -196,5 +205,6 @@ export interface PertNodeDTO {
   latestFinish: number;
   slack: number;
   isCritical: boolean;
+  pathOverride?: string | null;
   predecessors: string;
 }

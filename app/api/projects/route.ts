@@ -94,14 +94,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required project fields" }, { status: 400 });
     }
 
-    const defaultPhases = [
-      { title: "Initial Contractor Submissions & WBS", type: "DOCUMENT_SUBMISSION", sequenceOrder: 1, isGatePhase: false },
-      { title: "Design Stage & Approval", type: "DESIGN", sequenceOrder: 2, isGatePhase: true },
-      { title: "Procurement & Material Approval", type: "PROCUREMENT", sequenceOrder: 3, isGatePhase: false },
-      { title: "Supply & Dispatch", type: "SUPPLY", sequenceOrder: 4, isGatePhase: false },
-      { title: "Supply, Installation, Testing & Commissioning (SITC)", type: "SITC", sequenceOrder: 5, isGatePhase: true },
-      { title: "Final Inspection & Closure", type: "FINAL_CLOSURE", sequenceOrder: 6, isGatePhase: false },
-    ];
+    const workType = body.workType || "CAPITAL_WORKS";
+    const { getDefaultPhasesForWorkType } = await import("@/lib/wbs-defaults");
+    const presetPhases = getDefaultPhasesForWorkType(workType);
+
+    let runningDate = new Date();
 
     const project = await db.project.create({
       data: {
@@ -114,17 +111,24 @@ export async function POST(req: NextRequest) {
         contractorEmail,
         contractValue: parseFloat(contractValue),
         isEwsProject: Boolean(isEwsProject),
+        workType,
         status: ProjectStatus.AWARD,
         isArchived: false,
         phases: {
-          create: defaultPhases.map(p => ({
-            title: p.title,
-            type: p.type as any,
-            sequenceOrder: p.sequenceOrder,
-            isGatePhase: p.isGatePhase,
-            plannedStart: new Date(),
-            plannedEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000 * p.sequenceOrder),
-          })),
+          create: presetPhases.map((p, idx) => {
+            const pStart = new Date(runningDate);
+            const pEnd = new Date(runningDate.getTime() + p.durationDays * 24 * 60 * 60 * 1000);
+            runningDate = pEnd;
+            return {
+              title: p.title,
+              type: p.type,
+              sequenceOrder: idx + 1,
+              isGatePhase: p.isGatePhase,
+              plannedStart: pStart,
+              plannedEnd: pEnd,
+              nextResponsibleRole: "CONTRACTOR",
+            };
+          }),
         },
       },
       include: { phases: true },

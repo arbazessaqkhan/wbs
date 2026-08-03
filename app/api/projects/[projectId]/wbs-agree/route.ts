@@ -53,75 +53,9 @@ export async function POST(
         },
       });
 
-      // Delete existing pert nodes and regenerate
-      await db.pertNode.deleteMany({ where: { projectId } });
-
-      let currentDay = 0;
-      const totalPhases = project.phases.length;
-
-      // Forward Pass
-      const pertData: Array<{
-        phaseId: string;
-        activityName: string;
-        durationDays: number;
-        earliestStart: number;
-        earliestFinish: number;
-        latestStart?: number;
-        latestFinish?: number;
-        predecessors: string;
-      }> = project.phases.map((phase, idx) => {
-        const start = new Date(phase.plannedStart).getTime();
-        const end = new Date(phase.plannedEnd).getTime();
-        const durationDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
-
-        const es = currentDay;
-        const ef = es + durationDays;
-        currentDay = ef;
-
-        const predecessors = idx > 0 ? JSON.stringify([project.phases[idx - 1].id]) : "[]";
-
-        return {
-          phaseId: phase.id,
-          activityName: phase.title,
-          durationDays,
-          earliestStart: es,
-          earliestFinish: ef,
-          predecessors,
-        };
-      });
-
-      // Backward Pass
-      const projectDuration = currentDay;
-      const nodesToCreate = [];
-
-      for (let i = totalPhases - 1; i >= 0; i--) {
-        const node = pertData[i];
-        const lf = i === totalPhases - 1 ? projectDuration : pertData[i + 1].latestStart!;
-        const ls = lf - node.durationDays;
-        node.latestFinish = lf;
-        node.latestStart = ls;
-
-        const slack = ls - node.earliestStart;
-        const isCritical = slack === 0;
-
-        nodesToCreate.push({
-          projectId,
-          phaseId: node.phaseId,
-          activityName: node.activityName,
-          durationDays: node.durationDays,
-          earliestStart: node.earliestStart,
-          earliestFinish: node.earliestFinish,
-          latestStart: ls,
-          latestFinish: lf,
-          slack,
-          isCritical,
-          predecessors: node.predecessors,
-        });
-      }
-
-      await db.pertNode.createMany({
-        data: nodesToCreate,
-      });
+      // Recalculate CPM / PERT network dynamically from real Phases & Milestones in DB
+      const { recalculateProjectCpm } = await import("@/lib/cpm");
+      await recalculateProjectCpm(projectId);
 
       // Send notification
       await db.notification.create({

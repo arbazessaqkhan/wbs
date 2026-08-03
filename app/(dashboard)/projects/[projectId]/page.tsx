@@ -200,13 +200,28 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       </div>
 
       {/* Tab Contents */}
-      {activeTab === "pert" && <PertChart nodes={project.pertNodes || []} />}
+      {activeTab === "pert" && (
+        <PertChart
+          nodes={project.pertNodes || []}
+          projectId={project.id}
+          userRole={userRole}
+          onRefresh={refetch}
+        />
+      )}
 
       {activeTab === "gantt" && <GanttChart phases={project.phases || []} />}
 
       {activeTab === "nodal_review" && <NodalWbsReviewCard project={project} onSuccess={refetch} />}
 
-      {activeTab === "phases" && <PhaseTimeline phases={project.phases || []} />}
+      {activeTab === "phases" && (
+        <PhaseTimeline
+          projectId={project.id}
+          phases={project.phases || []}
+          userRole={userRole}
+          workType={project.workType}
+          onRefresh={refetch}
+        />
+      )}
 
       {activeTab === "cloud_upload" && (
         <CloudUploadDropzone projectId={project.id} userRole={userRole} onSuccess={refetch} />

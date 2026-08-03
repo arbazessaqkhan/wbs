@@ -46,7 +46,9 @@ export async function GET(
             },
           },
         },
-        pertNodes: true,
+        pertNodes: {
+          orderBy: { earliestStart: "asc" },
+        },
       },
     });
 

@@ -1,0 +1,990 @@
+"use client";
+
+import { useState } from "react";
+import { PhaseDTO, MilestoneDTO } from "@/types";
+import { CAPITAL_WORKS_PHASES, OM_WORKS_PHASES } from "@/lib/wbs-defaults";
+import {
+  Layers,
+  Plus,
+  Trash2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  UserCheck,
+  CheckCircle2,
+  AlertCircle,
+  Calendar,
+  CheckSquare,
+  Sparkles,
+  X,
+  Loader2,
+  ShieldAlert,
+  Edit3,
+  ArrowUp,
+  ArrowDown,
+  Activity,
+  HelpCircle,
+} from "lucide-react";
+import { format } from "date-fns";
+
+interface WbsPhaseManagerProps {
+  projectId: string;
+  phases: PhaseDTO[];
+  userRole?: string;
+  workType?: string;
+  onRefresh?: () => void;
+}
+
+export function WbsPhaseManager({
+  projectId,
+  phases,
+  userRole = "CONTRACTOR",
+  workType = "CAPITAL_WORKS",
+  onRefresh,
+}: WbsPhaseManagerProps) {
+  const [expandedPhaseIds, setExpandedPhaseIds] = useState<Record<string, boolean>>({});
+  const [activeTimingPhase, setActiveTimingPhase] = useState<PhaseDTO | null>(null);
+
+  // Edit Phase Title & Dates State
+  const [editingPhase, setEditingPhase] = useState<PhaseDTO | null>(null);
+  const [editPhaseTitle, setEditPhaseTitle] = useState("");
+  const [editPlannedStart, setEditPlannedStart] = useState("");
+  const [editPlannedEnd, setEditPlannedEnd] = useState("");
+  const [editIsGatePhase, setEditIsGatePhase] = useState(false);
+  const [editPathOverride, setEditPathOverride] = useState("AUTO");
+  const [savingPhaseEdit, setSavingPhaseEdit] = useState(false);
+
+  // New Phase Modal State
+  const [showAddPhaseModal, setShowAddPhaseModal] = useState(false);
+  const [phaseTitle, setPhaseTitle] = useState("");
+  const [phaseType, setPhaseType] = useState("CUSTOM");
+  const [isGatePhase, setIsGatePhase] = useState(false);
+  const [pathOverride, setPathOverride] = useState("AUTO");
+  const [plannedStart, setPlannedStart] = useState("");
+  const [plannedEnd, setPlannedEnd] = useState("");
+  const [addingPhase, setAddingPhase] = useState(false);
+
+  // New Sub-Stage Modal State
+  const [activeSubStagePhaseId, setActiveSubStagePhaseId] = useState<string | null>(null);
+  const [stageTitle, setStageTitle] = useState("");
+  const [stageDescription, setStageDescription] = useState("");
+  const [stagePlannedDate, setStagePlannedDate] = useState("");
+  const [addingStage, setAddingStage] = useState(false);
+
+  // 3-Party Proposed Timeline Form State
+  const [propContractorStart, setPropContractorStart] = useState("");
+  const [propContractorEnd, setPropContractorEnd] = useState("");
+  const [propNodalStart, setPropNodalStart] = useState("");
+  const [propNodalEnd, setPropNodalEnd] = useState("");
+  const [propAdminStart, setPropAdminStart] = useState("");
+  const [propAdminEnd, setPropAdminEnd] = useState("");
+  const [updatingTiming, setUpdatingTiming] = useState(false);
+
+  const [reordering, setReordering] = useState(false);
+
+  const isAdmin = userRole === "ADMIN";
+  const isNodal = userRole === "NODAL_OFFICER" || isAdmin;
+  const isContractor = userRole === "CONTRACTOR" || isAdmin;
+  const canManagePhases = isContractor || isNodal || isAdmin;
+
+  const defaultPresets = workType === "OM_WORKS" ? OM_WORKS_PHASES : CAPITAL_WORKS_PHASES;
+
+  const toggleExpand = (phaseId: string) => {
+    setExpandedPhaseIds((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
+  };
+
+  // Move Phase Sequence Order Up or Down
+  const handleMovePhase = async (phaseIndex: number, direction: "UP" | "DOWN") => {
+    if (!canManagePhases || reordering) return;
+    const targetIndex = direction === "UP" ? phaseIndex - 1 : phaseIndex + 1;
+    if (targetIndex < 0 || targetIndex >= phases.length) return;
+
+    const reorderedList = [...phases];
+    const [movedPhase] = reorderedList.splice(phaseIndex, 1);
+    reorderedList.splice(targetIndex, 0, movedPhase);
+
+    const phaseOrders = reorderedList.map((p, idx) => ({
+      phaseId: p.id,
+      sequenceOrder: idx + 1,
+    }));
+
+    setReordering(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/phases/reorder`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phaseOrders }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Server error ${res.status}`);
+      }
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error reordering phases: " + err.message);
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  // Save Phase Title, Dates & Path Selection Edit
+  const handleSavePhaseEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPhase) return;
+
+    setSavingPhaseEdit(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/phases/${editingPhase.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editPhaseTitle,
+          plannedStart: editPlannedStart,
+          plannedEnd: editPlannedEnd,
+          isGatePhase: editIsGatePhase,
+          pathOverride: editPathOverride,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update phase dates");
+
+      alert("✅ Phase title, dates & CPM path selection updated!");
+      setEditingPhase(null);
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setSavingPhaseEdit(false);
+    }
+  };
+
+  // Add Phase
+  const handleAddPhase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!phaseTitle) return;
+
+    setAddingPhase(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/phases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: phaseTitle,
+          type: phaseType,
+          isGatePhase,
+          pathOverride,
+          plannedStart: plannedStart || new Date().toISOString().split("T")[0],
+          plannedEnd: plannedEnd || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add phase");
+
+      alert("✅ Phase added to WBS!");
+      setShowAddPhaseModal(false);
+      setPhaseTitle("");
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setAddingPhase(false);
+    }
+  };
+
+  // Delete Phase
+  const handleDeletePhase = async (phaseId: string, title: string) => {
+    if (!canManagePhases) {
+      alert("Only Contractor, Nodal Officer, or Admin can remove phases.");
+      return;
+    }
+    if (!confirm(`Are you sure you want to remove phase '${title}' from WBS?`)) return;
+
+    try {
+      const res = await fetch(`/api/projects/${projectId}/phases/${phaseId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete phase");
+
+      alert("Phase removed from WBS.");
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    }
+  };
+
+  // Add Sub-Stage / Step (Milestone)
+  const handleAddSubStage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSubStagePhaseId || !stageTitle) return;
+
+    setAddingStage(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/milestones`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phaseId: activeSubStagePhaseId,
+          title: stageTitle,
+          description: stageDescription,
+          plannedDate: stagePlannedDate || new Date().toISOString().split("T")[0],
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add sub-stage");
+
+      alert("✅ Sub-stage step added to Phase!");
+      setActiveSubStagePhaseId(null);
+      setStageTitle("");
+      setStageDescription("");
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setAddingStage(false);
+    }
+  };
+
+  // Delete Sub-stage / Step
+  const handleDeleteSubStage = async (milestoneId: string, title: string) => {
+    if (!canManagePhases) {
+      alert("Only Contractor, Nodal Officer, or Admin can delete sub-stages.");
+      return;
+    }
+    if (!confirm(`Remove sub-stage '${title}'?`)) return;
+
+    try {
+      const res = await fetch(`/api/projects/${projectId}/milestones/${milestoneId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete sub-stage");
+
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    }
+  };
+
+  // Save 3-Party Proposed Timelines
+  const handleSaveProposedTimelines = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeTimingPhase) return;
+
+    setUpdatingTiming(true);
+    try {
+      const payload: any = {};
+      if (propContractorStart) payload.contractorStart = propContractorStart;
+      if (propContractorEnd) payload.contractorEnd = propContractorEnd;
+      if (propNodalStart) payload.nodalStart = propNodalStart;
+      if (propNodalEnd) payload.nodalEnd = propNodalEnd;
+      if (propAdminStart) payload.adminStart = propAdminStart;
+      if (propAdminEnd) payload.adminEnd = propAdminEnd;
+
+      const res = await fetch(`/api/projects/${projectId}/phases/${activeTimingPhase.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save timeline proposal");
+
+      alert("✅ Proposed phase timelines saved!");
+      setActiveTimingPhase(null);
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setUpdatingTiming(false);
+    }
+  };
+
+  const getResponsibleRoleLabel = (role?: string | null) => {
+    switch (role) {
+      case "CONTRACTOR":
+        return { label: "Awaiting Contractor Action", color: "bg-blue-50 text-blue-700 border-blue-200" };
+      case "NODAL_OFFICER":
+        return { label: "Awaiting Nodal Officer Approval", color: "bg-[#533afd]/10 text-[#533afd] border-[#533afd]/20" };
+      case "SITE_ENGINEER":
+        return { label: "Awaiting Site Verification", color: "bg-purple-50 text-purple-700 border-purple-200" };
+      case "FINANCE_OFFICER":
+        return { label: "Awaiting Finance Disbursement", color: "bg-[#00c9a7]/10 text-[#00c9a7] border-[#00c9a7]/20" };
+      default:
+        return { label: "In Progress", color: "bg-slate-100 text-slate-700 border-slate-200" };
+    }
+  };
+
+  return (
+    <div className="bg-white border border-[#e3e8ee] rounded-xl overflow-hidden shadow-xs space-y-4 p-6">
+      {/* Header Controls */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#e3e8ee] pb-4">
+        <div>
+          <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+            <Layers className="w-4 h-4 text-[#533afd]" />
+            WBS Phase & Sub-Stage Execution Manager
+          </h3>
+          <p className="text-xs text-[#64748d]">
+            Reorder phases sequence, select Critical/Non-Critical paths, and manage 3-party independent schedules
+          </p>
+        </div>
+
+        {canManagePhases && (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowAddPhaseModal(true)}
+              className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" /> Add Phase
+            </button>
+          </div>
+        )}
+      </div>
+
+      {phases.length === 0 ? (
+        <div className="p-8 text-center bg-[#f6f9fc] border border-dashed border-[#e3e8ee] rounded-xl text-xs text-[#64748d] space-y-2">
+          <Layers className="w-8 h-8 text-[#a8c3de] mx-auto" />
+          <p className="font-semibold text-[#0d253d]">No WBS Phases Configured</p>
+          <p className="text-[11px] text-[#64748d]">
+            Contractors, Nodal Officers, or Admins can click "+ Add Phase" above to build the project schedule.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {phases.map((phase, phaseIndex) => {
+            const isExpanded = Boolean(expandedPhaseIds[phase.id]);
+            const milestones = phase.milestones || [];
+            const completedCount = milestones.filter((m) => m.status === "COMPLETED" || m.status === "APPROVED").length;
+            const progressPercent = milestones.length > 0 ? Math.round((completedCount / milestones.length) * 100) : 0;
+            const respRole = getResponsibleRoleLabel(phase.nextResponsibleRole || (phase.status === "PENDING" ? "CONTRACTOR" : "NODAL_OFFICER"));
+
+            const plannedStartStr = phase.plannedStart ? format(new Date(phase.plannedStart), "MMM dd, yyyy") : "N/A";
+            const plannedEndStr = phase.plannedEnd ? format(new Date(phase.plannedEnd), "MMM dd, yyyy") : "N/A";
+
+            const isCriticalOverride = phase.pathOverride === "CRITICAL";
+            const isNonCriticalOverride = phase.pathOverride === "NON_CRITICAL";
+
+            return (
+              <div
+                key={phase.id}
+                className="border border-[#e3e8ee] rounded-2xl bg-white shadow-2xs overflow-hidden transition-all hover:border-[#a8c3de]"
+              >
+                {/* Phase Main Row */}
+                <div className="p-4 bg-[#f6f9fc]/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 flex-1">
+                    {/* Up / Down Sequence Order Controls */}
+                    {canManagePhases && (
+                      <div className="flex flex-col gap-0.5 shrink-0">
+                        <button
+                          disabled={phaseIndex === 0 || reordering}
+                          onClick={() => handleMovePhase(phaseIndex, "UP")}
+                          className="p-1 text-slate-400 hover:text-[#533afd] disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-slate-200/60 rounded"
+                          title="Move Phase Up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          disabled={phaseIndex === phases.length - 1 || reordering}
+                          onClick={() => handleMovePhase(phaseIndex, "DOWN")}
+                          className="p-1 text-slate-400 hover:text-[#533afd] disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-slate-200/60 rounded"
+                          title="Move Phase Down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      onClick={() => toggleExpand(phase.id)}
+                      className="p-1 rounded-md hover:bg-slate-200 text-[#64748d] transition-all"
+                    >
+                      {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                    </button>
+
+                    <span className="w-7 h-7 rounded-xl bg-[#533afd] text-white text-xs flex items-center justify-center font-extrabold shrink-0">
+                      {phase.sequenceOrder}
+                    </span>
+
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="text-xs font-bold text-[#0d253d]">{phase.title}</h4>
+                        {phase.isGatePhase && (
+                          <span className="text-[9px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-bold border border-amber-200">
+                            MANDATORY GATE
+                          </span>
+                        )}
+                        {isCriticalOverride ? (
+                          <span className="text-[9px] bg-[#ea2261] text-white px-2 py-0.5 rounded-full font-bold">
+                            FORCED CRITICAL
+                          </span>
+                        ) : isNonCriticalOverride ? (
+                          <span className="text-[9px] bg-[#533afd] text-white px-2 py-0.5 rounded-full font-bold">
+                            FORCED NON-CRITICAL
+                          </span>
+                        ) : null}
+                        <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold border ${respRole.color}`}>
+                          {respRole.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <p className="text-[10px] text-[#64748d] font-mono">
+                          Planned: {plannedStartStr} → {plannedEndStr}
+                        </p>
+                        {canManagePhases && (
+                          <button
+                            onClick={() => {
+                              setEditingPhase(phase);
+                              setEditPhaseTitle(phase.title);
+                              setEditPlannedStart(phase.plannedStart ? new Date(phase.plannedStart).toISOString().split("T")[0] : "");
+                              setEditPlannedEnd(phase.plannedEnd ? new Date(phase.plannedEnd).toISOString().split("T")[0] : "");
+                              setEditIsGatePhase(phase.isGatePhase);
+                              setEditPathOverride(phase.pathOverride || "AUTO");
+                            }}
+                            className="text-[10px] text-[#533afd] hover:underline flex items-center gap-0.5 font-semibold"
+                            title="Edit Phase Title, Dates & Path Selection"
+                          >
+                            <Edit3 className="w-3 h-3" /> Edit
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right Actions & Sub-stage Rollup Progress */}
+                  <div className="flex items-center gap-4 shrink-0 justify-between md:justify-end">
+                    {/* Sub-Stage Progress Rollup Bar */}
+                    <div className="w-36 space-y-1">
+                      <div className="flex justify-between text-[10px] text-[#64748d]">
+                        <span>Sub-Stages</span>
+                        <span className="font-semibold">{completedCount}/{milestones.length} ({progressPercent}%)</span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#533afd] transition-all duration-300"
+                          style={{ width: `${progressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* 3-Party Proposed Timelines Button */}
+                    <button
+                      onClick={() => {
+                        setActiveTimingPhase(phase);
+                        setPropContractorStart(phase.contractorStart ? new Date(phase.contractorStart).toISOString().split("T")[0] : "");
+                        setPropContractorEnd(phase.contractorEnd ? new Date(phase.contractorEnd).toISOString().split("T")[0] : "");
+                        setPropNodalStart(phase.nodalStart ? new Date(phase.nodalStart).toISOString().split("T")[0] : "");
+                        setPropNodalEnd(phase.nodalEnd ? new Date(phase.nodalEnd).toISOString().split("T")[0] : "");
+                        setPropAdminStart(phase.adminStart ? new Date(phase.adminStart).toISOString().split("T")[0] : "");
+                        setPropAdminEnd(phase.adminEnd ? new Date(phase.adminEnd).toISOString().split("T")[0] : "");
+                      }}
+                      className="text-[10px] bg-[#533afd]/10 text-[#533afd] hover:bg-[#533afd]/20 px-3 py-1.5 rounded-full font-semibold transition-all border border-[#533afd]/20 flex items-center gap-1"
+                    >
+                      <Calendar className="w-3 h-3" /> 3-Party Timelines
+                    </button>
+
+                    {/* Delete Phase Button (Contractor, Nodal, Admin only) */}
+                    {canManagePhases && (
+                      <button
+                        onClick={() => handleDeletePhase(phase.id, phase.title)}
+                        className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-all"
+                        title="Remove phase from WBS"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sub-Stages / Steps List (Expandable Panel) */}
+                {isExpanded && (
+                  <div className="p-4 bg-white border-t border-[#e3e8ee] space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[#0d253d] uppercase tracking-wider">
+                        Granular Component Steps / Sub-Stages ({milestones.length})
+                      </span>
+                      {canManagePhases && (
+                        <button
+                          onClick={() => {
+                            setActiveSubStagePhaseId(phase.id);
+                            setStagePlannedDate(new Date().toISOString().split("T")[0]);
+                          }}
+                          className="text-[11px] bg-slate-100 hover:bg-[#533afd]/10 text-[#533afd] font-semibold px-3 py-1 rounded-full transition-all flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" /> Add Sub-Stage Step
+                        </button>
+                      )}
+                    </div>
+
+                    {milestones.length === 0 ? (
+                      <p className="text-[11px] text-[#64748d] italic p-3 bg-[#f6f9fc] rounded-xl text-center">
+                        No sub-stage steps added yet. Click "+ Add Sub-Stage Step" to track component milestones.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {milestones.map((m) => {
+                          const mPlanned = m.plannedDate ? format(new Date(m.plannedDate), "MMM dd, yyyy") : "N/A";
+                          const isDone = m.status === "COMPLETED" || m.status === "APPROVED";
+
+                          return (
+                            <div
+                              key={m.id}
+                              className="p-3 bg-[#f6f9fc] border border-[#e3e8ee] rounded-xl flex items-center justify-between text-xs transition-colors hover:border-[#a8c3de]"
+                            >
+                              <div className="flex items-center gap-3 overflow-hidden">
+                                {isDone ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                ) : (
+                                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                )}
+                                <div>
+                                  <span className="font-semibold text-[#0d253d]">{m.title}</span>
+                                  {m.description && (
+                                    <p className="text-[10px] text-[#64748d] line-clamp-1">{m.description}</p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-4 shrink-0 font-mono text-[11px]">
+                                <span className="text-[#64748d]">{mPlanned}</span>
+                                <span
+                                  className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${
+                                    isDone ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"
+                                  }`}
+                                >
+                                  {m.status}
+                                </span>
+
+                                {canManagePhases && (
+                                  <button
+                                    onClick={() => handleDeleteSubStage(m.id, m.title)}
+                                    className="text-slate-400 hover:text-rose-600 p-1 rounded"
+                                    title="Remove sub-stage step"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* EDIT PHASE TITLE, DATES & PATH SELECTION MODAL */}
+      {editingPhase && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
+              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-[#533afd]" /> Edit Phase Details & CPM Path Selection
+              </h3>
+              <button onClick={() => setEditingPhase(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePhaseEdit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">Phase Title</label>
+                <input
+                  type="text"
+                  required
+                  value={editPhaseTitle}
+                  onChange={(e) => setEditPhaseTitle(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Start Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={editPlannedStart}
+                    onChange={(e) => setEditPlannedStart(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Completion Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={editPlannedEnd}
+                    onChange={(e) => setEditPlannedEnd(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  />
+                </div>
+              </div>
+
+              {/* Critical / Non-Critical Path Selection */}
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  CPM Path Type Selection
+                </label>
+                <select
+                  value={editPathOverride}
+                  onChange={(e) => setEditPathOverride(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
+                >
+                  <option value="AUTO">⚙️ Auto-Calculate via CPM Math (Standard)</option>
+                  <option value="CRITICAL">🔴 Force Critical Path (Crimson Red, 0d Float)</option>
+                  <option value="NON_CRITICAL">🔵 Force Non-Critical Path (Purple)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="editGatePhaseCheck"
+                  checked={editIsGatePhase}
+                  onChange={(e) => setEditIsGatePhase(e.target.checked)}
+                  className="rounded text-[#533afd]"
+                />
+                <label htmlFor="editGatePhaseCheck" className="text-xs font-medium text-[#0d253d]">
+                  Mark as Mandatory Approval Gate Phase
+                </label>
+              </div>
+
+              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPhase(null)}
+                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPhaseEdit}
+                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
+                >
+                  {savingPhaseEdit ? "Saving..." : "Save Phase Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD PHASE MODAL */}
+      {showAddPhaseModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
+              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#533afd]" /> Add Phase to WBS Schedule
+              </h3>
+              <button onClick={() => setShowAddPhaseModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddPhase} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Quick Select Preset Govt/PSU Phase
+                </label>
+                <select
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setPhaseTitle(e.target.value);
+                      const matched = defaultPresets.find((p) => p.title === e.target.value);
+                      if (matched) {
+                        setIsGatePhase(matched.isGatePhase);
+                        setPhaseType(matched.type);
+                      }
+                    }
+                  }}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
+                >
+                  <option value="">-- Choose from PSU Preset Phase List --</option>
+                  {defaultPresets.map((p) => (
+                    <option key={p.title} value={p.title}>
+                      {p.title} ({p.durationDays}d)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Phase Title <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={phaseTitle}
+                  onChange={(e) => setPhaseTitle(e.target.value)}
+                  placeholder="e.g. Conduct of CEC or Civil Foundation Erection"
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Start</label>
+                  <input
+                    type="date"
+                    value={plannedStart}
+                    onChange={(e) => setPlannedStart(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Completion</label>
+                  <input
+                    type="date"
+                    value={plannedEnd}
+                    onChange={(e) => setPlannedEnd(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  />
+                </div>
+              </div>
+
+              {/* Critical / Non-Critical Path Selection */}
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  CPM Path Type Selection
+                </label>
+                <select
+                  value={pathOverride}
+                  onChange={(e) => setPathOverride(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
+                >
+                  <option value="AUTO">⚙️ Auto-Calculate via CPM Math (Standard)</option>
+                  <option value="CRITICAL">🔴 Force Critical Path (Crimson Red, 0d Float)</option>
+                  <option value="NON_CRITICAL">🔵 Force Non-Critical Path (Purple)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="gatePhaseCheck"
+                  checked={isGatePhase}
+                  onChange={(e) => setIsGatePhase(e.target.checked)}
+                  className="rounded text-[#533afd]"
+                />
+                <label htmlFor="gatePhaseCheck" className="text-xs font-medium text-[#0d253d]">
+                  Mark as Mandatory Approval Gate Phase
+                </label>
+              </div>
+
+              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddPhaseModal(false)}
+                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingPhase}
+                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
+                >
+                  {addingPhase ? "Adding..." : "Add Phase to Schedule"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD SUB-STAGE STEP MODAL */}
+      {activeSubStagePhaseId && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
+              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#533afd]" /> Add Granular Sub-Stage Step
+              </h3>
+              <button onClick={() => setActiveSubStagePhaseId(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddSubStage} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Sub-Stage Step Title <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={stageTitle}
+                  onChange={(e) => setStageTitle(e.target.value)}
+                  placeholder="e.g. Concrete Pouring or Sensor Mounting"
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">Description / Spec</label>
+                <textarea
+                  rows={2}
+                  value={stageDescription}
+                  onChange={(e) => setStageDescription(e.target.value)}
+                  placeholder="Enter details for this step..."
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">Target Completion Date</label>
+                <input
+                  type="date"
+                  value={stagePlannedDate}
+                  onChange={(e) => setStagePlannedDate(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubStagePhaseId(null)}
+                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingStage}
+                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
+                >
+                  {addingStage ? "Saving..." : "Add Sub-stage Step"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 3-PARTY PROPOSED TIMELINES MODAL */}
+      {activeTimingPhase && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
+              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#533afd]" /> 3-Party Independent Proposed Schedule Panel
+              </h3>
+              <button onClick={() => setActiveTimingPhase(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <p className="text-xs font-bold text-[#0d253d]">{activeTimingPhase.title}</p>
+              <p className="text-[11px] text-[#64748d]">
+                Compare and submit independent proposed start/end timings for Contractor, Nodal Officer, and Admin.
+              </p>
+            </div>
+
+            <form onSubmit={handleSaveProposedTimelines} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* 1. CONTRACTOR PROPOSAL */}
+                <div className="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
+                  <span className="text-xs font-bold text-blue-900 block">1. Contractor Proposal</span>
+                  <div>
+                    <label className="text-[10px] text-blue-700 block font-medium">Proposed Start</label>
+                    <input
+                      type="date"
+                      value={propContractorStart}
+                      onChange={(e) => setPropContractorStart(e.target.value)}
+                      className="w-full bg-white border border-blue-300 rounded px-2 py-1 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-blue-700 block font-medium">Proposed Finish</label>
+                    <input
+                      type="date"
+                      value={propContractorEnd}
+                      onChange={(e) => setPropContractorEnd(e.target.value)}
+                      className="w-full bg-white border border-blue-300 rounded px-2 py-1 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                </div>
+
+                {/* 2. NODAL OFFICER PROPOSAL */}
+                <div className="p-3.5 bg-[#533afd]/5 border border-[#533afd]/30 rounded-xl space-y-2">
+                  <span className="text-xs font-bold text-[#533afd] block">2. Nodal Officer Proposal</span>
+                  <div>
+                    <label className="text-[10px] text-[#533afd] block font-medium">Proposed Start</label>
+                    <input
+                      type="date"
+                      value={propNodalStart}
+                      onChange={(e) => setPropNodalStart(e.target.value)}
+                      className="w-full bg-white border border-[#533afd]/40 rounded px-2 py-1 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-[#533afd] block font-medium">Proposed Finish</label>
+                    <input
+                      type="date"
+                      value={propNodalEnd}
+                      onChange={(e) => setPropNodalEnd(e.target.value)}
+                      className="w-full bg-white border border-[#533afd]/40 rounded px-2 py-1 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                </div>
+
+                {/* 3. ADMIN PROPOSAL / APPROVED BASELINE */}
+                <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2">
+                  <span className="text-xs font-bold text-emerald-900 block">3. Admin Approved Baseline</span>
+                  <div>
+                    <label className="text-[10px] text-emerald-700 block font-medium">Final Start</label>
+                    <input
+                      type="date"
+                      value={propAdminStart}
+                      onChange={(e) => setPropAdminStart(e.target.value)}
+                      className="w-full bg-white border border-emerald-300 rounded px-2 py-1 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-emerald-700 block font-medium">Final Finish</label>
+                    <input
+                      type="date"
+                      value={propAdminEnd}
+                      onChange={(e) => setPropAdminEnd(e.target.value)}
+                      className="w-full bg-white border border-emerald-300 rounded px-2 py-1 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTimingPhase(null)}
+                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingTiming}
+                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
+                >
+                  {updatingTiming ? "Saving..." : "Save Proposed Timelines"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

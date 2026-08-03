@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser, requireRole } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 import { canStartPhaseExecution } from "@/lib/state-machine";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,9 @@ export async function GET(
     const phase = await db.phase.findUnique({
       where: { id: phaseId },
       include: {
-        milestones: true,
+        milestones: {
+          orderBy: { plannedDate: "asc" },
+        },
         documents: true,
         delayAnalytics: true,
       },
@@ -35,8 +37,11 @@ export async function PATCH(
   { params }: { params: Promise<{ projectId: string; phaseId: string }> }
 ) {
   try {
-    const { user, forbidden } = await requireRole(req, "updatePhase");
-    if (forbidden) return forbidden;
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+    }
+
     const { projectId, phaseId } = await params;
     const body = await req.json();
 
@@ -45,23 +50,25 @@ export async function PATCH(
       return NextResponse.json({ error: "Phase not found" }, { status: 404 });
     }
 
-    // Gate enforcement check if starting execution
-    if (body.status === "IN_PROGRESS" || body.actualStart) {
-      const priorPhases = await db.phase.findMany({
+    // Gate enforcement check if starting execution (IN_PROGRESS, COMPLETED, or setting actualStart)
+    if (body.status === "IN_PROGRESS" || body.status === "COMPLETED" || body.actualStart) {
+      const immediatePredecessor = await db.phase.findFirst({
         where: {
           projectId,
-          sequenceOrder: { lt: phase.sequenceOrder },
+          sequenceOrder: phase.sequenceOrder - 1,
         },
       });
 
       const gateCheck = canStartPhaseExecution(
         phase.title,
-        priorPhases.map((p) => ({
-          title: p.title,
-          status: p.status as any,
-          isGatePhase: p.isGatePhase,
-          gateApproved: p.gateApproved,
-        }))
+        immediatePredecessor
+          ? {
+              title: immediatePredecessor.title,
+              status: immediatePredecessor.status,
+              isGatePhase: immediatePredecessor.isGatePhase,
+              gateApproved: immediatePredecessor.gateApproved,
+            }
+          : null
       );
 
       if (!gateCheck.allowed) {
@@ -70,19 +77,94 @@ export async function PATCH(
     }
 
     const updateData: any = {};
+    if (body.title) updateData.title = body.title;
     if (body.status) updateData.status = body.status;
+    if (body.nextResponsibleRole) updateData.nextResponsibleRole = body.nextResponsibleRole;
+
+    if (body.plannedStart) updateData.plannedStart = new Date(body.plannedStart);
+    if (body.plannedEnd) updateData.plannedEnd = new Date(body.plannedEnd);
+
     if (body.actualStart) updateData.actualStart = new Date(body.actualStart);
     if (body.actualEnd) updateData.actualEnd = new Date(body.actualEnd);
+
+    // REQUIREMENT 4: 3-Party Independent Proposed Timelines
+    if (body.contractorStart) updateData.contractorStart = new Date(body.contractorStart);
+    if (body.contractorEnd) updateData.contractorEnd = new Date(body.contractorEnd);
+
+    if (body.nodalStart) updateData.nodalStart = new Date(body.nodalStart);
+    if (body.nodalEnd) updateData.nodalEnd = new Date(body.nodalEnd);
+
+    if (body.adminStart) updateData.adminStart = new Date(body.adminStart);
+    if (body.adminEnd) updateData.adminEnd = new Date(body.adminEnd);
+
     if (body.remarks !== undefined) updateData.remarks = body.remarks;
     if (body.gateApproved !== undefined) updateData.gateApproved = body.gateApproved;
+    if (body.isGatePhase !== undefined) updateData.isGatePhase = body.isGatePhase;
+    if (body.pathOverride !== undefined) updateData.pathOverride = body.pathOverride;
 
     const updatedPhase = await db.phase.update({
       where: { id: phaseId },
       data: updateData,
     });
 
+    try {
+      const { recalculateProjectCpm } = await import("@/lib/cpm");
+      await recalculateProjectCpm(projectId);
+    } catch (_) {}
+
     return NextResponse.json(updatedPhase);
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to update phase" }, { status: 500 });
   }
 }
+
+// REQUIREMENT 3: Removing any phase entirely can ONLY be done by Contractor, Nodal Officer, or Admin!
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ projectId: string; phaseId: string }> }
+) {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+    }
+
+    const allowedRoles = ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"];
+    if (!allowedRoles.includes(user.role)) {
+      return NextResponse.json(
+        { error: "Access denied. Only Contractor, Nodal Officer, or Admin can delete phases." },
+        { status: 403 }
+      );
+    }
+
+    const { projectId, phaseId } = await params;
+
+    // Check phase exists
+    const phase = await db.phase.findUnique({ where: { id: phaseId } });
+    if (!phase) {
+      return NextResponse.json({ error: "Phase not found" }, { status: 404 });
+    }
+
+    // Delete related PertNode records first (they use onDelete: SetNull but explicit cleanup is safer)
+    await db.pertNode.deleteMany({ where: { phaseId } });
+
+    // Delete the phase (milestones and documents cascade automatically)
+    await db.phase.delete({
+      where: { id: phaseId },
+    });
+
+    // Recalculate CPM PERT network
+    try {
+      const { recalculateProjectCpm } = await import("@/lib/cpm");
+      await recalculateProjectCpm(projectId);
+    } catch (cpmErr) {
+      console.error("CPM recalculation error after delete:", cpmErr);
+    }
+
+    return NextResponse.json({ message: "Phase removed successfully" });
+  } catch (error: any) {
+    console.error("Delete phase error:", error);
+    return NextResponse.json({ error: error.message || "Failed to delete phase" }, { status: 500 });
+  }
+}
+

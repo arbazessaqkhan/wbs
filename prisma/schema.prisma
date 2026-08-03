@@ -178,6 +178,7 @@ model Project {
 
   isArchived       Boolean       @default(false)
   archivedAt       DateTime?
+  workType         String        @default("CAPITAL_WORKS")
 
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -207,10 +208,19 @@ model Phase {
   actualStart          DateTime?
   actualEnd            DateTime?
   
+  contractorStart      DateTime?
+  contractorEnd        DateTime?
+  nodalStart           DateTime?
+  nodalEnd             DateTime?
+  adminStart           DateTime?
+  adminEnd             DateTime?
+
   status               String        @default("PENDING")
+  nextResponsibleRole  String?       @default("CONTRACTOR")
   designBy             String?       @default("CONTRACTOR")
   isGatePhase          Boolean       @default(false)
   gateApproved         Boolean       @default(false)
+  pathOverride         String?       @default("AUTO")
 
   remarks              String?
   createdAt            DateTime      @default(now())
@@ -305,6 +315,7 @@ model Document {
   isArchived          Boolean     @default(false)
   archivedAt          DateTime?
   hiddenForContractor Boolean     @default(false)
+  recipientUserIds    String?     @default("[]")
 
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
@@ -391,6 +402,7 @@ model PertNode {
   latestFinish   Int      @default(0)
   slack          Int      @default(0)
   isCritical     Boolean  @default(false)
+  pathOverride   String?  @default("AUTO")
 
   predecessors   String   @default("[]")
 

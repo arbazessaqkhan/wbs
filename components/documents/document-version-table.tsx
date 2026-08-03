@@ -104,21 +104,19 @@ export function DocumentVersionTable({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setViewTab("active")}
-            className={`text-xs font-semibold px-3 py-1 rounded-full transition-all ${
-              viewTab === "active"
+            className={`text-xs font-semibold px-3 py-1 rounded-full transition-all ${viewTab === "active"
                 ? "bg-[#533afd] text-white shadow-xs"
                 : "bg-slate-100 text-[#64748d] hover:bg-slate-200"
-            }`}
+              }`}
           >
             Active Documents
           </button>
           <button
             onClick={() => setViewTab("trash")}
-            className={`text-xs font-semibold px-3 py-1 rounded-full transition-all ${
-              viewTab === "trash"
+            className={`text-xs font-semibold px-3 py-1 rounded-full transition-all ${viewTab === "trash"
                 ? "bg-slate-800 text-white shadow-xs"
                 : "bg-slate-100 text-[#64748d] hover:bg-slate-200"
-            }`}
+              }`}
           >
             Archived / Trash Vault
           </button>
@@ -255,11 +253,10 @@ export function DocumentVersionTable({
                           <button
                             onClick={() => handleAction(doc.id, doc.isLocked ? "unlock" : "lock")}
                             disabled={loadingId === doc.id}
-                            className={`p-1 rounded-md transition-all ${
-                              doc.isLocked
+                            className={`p-1 rounded-md transition-all ${doc.isLocked
                                 ? "bg-amber-100 hover:bg-amber-200 text-amber-800"
                                 : "bg-slate-100 hover:bg-slate-200 text-slate-600"
-                            }`}
+                              }`}
                             title={
                               doc.isLocked
                                 ? "Unlock Document"
@@ -317,11 +314,10 @@ export function DocumentVersionTable({
                             disabled={
                               loadingId === doc.id || (isContractor && doc.isLocked)
                             }
-                            className={`p-1 rounded-md transition-all ${
-                              isContractor && doc.isLocked
+                            className={`p-1 rounded-md transition-all ${isContractor && doc.isLocked
                                 ? "opacity-30 cursor-not-allowed text-slate-400"
                                 : "bg-rose-100 hover:bg-rose-200 text-rose-700"
-                            }`}
+                              }`}
                             title={
                               isContractor && doc.isLocked
                                 ? "File is locked by Nodal Officer"

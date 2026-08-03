@@ -15,13 +15,12 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
-    const { milestoneId } = await params;
+    const { projectId, milestoneId } = await params;
     const body = await req.json();
 
     // Check role authorization
     const isSiteEng = can(user.role, "verifySite");
     const isNodalOrAdmin = can(user.role, "approveMilestone") || user.role === "ADMIN";
-    const isContractor = user.role === "CONTRACTOR";
 
     if (body.verifiedBySiteEng !== undefined || body.siteEngRemarks) {
       if (!isSiteEng && !isNodalOrAdmin) {
@@ -74,8 +73,47 @@ export async function PATCH(
       }
     }
 
+    try {
+      const { recalculateProjectCpm } = await import("@/lib/cpm");
+      await recalculateProjectCpm(projectId);
+    } catch (_) {}
+
     return NextResponse.json(milestone);
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to update milestone" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ projectId: string; milestoneId: string }> }
+) {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+    }
+
+    const allowedRoles = ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"];
+    if (!allowedRoles.includes(user.role)) {
+      return NextResponse.json(
+        { error: "Access denied. Only Contractor, Nodal Officer, or Admin can delete sub-stages." },
+        { status: 403 }
+      );
+    }
+
+    const { projectId, milestoneId } = await params;
+    await db.milestone.delete({
+      where: { id: milestoneId },
+    });
+
+    try {
+      const { recalculateProjectCpm } = await import("@/lib/cpm");
+      await recalculateProjectCpm(projectId);
+    } catch (_) {}
+
+    return NextResponse.json({ message: "Sub-stage removed successfully" });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || "Failed to delete sub-stage" }, { status: 500 });
   }
 }

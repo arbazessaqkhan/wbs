@@ -89,16 +89,24 @@ export function canTransitionProjectStatus(
  * before next stages (e.g. Supply / SITC) can proceed.
  */
 export function canStartPhaseExecution(
-  phaseType: string,
-  precedents: { title: string; status: PhaseStatus; isGatePhase: boolean; gateApproved: boolean }[]
+  targetPhaseTitle: string,
+  immediatePredecessor?: { title: string; status: string; isGatePhase: boolean; gateApproved: boolean } | null
 ): TransitionCheckResult {
-  for (const prec of precedents) {
-    if (prec.isGatePhase && (!prec.gateApproved || prec.status !== PhaseStatus.APPROVED)) {
-      return {
-        allowed: false,
-        reason: `Gate dependency blocked: Precedent phase '${prec.title}' must be APPROVED by JKSPDC before starting ${phaseType}.`,
-      };
-    }
+  if (!immediatePredecessor) {
+    return { allowed: true };
   }
+
+  const isApproved =
+    immediatePredecessor.status === "APPROVED" ||
+    immediatePredecessor.status === "COMPLETED" ||
+    immediatePredecessor.gateApproved === true;
+
+  if (!isApproved) {
+    return {
+      allowed: false,
+      reason: `Gate dependency blocked: Immediate predecessor phase '${immediatePredecessor.title}' must be APPROVED before starting '${targetPhaseTitle}'.`,
+    };
+  }
+
   return { allowed: true };
 }
