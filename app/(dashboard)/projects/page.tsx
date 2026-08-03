@@ -8,9 +8,12 @@ import { FolderKanban, Plus, ArrowRight, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { can } from "@/lib/rbac";
 
+import { useSession } from "@/lib/auth-client";
+
 export default function ProjectsListPage() {
   const { data: projects = [], isLoading } = useProjects();
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
+  const { data: session } = useSession();
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -18,8 +21,10 @@ export default function ProjectsListPage() {
       if (key && val) acc[key] = decodeURIComponent(val);
       return acc;
     }, {});
-    if (cookies.demo_role) setUserRole(cookies.demo_role);
-  }, []);
+    
+    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
+    setUserRole(activeRole);
+  }, [session]);
 
   if (isLoading) {
     return (

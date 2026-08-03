@@ -11,33 +11,58 @@ import {
   RotateCcw,
   XCircle,
   EyeOff,
+  Shield,
+  User,
 } from "lucide-react";
 import { format } from "date-fns";
 
 interface DocumentVersionTableProps {
   documents: (DocumentDTO & { projectTitle?: string; projectCode?: string })[];
   userRole?: string;
+  userId?: string;
   onRefresh?: () => void;
+}
+
+// Role badge color mapping
+function getRoleBadgeColor(role?: string) {
+  switch (role) {
+    case "CONTRACTOR":
+      return "bg-[#533afd]/10 text-[#533afd]";
+    case "NODAL_OFFICER":
+      return "bg-blue-100 text-blue-700";
+    case "ADMIN":
+      return "bg-amber-100 text-amber-700";
+    case "SITE_ENGINEER":
+      return "bg-emerald-100 text-emerald-700";
+    case "FINANCE_OFFICER":
+      return "bg-teal-100 text-teal-700";
+    case "MANAGEMENT":
+      return "bg-slate-200 text-slate-700";
+    default:
+      return "bg-slate-100 text-slate-600";
+  }
 }
 
 export function DocumentVersionTable({
   documents,
   userRole = "NODAL_OFFICER",
+  userId,
   onRefresh,
 }: DocumentVersionTableProps) {
   const [viewTab, setViewTab] = useState<"active" | "trash">("active");
   const [loadingId, setLoadingId] = useState<string | null>(null);
 
-  const isAdmin = userRole === "ADMIN";
-  const isNodal = userRole === "NODAL_OFFICER" || isAdmin;
-  const isContractor = userRole === "CONTRACTOR";
+  const userRoleUpper = (userRole || "").toUpperCase();
+  const isAdmin = userRoleUpper === "ADMIN";
+  const isNodal = userRoleUpper === "NODAL_OFFICER";
+  const canLock = isAdmin || isNodal;
+  const isContractor = userRoleUpper === "CONTRACTOR";
 
   // Filter documents based on role and tab
   const filteredDocs = (documents || []).filter((doc) => {
     // If Contractor: hide if hiddenForContractor is true
     if (isContractor && doc.hiddenForContractor) return false;
 
-    // For Nodal Officers & Others: locked docs removed on contractor side stay in Active Tab (NOT in trash)!
     if (viewTab === "active") {
       return !doc.isArchived;
     } else {
@@ -55,6 +80,10 @@ export function DocumentVersionTable({
         "Are you sure you want to permanently hard delete this file from cloud storage? This action cannot be undone."
       )
     ) {
+      return;
+    }
+
+    if (action === "soft-delete" && !confirm("Move this document to trash?")) {
       return;
     }
 
@@ -139,8 +168,9 @@ export function DocumentVersionTable({
                 {hasProjectInfo && <th className="p-3">Project</th>}
                 <th className="p-3">Category</th>
                 <th className="p-3">Version</th>
-                <th className="p-3">Lock & Visibility</th>
+                <th className="p-3">Lock & Governance</th>
                 <th className="p-3">Uploaded By</th>
+                <th className="p-3">Date</th>
                 <th className="p-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -148,13 +178,27 @@ export function DocumentVersionTable({
               {filteredDocs.map((doc) => {
                 const uploaderRole =
                   doc.uploadedBy?.role ||
-                  (doc.category === "LOA_DOCUMENT" ? "NODAL_OFFICER" : "CONTRACTOR");
+                  (doc.category === "LOA_DOCUMENT"
+                    ? "NODAL_OFFICER"
+                    : doc.uploadedById === "cms5vkkn400008svrm3fdjkn0" || doc.uploadedById?.includes("NODAL_OFFICER")
+                    ? "NODAL_OFFICER"
+                    : "CONTRACTOR");
+                const uploaderName = doc.uploadedBy?.name || uploaderRole;
+                const uploaderId = doc.uploadedById;
 
-                // RULE: Delete trash icon is ONLY shown to the role who uploaded the file or Admin!
-                const canUserDelete = isAdmin || userRole === uploaderRole;
+                // Ownership-based delete:
+                // Admin can delete any document; N.O. can delete N.O. docs; Contractor can ONLY delete Contractor docs.
+                const isDocOwner = userId
+                  ? userId === uploaderId
+                  : userRoleUpper === uploaderRole;
+                const canUserDelete = isAdmin || isDocOwner;
+
+                // Lock option is ONLY visible to Nodal Officer & Admin (NEVER Contractor)
+                const showLockControl = canLock;
 
                 return (
                   <tr key={doc.id} className="hover:bg-[#f6f9fc]/50 transition-colors">
+                    {/* Title & Description */}
                     <td className="p-3 font-medium text-[#0d253d]">
                       <div className="flex items-center gap-2">
                         <FileText className="w-4 h-4 text-[#533afd] shrink-0" />
@@ -174,70 +218,76 @@ export function DocumentVersionTable({
                       </div>
                     </td>
 
+                    {/* Project Code */}
                     {hasProjectInfo && (
                       <td className="p-3 text-[#0d253d] font-mono text-[11px]">
                         <span className="font-semibold">{doc.projectCode || "N/A"}</span>
                       </td>
                     )}
 
+                    {/* Category */}
                     <td className="p-3">
                       <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded text-[#64748d] font-mono">
                         {doc.category}
                       </span>
                     </td>
 
+                    {/* Version */}
                     <td className="p-3 font-tabular font-semibold text-[#0d253d]">
                       v{doc.version}.0
                     </td>
 
-                    {/* Lock & Governance Badges (ONLY FOR NODAL / ADMIN) */}
+                    {/* Lock & Governance Status */}
                     <td className="p-3">
                       <div className="flex flex-col gap-1">
-                        {isNodal ? (
-                          <>
-                            {doc.isLocked ? (
-                              <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full border border-amber-200 w-fit">
-                                <Lock className="w-2.5 h-2.5 text-amber-600" /> Locked by Nodal
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[9px] font-medium text-slate-500 w-fit">
-                                <Unlock className="w-2.5 h-2.5" /> Unlocked
-                              </span>
-                            )}
-
-                            {doc.hiddenForContractor && (
-                              <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full border border-rose-200 w-fit">
-                                <EyeOff className="w-2.5 h-2.5 text-rose-600" /> Removed on Contractor side
-                              </span>
-                            )}
-                          </>
+                        {doc.isLocked ? (
+                          <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full border border-amber-200 w-fit">
+                            <Lock className="w-2.5 h-2.5 text-amber-600" /> Locked
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[9px] font-medium text-emerald-600 w-fit">
-                            Active
+                            <Unlock className="w-2.5 h-2.5" /> Unlocked
+                          </span>
+                        )}
+
+                        {/* Hidden for contractor badge (visible to NO/Admin) */}
+                        {canLock && doc.hiddenForContractor && (
+                          <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full border border-rose-200 w-fit">
+                            <EyeOff className="w-2.5 h-2.5 text-rose-600" /> Hidden from Contractor
                           </span>
                         )}
                       </div>
                     </td>
 
-                    <td className="p-3 text-[#64748d]">
-                      {doc.uploadedBy?.name ? (
-                        <span>
-                          {doc.uploadedBy.name}{" "}
-                          <span className="text-[9px] font-mono text-[#533afd]">
-                            ({doc.uploadedBy.role || "USER"})
+                    {/* Uploaded By - with role badge */}
+                    <td className="p-3">
+                      <div className="flex items-center gap-1.5">
+                        <User className="w-3 h-3 text-[#64748d] shrink-0" />
+                        <div className="flex flex-col">
+                          <span className="text-[#0d253d] font-medium text-[11px]">
+                            {uploaderName}
                           </span>
-                        </span>
-                      ) : (
-                        <span>
-                          {uploaderRole}{" "}
-                          <span className="text-[9px] font-mono text-[#533afd]">({uploaderRole})</span>
-                        </span>
-                      )}
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0 rounded-sm w-fit ${getRoleBadgeColor(
+                              uploaderRole
+                            )}`}
+                          >
+                            {uploaderRole}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Upload Date */}
+                    <td className="p-3 text-[11px] text-[#64748d] font-mono whitespace-nowrap">
+                      {doc.createdAt
+                        ? format(new Date(doc.createdAt), "dd MMM yyyy")
+                        : "—"}
                     </td>
 
                     {/* Actions Column */}
                     <td className="p-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1.5">
                         {/* View / Download */}
                         <a
                           href={doc.fileUrl}
@@ -248,8 +298,8 @@ export function DocumentVersionTable({
                           <Download className="w-3 h-3" /> View
                         </a>
 
-                        {/* Nodal Officer Lock / Unlock Action */}
-                        {isNodal && (
+                        {/* Lock / Unlock Action (ONLY for Nodal Officer & Admin) */}
+                        {showLockControl && viewTab === "active" && (
                           <button
                             onClick={() => handleAction(doc.id, doc.isLocked ? "unlock" : "lock")}
                             disabled={loadingId === doc.id}
@@ -260,7 +310,7 @@ export function DocumentVersionTable({
                             title={
                               doc.isLocked
                                 ? "Unlock Document"
-                                : "Lock Document (Protects file from contractor deletion)"
+                                : "Lock Document (Prevents contractor deletion)"
                             }
                           >
                             {doc.isLocked ? (
@@ -271,25 +321,32 @@ export function DocumentVersionTable({
                           </button>
                         )}
 
-                        {/* Nodal Officer Unhide for Contractor action */}
-                        {isNodal && doc.hiddenForContractor && viewTab === "active" && (
+                        {/* Nodal/Admin: Unhide for Contractor action */}
+                        {canLock && doc.hiddenForContractor && viewTab === "active" && (
                           <button
                             onClick={() => handleAction(doc.id, "restore")}
                             disabled={loadingId === doc.id}
                             className="p-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded-md transition-all flex items-center gap-1 text-[10px] px-2 font-medium"
                             title="Restore document visibility on Contractor side"
                           >
-                            <RotateCcw className="w-3 h-3" /> Unhide for Contractor
+                            <RotateCcw className="w-3 h-3" /> Unhide
                           </button>
                         )}
 
-                        {/* Soft Delete Action: Shown ONLY if user is uploader role / Admin AND in Active Tab */}
+                        {/* Soft Delete: Shown ONLY if user is the uploader or Admin AND in Active Tab */}
                         {canUserDelete && viewTab === "active" && (
                           <button
                             onClick={() => handleAction(doc.id, "soft-delete")}
-                            disabled={loadingId === doc.id}
-                            className="p-1 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 rounded-md transition-all"
-                            title="Soft Delete (Moves to Trash Vault)"
+                            disabled={loadingId === doc.id || (isContractor && doc.isLocked)}
+                            className={`p-1 rounded-md transition-all ${isContractor && doc.isLocked
+                                ? "opacity-30 cursor-not-allowed text-slate-400"
+                                : "bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700"
+                              }`}
+                            title={
+                              isContractor && doc.isLocked
+                                ? "Cannot delete — document is locked"
+                                : "Move to Trash"
+                            }
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -307,13 +364,11 @@ export function DocumentVersionTable({
                           </button>
                         )}
 
-                        {/* Permanent Hard Delete Action: Shown ONLY if user is uploader role / Admin AND in Trash Vault Tab */}
+                        {/* Permanent Hard Delete Action (Trash Vault Tab only) */}
                         {canUserDelete && viewTab === "trash" && (
                           <button
                             onClick={() => handleAction(doc.id, "hard-delete")}
-                            disabled={
-                              loadingId === doc.id || (isContractor && doc.isLocked)
-                            }
+                            disabled={loadingId === doc.id || (isContractor && doc.isLocked)}
                             className={`p-1 rounded-md transition-all ${isContractor && doc.isLocked
                                 ? "opacity-30 cursor-not-allowed text-slate-400"
                                 : "bg-rose-100 hover:bg-rose-200 text-rose-700"

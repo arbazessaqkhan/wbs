@@ -6,11 +6,14 @@ import { can } from "@/lib/rbac";
 import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
 
+import { useSession } from "@/lib/auth-client";
+
 export default function CreateProjectPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const { data: session } = useSession();
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -18,8 +21,10 @@ export default function CreateProjectPage() {
       if (key && val) acc[key] = decodeURIComponent(val);
       return acc;
     }, {});
-    setUserRole(cookies.demo_role || "NODAL_OFFICER");
-  }, []);
+    
+    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
+    setUserRole(activeRole);
+  }, [session]);
 
   const [formData, setFormData] = useState({
     title: "",

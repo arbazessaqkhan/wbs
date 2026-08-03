@@ -21,54 +21,79 @@ export async function PATCH(
 
     const document = await db.document.findUnique({
       where: { id: documentId },
-      include: { uploadedBy: true },
+      include: { uploadedBy: { select: { id: true, name: true, role: true } } },
+    });
+
+    console.log("DEBUG DOCUMENT ACTION:", {
+      userId: user.id,
+      userRole: user.role,
+      action,
+      documentId,
+      documentExists: !!document,
+      documentUploadedById: document?.uploadedById
     });
 
     if (!document) {
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
-    const isAdmin = user.role === "ADMIN";
-    const isNodal = user.role === "NODAL_OFFICER" || isAdmin;
-    const isContractor = user.role === "CONTRACTOR";
+    const dbUser = await db.user.findUnique({
+      where: { id: user.id },
+    });
 
-    const uploaderRole = document.uploadedBy?.role || (document.category === "LOA_DOCUMENT" ? "NODAL_OFFICER" : "CONTRACTOR");
-    const canUserDelete = isAdmin || user.role === uploaderRole;
+    const resolvedRole = (dbUser?.role || user.role || "").toUpperCase();
+    const resolvedName = dbUser?.name || user.name || "User";
 
+    const isAdmin = resolvedRole === "ADMIN";
+    const isNodal = resolvedRole === "NODAL_OFFICER";
+    const canLock = isAdmin || isNodal;
+
+    // Ownership-based delete: only the actual uploader or Admin can delete
+    const isOwner = user.id === document.uploadedById;
+    const canUserDelete = isAdmin || isOwner;
+
+    // === LOCK ===
     if (action === "lock") {
-      if (!isNodal) {
-        return NextResponse.json({ error: "Only Nodal Officer can lock documents" }, { status: 403 });
+      if (!canLock) {
+        return NextResponse.json({ error: "Only Nodal Officer or Admin can lock documents" }, { status: 403 });
       }
       const updated = await db.document.update({
         where: { id: documentId },
-        data: { isLocked: true, lockedAt: new Date() } as any,
+        data: {
+          isLocked: true,
+          lockedAt: new Date(),
+        },
       });
       return NextResponse.json(updated);
     }
 
+    // === UNLOCK ===
     if (action === "unlock") {
-      if (!isNodal) {
-        return NextResponse.json({ error: "Only Nodal Officer can unlock documents" }, { status: 403 });
+      if (!canLock) {
+        return NextResponse.json({ error: "Only Nodal Officer or Admin can unlock documents" }, { status: 403 });
       }
       const updated = await db.document.update({
         where: { id: documentId },
-        data: { isLocked: false, lockedAt: null } as any,
+        data: {
+          isLocked: false,
+          lockedAt: null,
+        },
       });
       return NextResponse.json(updated);
     }
 
+    // === SOFT-DELETE ===
     if (action === "soft-delete") {
-      // RULE: Only uploader role (or Admin) can delete document!
       if (!canUserDelete) {
         return NextResponse.json(
-          { error: "Only the role who uploaded this document (or Admin) has permission to delete it." },
+          { error: "Only the uploader or Admin can delete this document." },
           { status: 403 }
         );
       }
 
-      // If file is locked by Nodal Officer and Contractor attempts to delete:
-      // Hide on contractor side only, but preserve on Nodal Officer side!
-      if (isContractor && document.isLocked) {
+      // If file is locked and Contractor tries to delete:
+      // Hide on contractor side only, but preserve on Nodal Officer side
+      if (resolvedRole === "CONTRACTOR" && document.isLocked) {
         const updated = await db.document.update({
           where: { id: documentId },
           data: { hiddenForContractor: true } as any,
@@ -86,6 +111,7 @@ export async function PATCH(
       return NextResponse.json(updated);
     }
 
+    // === RESTORE ===
     if (action === "restore") {
       const updated = await db.document.update({
         where: { id: documentId },
@@ -115,27 +141,31 @@ export async function DELETE(
     const { documentId } = await params;
     const document = await db.document.findUnique({
       where: { id: documentId },
-      include: { uploadedBy: true },
+      include: { uploadedBy: { select: { id: true, name: true, role: true } } },
     });
 
     if (!document) {
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
-    const isAdmin = user.role === "ADMIN";
-    const uploaderRole = document.uploadedBy?.role || (document.category === "LOA_DOCUMENT" ? "NODAL_OFFICER" : "CONTRACTOR");
-    const canUserDelete = isAdmin || user.role === uploaderRole;
+    const dbUser = await db.user.findUnique({
+      where: { id: user.id },
+    });
 
-    // RULE: Only uploader role (or Admin) can hard delete document!
+    const resolvedRole = (dbUser?.role || user.role || "").toUpperCase();
+    const isAdmin = resolvedRole === "ADMIN";
+    const isOwner = user.id === document.uploadedById;
+    const canUserDelete = isAdmin || isOwner;
+
     if (!canUserDelete) {
       return NextResponse.json(
-        { error: "Only the role who uploaded this document (or Admin) has permission to delete it." },
+        { error: "Only the uploader or Admin can permanently delete this document." },
         { status: 403 }
       );
     }
 
     // Contractor cannot hard delete locked file
-    if (user.role === "CONTRACTOR" && document.isLocked) {
+    if (resolvedRole === "CONTRACTOR" && document.isLocked) {
       return NextResponse.json(
         { error: "Cannot hard delete document locked by Nodal Officer." },
         { status: 403 }

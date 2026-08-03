@@ -31,7 +31,12 @@ export async function GET(req: NextRequest) {
           include: { milestones: true },
         },
         payments: true,
-        documents: { take: 5, orderBy: { createdAt: "desc" } },
+        documents: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            uploadedBy: { select: { id: true, name: true, role: true } },
+          },
+        },
         communications: { take: 5, orderBy: { createdAt: "desc" } },
         _count: {
           select: {

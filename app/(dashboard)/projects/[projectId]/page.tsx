@@ -15,6 +15,7 @@ import { WbsProposalForm } from "@/components/projects/wbs-proposal-form";
 import { ProgressUpdateModal } from "@/components/phases/progress-update-modal";
 import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
 import { SiteInspectionModal } from "@/components/site/site-inspection-modal";
+import { useSession } from "@/lib/auth-client";
 import { can } from "@/lib/rbac";
 
 import {
@@ -37,11 +38,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const projectId = resolvedParams.projectId;
   const { data: project, isLoading, refetch } = useProjectDetail(projectId);
   const lockBaselineMutation = useLockBaseline(projectId);
+  const { data: session } = useSession();
 
   const [activeTab, setActiveTab] = useState<
     "pert" | "gantt" | "nodal_review" | "phases" | "payments" | "documents" | "cloud_upload" | "delay" | "actions"
   >("pert");
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
+  const [userId, setUserId] = useState<string | undefined>(undefined);
   const [showUploadModal, setShowUploadModal] = useState(false);
 
   useEffect(() => {
@@ -50,8 +53,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       if (key && val) acc[key] = decodeURIComponent(val);
       return acc;
     }, {});
-    if (cookies.demo_role) setUserRole(cookies.demo_role);
-  }, []);
+    
+    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
+    const activeUserId = cookies.demo_role ? `demo-${cookies.demo_role}` : session?.user?.id;
+
+    setUserRole(activeRole);
+    setUserId(activeUserId);
+  }, [session]);
 
   if (isLoading || !project) {
     return (
@@ -227,7 +235,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         <CloudUploadDropzone projectId={project.id} userRole={userRole} onSuccess={refetch} />
       )}
 
-      {activeTab === "documents" && <DocumentVersionTable documents={project.documents || []} />}
+      {activeTab === "documents" && (
+        <DocumentVersionTable documents={project.documents || []} userRole={userRole} userId={userId} onRefresh={refetch} />
+      )}
 
       {activeTab === "payments" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

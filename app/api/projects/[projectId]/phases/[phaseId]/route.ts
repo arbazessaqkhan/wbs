@@ -17,7 +17,11 @@ export async function GET(
         milestones: {
           orderBy: { plannedDate: "asc" },
         },
-        documents: true,
+        documents: {
+          include: {
+            uploadedBy: { select: { id: true, name: true, role: true } },
+          },
+        },
         delayAnalytics: true,
       },
     });

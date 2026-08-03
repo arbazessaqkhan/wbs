@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser, requireRole } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -30,8 +30,19 @@ export async function POST(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const { user, forbidden } = await requireRole(req, "uploadDocument");
-    if (forbidden) return forbidden;
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+    }
+
+    const allowedRoles = ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"];
+    if (!allowedRoles.includes(user.role)) {
+      return NextResponse.json(
+        { error: "Only Contractor, Nodal Officer, or Admin can upload documents." },
+        { status: 403 }
+      );
+    }
+
     const { projectId } = await params;
     const body = await req.json();
     const { title, category, fileUrl, phaseId, milestoneId } = body;

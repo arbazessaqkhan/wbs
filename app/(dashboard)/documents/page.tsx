@@ -6,10 +6,14 @@ import { DocumentVersionTable } from "@/components/documents/document-version-ta
 import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
 import { FileText, Loader2, UploadCloud } from "lucide-react";
 
+import { useSession } from "@/lib/auth-client";
+
 export default function DocumentsPage() {
   const { data: projects = [], isLoading, refetch } = useProjects();
   const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
+  const [userId, setUserId] = useState<string | undefined>(undefined);
+  const { data: session } = useSession();
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -17,8 +21,13 @@ export default function DocumentsPage() {
       if (key && val) acc[key] = decodeURIComponent(val);
       return acc;
     }, {});
-    if (cookies.demo_role) setUserRole(cookies.demo_role);
-  }, []);
+    
+    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
+    const activeUserId = cookies.demo_role ? `demo-${cookies.demo_role}` : session?.user?.id;
+
+    setUserRole(activeRole);
+    setUserId(activeUserId);
+  }, [session]);
 
   if (isLoading) {
     return (
@@ -75,7 +84,7 @@ export default function DocumentsPage() {
       )}
 
       {/* All Uploaded Documents Table */}
-      <DocumentVersionTable documents={allDocuments} userRole={userRole} onRefresh={() => refetch()} />
+      <DocumentVersionTable documents={allDocuments} userRole={userRole} userId={userId} onRefresh={() => refetch()} />
     </div>
   );
 }

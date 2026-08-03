@@ -312,6 +312,8 @@ model Document {
   
   isLocked            Boolean     @default(false)
   lockedAt            DateTime?
+  lockedById          String?
+  lockedByName        String?
   isArchived          Boolean     @default(false)
   archivedAt          DateTime?
   hiddenForContractor Boolean     @default(false)

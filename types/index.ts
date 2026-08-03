@@ -148,6 +148,8 @@ export interface DocumentDTO {
   approvedBy?: UserDTO;
   isLocked?: boolean;
   lockedAt?: Date | string | null;
+  lockedById?: string | null;
+  lockedByName?: string | null;
   isArchived?: boolean;
   archivedAt?: Date | string | null;
   hiddenForContractor?: boolean;

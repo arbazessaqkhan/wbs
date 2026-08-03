@@ -37,8 +37,10 @@ export const CAN: Record<string, string[]> = {
   approveGatePhase: ["NODAL_OFFICER"],
 
   // Documents
-  uploadDocument:   ["CONTRACTOR"],
+  uploadDocument:   ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"],
   approveDocument:  ["NODAL_OFFICER"],
+  lockDocument:     ["NODAL_OFFICER", "ADMIN"],
+  deleteDocument:   ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"],
 
   // Milestones
   createMilestone:  ["NODAL_OFFICER"],

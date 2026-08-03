@@ -167,7 +167,15 @@ export function DocumentUploadModal({
             </div>
             <div>
               <h3 className="text-sm font-bold text-[#0d253d]">Cloud Document Batch Uploader</h3>
-              <p className="text-xs text-[#64748d]">Upload multiple files with category, title, and optional description</p>
+              <p className="text-xs text-[#64748d]">
+                Uploading as{" "}
+                <span className={`font-bold px-1.5 py-0.5 rounded text-[10px] ${
+                  userRole === "CONTRACTOR" ? "bg-[#533afd]/10 text-[#533afd]"
+                  : userRole === "NODAL_OFFICER" ? "bg-blue-100 text-blue-700"
+                  : userRole === "ADMIN" ? "bg-amber-100 text-amber-700"
+                  : "bg-slate-100 text-slate-600"
+                }`}>{userRole}</span>
+              </p>
             </div>
           </div>
 
