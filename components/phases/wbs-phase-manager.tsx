@@ -151,7 +151,7 @@ export function WbsPhaseManager({
     setPlannedStart("");
     setPlannedEnd("");
     setPathOverride("AUTO");
-    setTargetSeq(preferredSeq ?? phases.length + 1);
+    setTargetSeq(preferredSeq ?? null);
   };
 
   const handleDropPreset = (e: React.DragEvent) => {
@@ -306,7 +306,7 @@ export function WbsPhaseManager({
           title: placingPreset.title,
           type: placingPreset.type,
           isGatePhase: isGatePhase,
-          sequenceOrder: targetSeq || phases.length + 1,
+          sequenceOrder: targetSeq ?? undefined,
           pathOverride,
           plannedStart: plannedStart || undefined,
           plannedEnd: plannedEnd || undefined,
@@ -1043,30 +1043,6 @@ export function WbsPhaseManager({
             </div>
 
             <form onSubmit={handleConfirmPlacePhase} className="space-y-4">
-              {/* Target Placement Position Selection */}
-              <div>
-                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
-                  Target Sequence Position (Where to Place)
-                </label>
-                <select
-                  value={targetSeq || phases.length + 1}
-                  onChange={(e) => setTargetSeq(Number(e.target.value))}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
-                >
-                  <option value={phases.length + 1}>
-                    ➕ Insert at End (Position #{phases.length + 1})
-                  </option>
-                  <option value={1}>
-                    ⬆️ Insert at Beginning (Position #1)
-                  </option>
-                  {phases.map((p) => (
-                    <option key={p.id} value={p.sequenceOrder}>
-                      📌 Insert Before Position #{p.sequenceOrder}: "{p.title}"
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Start</label>

@@ -77,10 +77,13 @@ export async function POST(
       orderBy: { sequenceOrder: "asc" },
     });
 
-    let targetSeq = Number(body.sequenceOrder);
-    if (!targetSeq || isNaN(targetSeq) || targetSeq > existingPhases.length + 1) {
-      targetSeq = existingPhases.length + 1;
+    const maxSeq = existingPhases.reduce((max, p) => Math.max(max, p.sequenceOrder), 0);
+
+    let targetSeq: number;
+    if (!body.sequenceOrder || isNaN(Number(body.sequenceOrder)) || Number(body.sequenceOrder) > maxSeq) {
+      targetSeq = maxSeq + 1;
     } else {
+      targetSeq = Number(body.sequenceOrder);
       const toShift = existingPhases.filter((p) => p.sequenceOrder >= targetSeq);
       for (const p of toShift) {
         await db.phase.update({
