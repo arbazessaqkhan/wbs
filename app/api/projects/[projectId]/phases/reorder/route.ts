@@ -25,6 +25,23 @@ export async function POST(
     }
 
     const { projectId } = await params;
+
+    const project = await db.project.findUnique({
+      where: { id: projectId },
+      select: { baselineLocked: true, status: true },
+    });
+
+    if (!project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    if (project.baselineLocked || project.status !== "AWARD") {
+      return NextResponse.json(
+        { error: "Phase sequence cannot be reordered after Project Baseline is approved & locked." },
+        { status: 400 }
+      );
+    }
+
     const body = await req.json();
     const { phaseOrders } = body; // Array of { phaseId: string, sequenceOrder: number }
 

@@ -2,19 +2,50 @@
 
 import { useState } from "react";
 import { ProjectDTO } from "@/types";
-import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, FileText, Calendar, MessageSquare, Loader2 } from "lucide-react";
+import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, FileText, Calendar, MessageSquare, Loader2, Unlock } from "lucide-react";
 import { format } from "date-fns";
 
 interface NodalWbsReviewCardProps {
   project: ProjectDTO;
+  userRole?: string;
   onSuccess?: () => void;
 }
 
-export function NodalWbsReviewCard({ project, onSuccess }: NodalWbsReviewCardProps) {
+export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSuccess }: NodalWbsReviewCardProps) {
   const [feedback, setFeedback] = useState("");
   const [loading, setLoading] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const handleUnlock = async () => {
+    if (userRole !== "ADMIN") {
+      alert("Only System Admin can unlock a locked project baseline.");
+      return;
+    }
+    if (!confirm("Unlock Project Baseline?\n\nThis will restore modification rights to add, edit, reorder, or delete WBS phases.")) return;
+
+    setLoading(true);
+    setError(null);
+    setActionSuccess(null);
+
+    try {
+      const res = await fetch(`/api/projects/${project.id}/lock-baseline`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unlock" }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to unlock baseline");
+
+      setActionSuccess("🔓 Project baseline unlocked successfully by Admin.");
+      if (onSuccess) onSuccess();
+    } catch (err: any) {
+      setError(err.message || "Failed to unlock baseline");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleDecision = async (agreed: boolean) => {
     setLoading(true);
@@ -187,6 +218,28 @@ export function NodalWbsReviewCard({ project, onSuccess }: NodalWbsReviewCardPro
               {loading ? "Locking Baseline..." : "Agree & Lock Baseline Schedule"}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Admin Unlock Action (ONLY shown when baseline is locked & user is Admin) */}
+      {isLocked && userRole === "ADMIN" && (
+        <div className="pt-4 border-t border-[#e3e8ee] flex flex-col md:flex-row md:items-center justify-between gap-3 bg-amber-50/50 p-4 rounded-xl border border-amber-200">
+          <div>
+            <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+              <Unlock className="w-3.5 h-3.5 text-amber-700" /> Admin Baseline Management Rights
+            </span>
+            <p className="text-[11px] text-amber-800">
+              As System Admin, you can unlock this project's baseline if phases need to be added, modified, reordered, or removed.
+            </p>
+          </div>
+          <button
+            onClick={handleUnlock}
+            disabled={loading}
+            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
+            {loading ? "Unlocking..." : "Unlock Project Baseline"}
+          </button>
         </div>
       )}
     </div>

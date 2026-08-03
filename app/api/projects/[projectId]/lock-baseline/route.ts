@@ -14,6 +14,33 @@ export async function POST(
     const { user, forbidden } = await requireRole(req, "lockBaseline");
     if (forbidden) return forbidden;
     const { projectId } = await params;
+    const body = await req.json().catch(() => ({}));
+    const action = body.action || "lock";
+
+    if (action === "unlock") {
+      // Only System Admin can unlock a locked baseline
+      if (user.role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Access denied. Only System Admin can unlock a project baseline." },
+          { status: 403 }
+        );
+      }
+
+      await db.project.update({
+        where: { id: projectId },
+        data: {
+          status: ProjectStatus.AWARD,
+          baselineLocked: false,
+          baselineLockedAt: null,
+          wbsStatus: "REVISION_REQUESTED",
+        },
+      });
+
+      return NextResponse.json({
+        message: "Project baseline unlocked by Admin. WBS modification rights restored.",
+        baselineLocked: false,
+      });
+    }
 
     const project = await db.project.findUnique({
       where: { id: projectId },

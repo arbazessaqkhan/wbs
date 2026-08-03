@@ -185,16 +185,8 @@ export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh
         <Activity className="w-8 h-8 text-[#a8c3de] mx-auto" />
         <p className="font-semibold text-[#0d253d]">PERT Network & CPM Chart Not Initialized</p>
         <p className="text-[11px] text-[#64748d]">
-          The Critical Path Method (CPM) diagram will automatically calculate from real project phases & sub-stages.
+          The Critical Path Method (CPM) diagram automatically calculates from project phases & sub-stages in Phase Progress.
         </p>
-        {isContractorOrNodal && (
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs inline-flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" /> Add First Phase Node
-          </button>
-        )}
       </div>
     );
   }
@@ -222,15 +214,6 @@ export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh
             <span className="w-3 h-3 rounded-full bg-[#533afd]" />
             <span className="text-[#0d253d] text-[11px]">Non-Critical Path</span>
           </div>
-
-          {isContractorOrNodal && (
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-3 py-1.5 rounded-full transition-all shadow-xs flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Phase Node
-            </button>
-          )}
         </div>
       </div>
 
@@ -374,89 +357,6 @@ export function PertChart({ nodes, projectId, userRole = "CONTRACTOR", onRefresh
           );
         })}
       </div>
-
-      {/* ADD NODE MODAL */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
-              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#533afd]" /> Add Phase Node to PERT Network
-              </h3>
-              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddNodeFromCpm} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#0d253d] mb-1">Node Title</label>
-                <input
-                  type="text"
-                  required
-                  value={nodeTitle}
-                  onChange={(e) => setNodeTitle(e.target.value)}
-                  placeholder="e.g. Civil Erection or Sensor Mounting"
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Start</label>
-                  <input
-                    type="date"
-                    value={plannedStart}
-                    onChange={(e) => setPlannedStart(e.target.value)}
-                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Planned Completion</label>
-                  <input
-                    type="date"
-                    value={plannedEnd}
-                    onChange={(e) => setPlannedEnd(e.target.value)}
-                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
-                  CPM Path Type Selection
-                </label>
-                <select
-                  value={pathOverride}
-                  onChange={(e) => setPathOverride(e.target.value)}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
-                >
-                  <option value="AUTO">⚙️ Auto-Calculate via CPM Math (Standard)</option>
-                  <option value="CRITICAL">🔴 Force Critical Path (Crimson Red, 0d Float)</option>
-                  <option value="NON_CRITICAL">🔵 Force Non-Critical Path (Purple)</option>
-                </select>
-              </div>
-
-              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={addingNode}
-                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
-                >
-                  {addingNode ? "Adding..." : "Add Phase Node"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* UPDATE EXECUTION MODAL */}
       {selectedNode && (

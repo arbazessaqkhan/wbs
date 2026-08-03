@@ -52,6 +52,19 @@ export async function POST(
     }
 
     const { projectId } = await params;
+
+    const project = await db.project.findUnique({
+      where: { id: projectId },
+      select: { baselineLocked: true, status: true },
+    });
+
+    if (project?.baselineLocked || project?.status !== "AWARD") {
+      return NextResponse.json(
+        { error: "Cannot add new phases after Project Baseline is approved & locked." },
+        { status: 400 }
+      );
+    }
+
     const body = await req.json();
 
     if (!body.title) {

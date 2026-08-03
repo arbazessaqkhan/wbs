@@ -42,7 +42,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
   const [activeTab, setActiveTab] = useState<
     "pert" | "gantt" | "nodal_review" | "phases" | "payments" | "documents" | "cloud_upload" | "delay" | "actions"
-  >("pert");
+  >("phases");
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
   const [userId, setUserId] = useState<string | undefined>(undefined);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -179,10 +179,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       {/* Navigation Tabs */}
       <div className="flex border-b border-[#e3e8ee] gap-6 overflow-x-auto">
         {[
+          { id: "phases", label: "Phase Progress", icon: Activity },
           { id: "pert", label: "PERT Network (CPM)", icon: ShieldCheck },
           { id: "gantt", label: "Gantt Timeline", icon: BarChart3 },
           { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare },
-          { id: "phases", label: "Phase Progress", icon: Lock },
           { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud },
           { id: "documents", label: "Document Vault", icon: FileText },
           { id: "payments", label: "Payments", icon: IndianRupee },
@@ -208,6 +208,17 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       </div>
 
       {/* Tab Contents */}
+      {activeTab === "phases" && (
+        <PhaseTimeline
+          projectId={project.id}
+          phases={project.phases || []}
+          userRole={userRole}
+          workType={project.workType}
+          isBaselineLocked={project.baselineLocked || project.status !== "AWARD"}
+          onRefresh={refetch}
+        />
+      )}
+
       {activeTab === "pert" && (
         <PertChart
           nodes={project.pertNodes || []}
@@ -219,17 +230,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
       {activeTab === "gantt" && <GanttChart phases={project.phases || []} />}
 
-      {activeTab === "nodal_review" && <NodalWbsReviewCard project={project} onSuccess={refetch} />}
-
-      {activeTab === "phases" && (
-        <PhaseTimeline
-          projectId={project.id}
-          phases={project.phases || []}
-          userRole={userRole}
-          workType={project.workType}
-          onRefresh={refetch}
-        />
-      )}
+      {activeTab === "nodal_review" && <NodalWbsReviewCard project={project} userRole={userRole} onSuccess={refetch} />}
 
       {activeTab === "cloud_upload" && (
         <CloudUploadDropzone projectId={project.id} userRole={userRole} onSuccess={refetch} />

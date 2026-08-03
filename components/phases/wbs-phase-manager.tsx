@@ -24,6 +24,7 @@ import {
   ArrowDown,
   Activity,
   HelpCircle,
+  Unlock,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -32,6 +33,7 @@ interface WbsPhaseManagerProps {
   phases: PhaseDTO[];
   userRole?: string;
   workType?: string;
+  isBaselineLocked?: boolean;
   onRefresh?: () => void;
 }
 
@@ -40,6 +42,7 @@ export function WbsPhaseManager({
   phases,
   userRole = "CONTRACTOR",
   workType = "CAPITAL_WORKS",
+  isBaselineLocked = false,
   onRefresh,
 }: WbsPhaseManagerProps) {
   const [expandedPhaseIds, setExpandedPhaseIds] = useState<Record<string, boolean>>({});
@@ -81,11 +84,43 @@ export function WbsPhaseManager({
   const [updatingTiming, setUpdatingTiming] = useState(false);
 
   const [reordering, setReordering] = useState(false);
+  const [unlockingBaseline, setUnlockingBaseline] = useState(false);
 
   const isAdmin = userRole === "ADMIN";
   const isNodal = userRole === "NODAL_OFFICER" || isAdmin;
   const isContractor = userRole === "CONTRACTOR" || isAdmin;
   const canManagePhases = isContractor || isNodal || isAdmin;
+
+  const handleUnlockBaseline = async () => {
+    if (!isAdmin) {
+      alert("Only System Admin can unlock a locked project baseline.");
+      return;
+    }
+    if (
+      !confirm(
+        "Unlock Project Baseline?\n\nThis will allow adding, editing, reordering, or removing WBS phases."
+      )
+    )
+      return;
+
+    setUnlockingBaseline(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/lock-baseline`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unlock" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to unlock baseline");
+
+      alert("🔓 " + (data.message || "Project baseline unlocked successfully!"));
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error unlocking baseline: " + err.message);
+    } finally {
+      setUnlockingBaseline(false);
+    }
+  };
 
   const defaultPresets = workType === "OM_WORKS" ? OM_WORKS_PHASES : CAPITAL_WORKS_PHASES;
 
@@ -95,7 +130,7 @@ export function WbsPhaseManager({
 
   // Move Phase Sequence Order Up or Down
   const handleMovePhase = async (phaseIndex: number, direction: "UP" | "DOWN") => {
-    if (!canManagePhases || reordering) return;
+    if (!canManagePhases || isBaselineLocked || reordering) return;
     const targetIndex = direction === "UP" ? phaseIndex - 1 : phaseIndex + 1;
     if (targetIndex < 0 || targetIndex >= phases.length) return;
 
@@ -332,7 +367,7 @@ export function WbsPhaseManager({
           </p>
         </div>
 
-        {canManagePhases && (
+        {canManagePhases && !isBaselineLocked ? (
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowAddPhaseModal(true)}
@@ -341,6 +376,30 @@ export function WbsPhaseManager({
               <Plus className="w-4 h-4" /> Add Phase
             </button>
           </div>
+        ) : (
+          isBaselineLocked && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-2xs">
+                <Activity className="w-3.5 h-3.5 text-amber-600" /> Baseline Approved & Locked
+              </span>
+
+              {isAdmin && (
+                <button
+                  onClick={handleUnlockBaseline}
+                  disabled={unlockingBaseline}
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  title="Unlock Baseline to allow adding, editing, or removing phases"
+                >
+                  {unlockingBaseline ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Unlock className="w-3.5 h-3.5" />
+                  )}
+                  {unlockingBaseline ? "Unlocking..." : "Unlock Baseline (Admin)"}
+                </button>
+              )}
+            </div>
+          )
         )}
       </div>
 
@@ -375,8 +434,8 @@ export function WbsPhaseManager({
                 {/* Phase Main Row */}
                 <div className="p-4 bg-[#f6f9fc]/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-center gap-3 flex-1">
-                    {/* Up / Down Sequence Order Controls */}
-                    {canManagePhases && (
+                    {/* Up / Down Sequence Order Controls (Only when baseline is NOT locked) */}
+                    {canManagePhases && !isBaselineLocked && (
                       <div className="flex flex-col gap-0.5 shrink-0">
                         <button
                           disabled={phaseIndex === 0 || reordering}
@@ -485,8 +544,8 @@ export function WbsPhaseManager({
                       <Calendar className="w-3 h-3" /> 3-Party Timelines
                     </button>
 
-                    {/* Delete Phase Button (Contractor, Nodal, Admin only) */}
-                    {canManagePhases && (
+                    {/* Delete Phase Button (Contractor, Nodal, Admin only when baseline is NOT locked) */}
+                    {canManagePhases && !isBaselineLocked && (
                       <button
                         onClick={() => handleDeletePhase(phase.id, phase.title)}
                         className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-all"
