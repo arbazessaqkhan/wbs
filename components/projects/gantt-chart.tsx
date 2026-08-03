@@ -18,8 +18,12 @@ export function GanttChart({ phases }: GanttChartProps) {
   }
 
   // Calculate project overall timeline range
-  const startDates = phases.map((p) => new Date(p.plannedStart).getTime());
-  const endDates = phases.map((p) => new Date(p.plannedEnd).getTime());
+  const startDates = phases.map((p) =>
+    p.plannedStart ? new Date(p.plannedStart).getTime() : new Date().getTime()
+  );
+  const endDates = phases.map((p) =>
+    p.plannedEnd ? new Date(p.plannedEnd).getTime() : new Date().getTime() + 30 * 24 * 60 * 60 * 1000
+  );
   const minStart = Math.min(...startDates);
   const maxEnd = Math.max(...endDates);
   const totalDays = Math.max(1, Math.ceil((maxEnd - minStart) / (1000 * 60 * 60 * 24)));

@@ -147,6 +147,7 @@ export function WbsPhaseManager({
     preferredSeq?: number
   ) => {
     setPlacingPreset(preset);
+    setIsGatePhase(Boolean(preset.isGatePhase));
     setPlannedStart("");
     setPlannedEnd("");
     setPathOverride("AUTO");
@@ -304,7 +305,7 @@ export function WbsPhaseManager({
         body: JSON.stringify({
           title: placingPreset.title,
           type: placingPreset.type,
-          isGatePhase: placingPreset.isGatePhase,
+          isGatePhase: isGatePhase,
           sequenceOrder: targetSeq || phases.length + 1,
           pathOverride,
           plannedStart: plannedStart || undefined,
@@ -1101,6 +1102,19 @@ export function WbsPhaseManager({
                   <option value="CRITICAL">🔴 Force Critical Path (Crimson Red, 0d Float)</option>
                   <option value="NON_CRITICAL">🔵 Force Non-Critical Path (Purple)</option>
                 </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="placePresetGateCheck"
+                  checked={isGatePhase}
+                  onChange={(e) => setIsGatePhase(e.target.checked)}
+                  className="rounded text-[#533afd]"
+                />
+                <label htmlFor="placePresetGateCheck" className="text-xs font-medium text-[#0d253d]">
+                  Mark as Mandatory Approval Gate Phase
+                </label>
               </div>
 
               <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">

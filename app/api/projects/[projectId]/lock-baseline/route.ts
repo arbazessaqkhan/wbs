@@ -62,8 +62,13 @@ export async function POST(
 
     // Prepare activities for PERT calculation
     const rawActivities = project.phases.map((phase, idx) => {
-      const start = new Date(phase.plannedStart).getTime();
-      const end = new Date(phase.plannedEnd).getTime();
+      const pStartObj = phase.plannedStart ? new Date(phase.plannedStart) : new Date();
+      const pEndObj = phase.plannedEnd
+        ? new Date(phase.plannedEnd)
+        : new Date(pStartObj.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+      const start = pStartObj.getTime();
+      const end = pEndObj.getTime();
       const durationDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
       const predecessors = idx > 0 ? [project.phases[idx - 1].id] : [];
       return {

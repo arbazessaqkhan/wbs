@@ -203,8 +203,8 @@ model Phase {
   title                String
   sequenceOrder        Int
   
-  plannedStart         DateTime
-  plannedEnd           DateTime
+  plannedStart         DateTime?
+  plannedEnd           DateTime?
   actualStart          DateTime?
   actualEnd            DateTime?
   

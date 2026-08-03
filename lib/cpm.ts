@@ -41,8 +41,13 @@ export async function recalculateProjectCpm(projectId: string) {
   let currentDay = 0;
 
   project.phases.forEach((phase, phaseIdx) => {
-    const pStart = new Date(phase.plannedStart).getTime();
-    const pEnd = new Date(phase.plannedEnd).getTime();
+    const pStartObj = phase.plannedStart ? new Date(phase.plannedStart) : new Date();
+    const pEndObj = phase.plannedEnd
+      ? new Date(phase.plannedEnd)
+      : new Date(pStartObj.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    const pStart = pStartObj.getTime();
+    const pEnd = pEndObj.getTime();
     const phaseDuration = Math.max(1, Math.ceil((pEnd - pStart) / (1000 * 60 * 60 * 24)));
 
     const prevPhaseId = phaseIdx > 0 ? [project.phases[phaseIdx - 1].id] : [];
@@ -56,8 +61,8 @@ export async function recalculateProjectCpm(projectId: string) {
       status: phase.status,
       isMilestone: false,
       predecessors: prevPhaseId,
-      plannedStart: new Date(phase.plannedStart),
-      plannedEnd: new Date(phase.plannedEnd),
+      plannedStart: pStartObj,
+      plannedEnd: pEndObj,
       pathOverride: phase.pathOverride || "AUTO",
     });
 
