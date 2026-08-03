@@ -2,7 +2,7 @@
 
 import { PhaseDTO } from "@/types";
 import { format } from "date-fns";
-import { BarChart3, CheckCircle2, AlertCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, Clock, Calendar } from "lucide-react";
 
 interface GanttChartProps {
   phases: PhaseDTO[];
@@ -17,18 +17,7 @@ export function GanttChart({ phases }: GanttChartProps) {
     );
   }
 
-  // Calculate project overall timeline range
-  const validStartDates = phases.filter((p) => p.plannedStart).map((p) => new Date(p.plannedStart!).getTime());
-  const validEndDates = phases.filter((p) => p.plannedEnd).map((p) => new Date(p.plannedEnd!).getTime());
-
-  const minStart = validStartDates.length > 0 ? Math.min(...validStartDates) : new Date().getTime();
-  const maxEnd = validEndDates.length > 0 ? Math.max(...validEndDates) : minStart + 30 * 24 * 60 * 60 * 1000;
-  const totalDays = Math.max(1, Math.ceil((maxEnd - minStart) / (1000 * 60 * 60 * 24)));
-
-  const startStr = validStartDates.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
-  const endStr = validEndDates.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
-
-  // Calculate duration metrics
+  // Calculate duration for each phase
   const phaseMetrics = phases.map((phase) => {
     const hasDates = Boolean(phase.plannedStart && phase.plannedEnd);
     const durationDays = hasDates
@@ -41,7 +30,27 @@ export function GanttChart({ phases }: GanttChartProps) {
     };
   });
 
-  const totalCalculatedDays = phaseMetrics.reduce((sum, item) => sum + item.durationDays, 0);
+  // Total Project Lifecycle (Sum of all phase durations)
+  const totalLifecycleDays = phaseMetrics.reduce((sum, item) => sum + item.durationDays, 0);
+
+  // Completed Days (Sum of durations for phases with status COMPLETED or APPROVED)
+  const completedDays = phaseMetrics.reduce((sum, item) => {
+    const isDone = item.phase.status === "COMPLETED" || item.phase.status === "APPROVED";
+    return isDone ? sum + item.durationDays : sum;
+  }, 0);
+
+  // Remaining Days
+  const remainingDays = Math.max(0, totalLifecycleDays - completedDays);
+
+  // Calculate overall start and end dates from phases with valid dates
+  const validStartDates = phases.filter((p) => p.plannedStart).map((p) => new Date(p.plannedStart!).getTime());
+  const validEndDates = phases.filter((p) => p.plannedEnd).map((p) => new Date(p.plannedEnd!).getTime());
+
+  const minStart = validStartDates.length > 0 ? Math.min(...validStartDates) : new Date().getTime();
+  const maxEnd = validEndDates.length > 0 ? Math.max(...validEndDates) : minStart + 30 * 24 * 60 * 60 * 1000;
+
+  const startStr = validStartDates.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
+  const endStr = validEndDates.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
 
   return (
     <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-5 overflow-x-auto">
@@ -53,7 +62,7 @@ export function GanttChart({ phases }: GanttChartProps) {
             Unified Project Single-Line Gantt Schedule
           </h3>
           <p className="text-xs text-[#64748d]">
-            Single continuous project timeline bar with phase strip line dividers
+            Single continuous project timeline bar with phase strip line dividers & lifecycle math
           </p>
         </div>
 
@@ -79,22 +88,35 @@ export function GanttChart({ phases }: GanttChartProps) {
 
       {/* Unified Timeline Section */}
       <div className="min-w-[700px] space-y-3">
-        {/* Date Axis Header */}
-        <div className="flex items-center justify-between text-[11px] font-mono text-[#64748d] bg-[#f6f9fc] px-3 py-1.5 rounded-lg border border-[#e3e8ee]">
-          <span className="font-semibold text-[#0d253d]">🚀 Project Start: {startStr}</span>
-          <span className="text-xs text-[#533afd] font-sans font-bold">
-            Total Project Lifecycle ({totalDays} Days)
-          </span>
-          <span className="font-semibold text-[#0d253d]">🏁 Completion: {endStr}</span>
+        {/* Project Lifecycle Summary Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs bg-[#f6f9fc] p-3 rounded-xl border border-[#e3e8ee]">
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-[#533afd]" />
+            <span className="font-semibold text-[#0d253d]">Start: {startStr}</span>
+            <span className="text-[#64748d] font-mono">→</span>
+            <span className="font-semibold text-[#0d253d]">Completion: {endStr}</span>
+          </div>
+
+          <div className="flex items-center gap-3 font-bold text-[11px]">
+            <span className="bg-purple-100 text-[#533afd] px-3 py-1 rounded-full border border-purple-200">
+              Total Lifecycle: {totalLifecycleDays} Days Total
+            </span>
+            <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
+              Completed: {completedDays} Days
+            </span>
+            <span className="bg-amber-100 text-amber-800 px-3 py-1 rounded-full border border-amber-200">
+              Time Remaining: {remainingDays} Days Remaining
+            </span>
+          </div>
         </div>
 
         {/* SINGLE CONTINUOUS GANTT LINE BAR WITH STRIP DIVIDERS */}
         <div className="w-full h-14 bg-slate-100 border border-[#a8c3de] rounded-2xl p-1 flex items-center shadow-inner overflow-hidden">
           {phaseMetrics.map((item, idx) => {
             const { phase, durationDays } = item;
-            const flexWeight = totalCalculatedDays > 0 && durationDays > 0 ? durationDays : 1;
+            const flexWeight = totalLifecycleDays > 0 && durationDays > 0 ? durationDays : 1;
 
-            const isCompleted = phase.status === "COMPLETED";
+            const isCompleted = phase.status === "COMPLETED" || phase.status === "APPROVED";
             const isCritical = phase.pathOverride === "CRITICAL" || (!phase.pathOverride && durationDays > 0);
             const isNonCritical = phase.pathOverride === "NON_CRITICAL";
 
@@ -136,7 +158,7 @@ export function GanttChart({ phases }: GanttChartProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2">
           {phaseMetrics.map((item) => {
             const { phase, durationDays } = item;
-            const isCompleted = phase.status === "COMPLETED";
+            const isCompleted = phase.status === "COMPLETED" || phase.status === "APPROVED";
             const isCritical = phase.pathOverride === "CRITICAL" || (!phase.pathOverride && durationDays > 0);
             const isNonCritical = phase.pathOverride === "NON_CRITICAL";
 

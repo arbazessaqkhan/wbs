@@ -181,7 +181,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         {[
           { id: "phases", label: "Phase Progress", icon: Activity },
           { id: "pert", label: "PERT & Gantt Schedule (CPM)", icon: ShieldCheck },
-          { id: "gantt", label: "Gantt Timeline", icon: BarChart3 },
           { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare },
           { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud },
           { id: "documents", label: "Document Vault", icon: FileText },
@@ -231,8 +230,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           />
         </div>
       )}
-
-      {activeTab === "gantt" && <GanttChart phases={project.phases || []} />}
 
       {activeTab === "nodal_review" && <NodalWbsReviewCard project={project} userRole={userRole} onSuccess={refetch} />}
 
