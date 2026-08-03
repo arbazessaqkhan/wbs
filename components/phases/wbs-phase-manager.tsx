@@ -124,6 +124,31 @@ export function WbsPhaseManager({
 
   const defaultPresets = workType === "OM_WORKS" ? OM_WORKS_PHASES : CAPITAL_WORKS_PHASES;
 
+  const handleOpenAddPhaseModal = () => {
+    setPhaseTitle("");
+    setPhaseType("CUSTOM");
+    setIsGatePhase(false);
+    setPathOverride("AUTO");
+    setPlannedStart("");
+    setPlannedEnd("");
+    setShowAddPhaseModal(true);
+  };
+
+  const handleDropPreset = (e: React.DragEvent) => {
+    e.preventDefault();
+    const title = e.dataTransfer.getData("presetTitle");
+    const type = e.dataTransfer.getData("presetType");
+    const isGate = e.dataTransfer.getData("isGate") === "true";
+    if (title) {
+      setPhaseTitle(title);
+      setPhaseType(type || "CUSTOM");
+      setIsGatePhase(isGate);
+      setPlannedStart("");
+      setPlannedEnd("");
+      setShowAddPhaseModal(true);
+    }
+  };
+
   const toggleExpand = (phaseId: string) => {
     setExpandedPhaseIds((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
   };
@@ -209,8 +234,8 @@ export function WbsPhaseManager({
           type: phaseType,
           isGatePhase,
           pathOverride,
-          plannedStart: plannedStart || new Date().toISOString().split("T")[0],
-          plannedEnd: plannedEnd || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+          plannedStart: plannedStart || undefined,
+          plannedEnd: plannedEnd || undefined,
         }),
       });
 
@@ -250,18 +275,17 @@ export function WbsPhaseManager({
     }
   };
 
-  // Add Sub-Stage / Step (Milestone)
+  // Add Sub-Stage Step
   const handleAddSubStage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeSubStagePhaseId || !stageTitle) return;
 
     setAddingStage(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/milestones`, {
+      const res = await fetch(`/api/projects/${projectId}/phases/${activeSubStagePhaseId}/milestones`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phaseId: activeSubStagePhaseId,
           title: stageTitle,
           description: stageDescription,
           plannedDate: stagePlannedDate || new Date().toISOString().split("T")[0],
@@ -269,9 +293,9 @@ export function WbsPhaseManager({
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to add sub-stage");
+      if (!res.ok) throw new Error(data.error || "Failed to add sub-stage step");
 
-      alert("✅ Sub-stage step added to Phase!");
+      alert("✅ Sub-stage step added to phase!");
       setActiveSubStagePhaseId(null);
       setStageTitle("");
       setStageDescription("");
@@ -283,21 +307,22 @@ export function WbsPhaseManager({
     }
   };
 
-  // Delete Sub-stage / Step
+  // Delete Sub-Stage Step
   const handleDeleteSubStage = async (milestoneId: string, title: string) => {
     if (!canManagePhases) {
-      alert("Only Contractor, Nodal Officer, or Admin can delete sub-stages.");
+      alert("Only Contractor, Nodal Officer, or Admin can remove sub-stage steps.");
       return;
     }
-    if (!confirm(`Remove sub-stage '${title}'?`)) return;
+    if (!confirm(`Are you sure you want to remove sub-stage step '${title}'?`)) return;
 
     try {
       const res = await fetch(`/api/projects/${projectId}/milestones/${milestoneId}`, {
         method: "DELETE",
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to delete sub-stage");
+      if (!res.ok) throw new Error(data.error || "Failed to delete sub-stage step");
 
+      alert("Sub-stage step removed.");
       if (onRefresh) onRefresh();
     } catch (err: any) {
       alert("Error: " + err.message);
@@ -354,9 +379,13 @@ export function WbsPhaseManager({
   };
 
   return (
-    <div className="bg-white border border-[#e3e8ee] rounded-xl overflow-hidden shadow-xs space-y-4 p-6">
-      {/* Header Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#e3e8ee] pb-4">
+    <div
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={handleDropPreset}
+      className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6"
+    >
+      {/* Header & Controls */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#533afd]" />
@@ -370,8 +399,8 @@ export function WbsPhaseManager({
         {canManagePhases && !isBaselineLocked ? (
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setShowAddPhaseModal(true)}
-              className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs flex items-center gap-1.5"
+              onClick={handleOpenAddPhaseModal}
+              className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Add Phase
             </button>
@@ -403,12 +432,71 @@ export function WbsPhaseManager({
         )}
       </div>
 
+      {/* STANDARD DEFAULT PHASES PALETTE */}
+      {canManagePhases && !isBaselineLocked && (
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] rounded-xl p-4 space-y-3 shadow-2xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <span className="text-xs font-bold text-[#0d253d] uppercase tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#533afd]" /> Standard Preset Phase Cards
+            </span>
+            <span className="text-[10px] text-[#64748d]">
+              Click or drag any preset card to add it to your WBS schedule and set dates
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+            {defaultPresets.map((preset) => (
+              <div
+                key={preset.title}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("presetTitle", preset.title);
+                  e.dataTransfer.setData("presetType", preset.type);
+                  e.dataTransfer.setData("isGate", String(preset.isGatePhase));
+                }}
+                onClick={() => {
+                  setPhaseTitle(preset.title);
+                  setPhaseType(preset.type);
+                  setIsGatePhase(preset.isGatePhase);
+                  setPlannedStart("");
+                  setPlannedEnd("");
+                  setShowAddPhaseModal(true);
+                }}
+                className="p-2.5 bg-white hover:bg-[#533afd]/5 border border-[#e3e8ee] hover:border-[#533afd] rounded-xl transition-all cursor-pointer shadow-2xs group flex flex-col justify-between text-left h-full"
+                title={`Click or drag to add '${preset.title}' and edit start & completion dates`}
+              >
+                {preset.isGatePhase && (
+                  <div className="flex items-center justify-end mb-1">
+                    <span className="text-[8px] bg-amber-50 text-amber-700 px-1.5 py-0.2 rounded font-bold border border-amber-200">
+                      Gate
+                    </span>
+                  </div>
+                )}
+                <p className="text-[11px] font-semibold text-[#0d253d] group-hover:text-[#533afd] line-clamp-2 leading-tight">
+                  {preset.title}
+                </p>
+                <div className="mt-2.5 flex items-center justify-between text-[9px] text-[#533afd] font-medium opacity-80 group-hover:opacity-100 pt-1.5 border-t border-[#f1f5f9]">
+                  <span className="flex items-center gap-0.5">
+                    <Plus className="w-2.5 h-2.5" /> Select & Set Dates
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {phases.length === 0 ? (
-        <div className="p-8 text-center bg-[#f6f9fc] border border-dashed border-[#e3e8ee] rounded-xl text-xs text-[#64748d] space-y-2">
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDragEnter={(e) => e.preventDefault()}
+          onDrop={handleDropPreset}
+          className="p-8 text-center bg-[#f6f9fc] border-2 border-dashed border-[#a8c3de] hover:border-[#533afd] hover:bg-[#533afd]/5 rounded-xl text-xs text-[#64748d] space-y-2 transition-all cursor-pointer"
+        >
           <Layers className="w-8 h-8 text-[#a8c3de] mx-auto" />
           <p className="font-semibold text-[#0d253d]">No WBS Phases Configured</p>
           <p className="text-[11px] text-[#64748d]">
-            Contractors, Nodal Officers, or Admins can click "+ Add Phase" above to build the project schedule.
+            Drag & drop any preset phase card here or click "+ Add Phase" above to start building your project schedule.
           </p>
         </div>
       ) : (
@@ -434,27 +522,6 @@ export function WbsPhaseManager({
                 {/* Phase Main Row */}
                 <div className="p-4 bg-[#f6f9fc]/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-center gap-3 flex-1">
-                    {/* Up / Down Sequence Order Controls (Only when baseline is NOT locked) */}
-                    {canManagePhases && !isBaselineLocked && (
-                      <div className="flex flex-col gap-0.5 shrink-0">
-                        <button
-                          disabled={phaseIndex === 0 || reordering}
-                          onClick={() => handleMovePhase(phaseIndex, "UP")}
-                          className="p-1 text-slate-400 hover:text-[#533afd] disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-slate-200/60 rounded"
-                          title="Move Phase Up"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          disabled={phaseIndex === phases.length - 1 || reordering}
-                          onClick={() => handleMovePhase(phaseIndex, "DOWN")}
-                          className="p-1 text-slate-400 hover:text-[#533afd] disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-slate-200/60 rounded"
-                          title="Move Phase Down"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
 
                     <button
                       onClick={() => toggleExpand(phase.id)}
@@ -469,7 +536,22 @@ export function WbsPhaseManager({
 
                     <div className="flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-xs font-bold text-[#0d253d]">{phase.title}</h4>
+                        <h4
+                          onClick={() => {
+                            if (canManagePhases && !isBaselineLocked) {
+                              setEditingPhase(phase);
+                              setEditPhaseTitle(phase.title);
+                              setEditPlannedStart(phase.plannedStart ? new Date(phase.plannedStart).toISOString().split("T")[0] : "");
+                              setEditPlannedEnd(phase.plannedEnd ? new Date(phase.plannedEnd).toISOString().split("T")[0] : "");
+                              setEditIsGatePhase(phase.isGatePhase);
+                              setEditPathOverride(phase.pathOverride || "AUTO");
+                            }
+                          }}
+                          className={`text-xs font-bold text-[#0d253d] ${canManagePhases && !isBaselineLocked ? "cursor-pointer hover:text-[#533afd] hover:underline" : ""}`}
+                          title={canManagePhases && !isBaselineLocked ? "Click to edit planned start & completion dates" : ""}
+                        >
+                          {phase.title}
+                        </h4>
                         {phase.isGatePhase && (
                           <span className="text-[9px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-bold border border-amber-200">
                             MANDATORY GATE
@@ -609,9 +691,8 @@ export function WbsPhaseManager({
                               <div className="flex items-center gap-4 shrink-0 font-mono text-[11px]">
                                 <span className="text-[#64748d]">{mPlanned}</span>
                                 <span
-                                  className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${
-                                    isDone ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"
-                                  }`}
+                                  className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${isDone ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"
+                                    }`}
                                 >
                                   {m.status}
                                 </span>
@@ -751,31 +832,6 @@ export function WbsPhaseManager({
             </div>
 
             <form onSubmit={handleAddPhase} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
-                  Quick Select Preset Govt/PSU Phase
-                </label>
-                <select
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setPhaseTitle(e.target.value);
-                      const matched = defaultPresets.find((p) => p.title === e.target.value);
-                      if (matched) {
-                        setIsGatePhase(matched.isGatePhase);
-                        setPhaseType(matched.type);
-                      }
-                    }
-                  }}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
-                >
-                  <option value="">-- Choose from PSU Preset Phase List --</option>
-                  {defaultPresets.map((p) => (
-                    <option key={p.title} value={p.title}>
-                      {p.title} ({p.durationDays}d)
-                    </option>
-                  ))}
-                </select>
-              </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[#0d253d] mb-1">

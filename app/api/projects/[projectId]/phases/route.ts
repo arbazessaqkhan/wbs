@@ -85,19 +85,22 @@ export async function POST(
       ? new Date(body.plannedEnd)
       : new Date(plannedStart.getTime() + 30 * 24 * 60 * 60 * 1000);
 
+    const phaseData: any = {
+      projectId,
+      title: body.title,
+      type: body.type || "CUSTOM",
+      sequenceOrder: nextSeq,
+      plannedStart,
+      plannedEnd,
+      isGatePhase: Boolean(body.isGatePhase),
+    };
+
+    if (body.pathOverride && body.pathOverride !== "AUTO") {
+      phaseData.pathOverride = body.pathOverride;
+    }
+
     const phase = await db.phase.create({
-      data: {
-        projectId,
-        title: body.title,
-        type: body.type || "CUSTOM",
-        sequenceOrder: nextSeq,
-        plannedStart,
-        plannedEnd,
-        isGatePhase: Boolean(body.isGatePhase),
-        pathOverride: body.pathOverride || "AUTO",
-        designBy: body.designBy || "CONTRACTOR",
-        nextResponsibleRole: "CONTRACTOR",
-      },
+      data: phaseData,
     });
 
     // Recalculate CPM PERT network
