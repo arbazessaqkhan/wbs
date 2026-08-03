@@ -76,6 +76,7 @@ export async function POST(
         name: phase.title,
         durationDays,
         predecessorIds: predecessors,
+        pathOverride: phase.pathOverride || "AUTO",
       };
     });
 
@@ -106,6 +107,7 @@ export async function POST(
           latestFinish: node.latestFinish,
           slack: node.slack,
           isCritical: node.isCritical,
+          pathOverride: node.pathOverride,
           predecessors: JSON.stringify(node.predecessorIds),
         })),
       }),

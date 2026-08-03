@@ -25,6 +25,7 @@ import {
   Activity,
   HelpCircle,
   Unlock,
+  GripVertical,
 } from "lucide-react";
 import { format, addDays } from "date-fns";
 
@@ -93,6 +94,10 @@ export function WbsPhaseManager({
 
   const [reordering, setReordering] = useState(false);
   const [unlockingBaseline, setUnlockingBaseline] = useState(false);
+
+  // Drag-and-drop reorder visual state
+  const [dragOverPhaseId, setDragOverPhaseId] = useState<string | null>(null);
+  const [draggingPhaseId, setDraggingPhaseId] = useState<string | null>(null);
 
   const isAdmin = userRole === "ADMIN";
   const isNodal = userRole === "NODAL_OFFICER" || isAdmin;
@@ -252,7 +257,6 @@ export function WbsPhaseManager({
           title: phaseTitle.trim(),
           type: phaseType || "CUSTOM",
           isGatePhase,
-          sequenceOrder: targetSeq || phases.length + 1,
           pathOverride,
           plannedStart: plannedStart || undefined,
           plannedEnd: plannedEnd || undefined,
@@ -582,16 +586,42 @@ export function WbsPhaseManager({
             const isNonCriticalOverride = phase.pathOverride === "NON_CRITICAL";
 
             return (
+              <div key={phase.id}>
+              {/* Drop indicator line above this phase */}
+              {dragOverPhaseId === phase.id && draggingPhaseId !== phase.id && (
+                <div className="relative h-1 mx-2 -mb-2">
+                  <div className="absolute inset-x-0 top-0 h-1 bg-[#533afd] rounded-full shadow-lg shadow-[#533afd]/30 animate-pulse" />
+                  <div className="absolute -left-1 -top-1 w-3 h-3 rounded-full bg-[#533afd] border-2 border-white shadow" />
+                  <div className="absolute -right-1 -top-1 w-3 h-3 rounded-full bg-[#533afd] border-2 border-white shadow" />
+                </div>
+              )}
               <div
-                key={phase.id}
                 draggable={canManagePhases && !isBaselineLocked}
                 onDragStart={(e) => {
                   e.dataTransfer.setData("existingPhaseId", phase.id);
+                  e.dataTransfer.effectAllowed = "move";
+                  setDraggingPhaseId(phase.id);
                 }}
-                onDragOver={(e) => e.preventDefault()}
+                onDragEnd={() => {
+                  setDraggingPhaseId(null);
+                  setDragOverPhaseId(null);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  setDragOverPhaseId(phase.id);
+                }}
+                onDragLeave={(e) => {
+                  // Only clear if leaving this element entirely
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDragOverPhaseId(null);
+                  }
+                }}
                 onDrop={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
+                  setDragOverPhaseId(null);
+                  setDraggingPhaseId(null);
                   const title = e.dataTransfer.getData("presetTitle");
                   const type = e.dataTransfer.getData("presetType");
                   const isGate = e.dataTransfer.getData("isGate") === "true";
@@ -602,7 +632,11 @@ export function WbsPhaseManager({
                     handleReorderExistingPhase(existingId, phase.sequenceOrder);
                   }
                 }}
-                className="border border-[#e3e8ee] rounded-2xl bg-white shadow-2xs overflow-hidden transition-all hover:border-[#533afd]"
+                className={`border rounded-2xl bg-white shadow-2xs overflow-hidden transition-all ${
+                  draggingPhaseId === phase.id
+                    ? "opacity-40 border-[#533afd] border-dashed scale-[0.98]"
+                    : "border-[#e3e8ee] hover:border-[#533afd]"
+                }`}
               >
                 {/* Phase Main Row */}
                 <div className="p-4 bg-[#f6f9fc]/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -615,9 +649,18 @@ export function WbsPhaseManager({
                       {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                     </button>
 
-                    <span className="w-7 h-7 rounded-xl bg-[#533afd] text-white text-xs flex items-center justify-center font-extrabold shrink-0">
-                      {phase.sequenceOrder}
-                    </span>
+                    {isBaselineLocked ? (
+                      <span className="w-7 h-7 rounded-xl bg-[#533afd] text-white text-xs flex items-center justify-center font-extrabold shrink-0">
+                        {phase.sequenceOrder}
+                      </span>
+                    ) : (
+                      <span
+                        className="w-7 h-7 rounded-xl bg-slate-100 text-slate-400 text-xs flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing hover:bg-[#533afd]/10 hover:text-[#533afd] transition-colors"
+                        title="Drag to reorder"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </span>
+                    )}
 
                     <div className="flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -800,6 +843,7 @@ export function WbsPhaseManager({
                   </div>
                 )}
               </div>
+              </div>
             );
           })}
         </div>
@@ -929,30 +973,6 @@ export function WbsPhaseManager({
                   placeholder="e.g. Conduct of CEC or Civil Foundation Erection"
                   className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
                 />
-              </div>
-
-              {/* Target Placement Position Selection */}
-              <div>
-                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
-                  Target Sequence Position (Where to Place)
-                </label>
-                <select
-                  value={targetSeq || phases.length + 1}
-                  onChange={(e) => setTargetSeq(Number(e.target.value))}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
-                >
-                  <option value={phases.length + 1}>
-                    ➕ Insert at End (Position #{phases.length + 1})
-                  </option>
-                  <option value={1}>
-                    ⬆️ Insert at Beginning (Position #1)
-                  </option>
-                  {phases.map((p) => (
-                    <option key={p.id} value={p.sequenceOrder}>
-                      📌 Insert Before Position #{p.sequenceOrder}: "{p.title}"
-                    </option>
-                  ))}
-                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-4">

@@ -3,6 +3,7 @@ export interface RawActivity {
   name: string;
   durationDays: number;
   predecessorIds: string[];
+  pathOverride?: string;
 }
 
 export interface CalculatedPertNode {
@@ -16,6 +17,7 @@ export interface CalculatedPertNode {
   latestFinish: number;
   slack: number;
   isCritical: boolean;
+  pathOverride: string;
 }
 
 /**
@@ -40,6 +42,7 @@ export function calculatePertNetwork(activities: RawActivity[]): CalculatedPertN
       latestFinish: 0,
       slack: 0,
       isCritical: false,
+      pathOverride: act.pathOverride || "AUTO",
     });
   });
 
@@ -103,7 +106,16 @@ export function calculatePertNetwork(activities: RawActivity[]): CalculatedPertN
 
     node.latestStart = node.latestFinish - node.durationDays;
     node.slack = node.latestStart - node.earliestStart;
-    node.isCritical = node.slack === 0;
+
+    // Respect pathOverride from WBS phase configuration
+    if (node.pathOverride === "CRITICAL") {
+      node.isCritical = true;
+      node.slack = 0;
+    } else if (node.pathOverride === "NON_CRITICAL") {
+      node.isCritical = false;
+    } else {
+      node.isCritical = node.slack === 0;
+    }
   });
 
   return Array.from(nodesMap.values());
