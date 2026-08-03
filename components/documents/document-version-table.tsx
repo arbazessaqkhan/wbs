@@ -188,13 +188,14 @@ export function DocumentVersionTable({
 
                 // Ownership-based delete:
                 // Admin can delete any document; N.O. can delete N.O. docs; Contractor can ONLY delete Contractor docs.
-                const isDocOwner = userId
-                  ? userId === uploaderId
-                  : userRoleUpper === uploaderRole;
+                const isSameRole = userRoleUpper === uploaderRole;
+                const isSameUser = userId ? (userId === uploaderId || (userRoleUpper === "NODAL_OFFICER" && uploaderRole === "NODAL_OFFICER")) : false;
+                const isDocOwner = isSameRole || isSameUser;
                 const canUserDelete = isAdmin || isDocOwner;
 
-                // Lock option is ONLY visible to Nodal Officer & Admin (NEVER Contractor)
-                const showLockControl = canLock;
+                const isContractorDoc = uploaderRole === "CONTRACTOR";
+                // Lock option is ONLY visible to Nodal Officer & Admin for CONTRACTOR uploaded documents
+                const showLockControl = canLock && isContractorDoc;
 
                 return (
                   <tr key={doc.id} className="hover:bg-[#f6f9fc]/50 transition-colors">
@@ -240,13 +241,19 @@ export function DocumentVersionTable({
                     {/* Lock & Governance Status */}
                     <td className="p-3">
                       <div className="flex flex-col gap-1">
-                        {doc.isLocked ? (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full border border-amber-200 w-fit">
-                            <Lock className="w-2.5 h-2.5 text-amber-600" /> Locked
-                          </span>
+                        {isContractorDoc ? (
+                          doc.isLocked ? (
+                            <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full border border-amber-200 w-fit">
+                              <Lock className="w-2.5 h-2.5 text-amber-600" /> Locked
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[9px] font-medium text-emerald-600 w-fit">
+                              <Unlock className="w-2.5 h-2.5" /> Unlocked
+                            </span>
+                          )
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-medium text-emerald-600 w-fit">
-                            <Unlock className="w-2.5 h-2.5" /> Unlocked
+                          <span className="inline-flex items-center gap-1 text-[9px] font-medium text-slate-500 w-fit">
+                            Official Doc
                           </span>
                         )}
 
