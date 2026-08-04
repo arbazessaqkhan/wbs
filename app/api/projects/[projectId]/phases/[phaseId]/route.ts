@@ -49,6 +49,18 @@ export async function PATCH(
     const { projectId, phaseId } = await params;
     const body = await req.json();
 
+    const project = await db.project.findUnique({
+      where: { id: projectId },
+      select: { baselineLocked: true },
+    });
+
+    if (project?.baselineLocked && (body.title || body.plannedStart || body.plannedEnd || body.isGatePhase || body.pathOverride)) {
+      return NextResponse.json(
+        { error: "Project baseline is locked. Baseline schedule modification is disabled unless unlocked by Nodal Officer or System Admin." },
+        { status: 403 }
+      );
+    }
+
     const phase = await db.phase.findUnique({ where: { id: phaseId } });
     if (!phase) {
       return NextResponse.json({ error: "Phase not found" }, { status: 404 });
@@ -173,6 +185,18 @@ export async function DELETE(
     }
 
     const { projectId, phaseId } = await params;
+
+    const project = await db.project.findUnique({
+      where: { id: projectId },
+      select: { baselineLocked: true },
+    });
+
+    if (project?.baselineLocked) {
+      return NextResponse.json(
+        { error: "Cannot delete phase because Project Baseline is locked. Unlock baseline first." },
+        { status: 403 }
+      );
+    }
 
     // Check phase exists
     const phase = await db.phase.findUnique({ where: { id: phaseId } });

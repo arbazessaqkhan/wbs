@@ -110,7 +110,7 @@ export function WbsPhaseManager({
   const isAdmin = userRole === "ADMIN";
   const isNodal = userRole === "NODAL_OFFICER";
   const isContractor = userRole === "CONTRACTOR";
-  const canManagePhases = isContractor || isNodal || isAdmin;
+  const canManagePhases = (isContractor || isNodal || isAdmin) && !isBaselineLocked;
 
   const handleUnlockBaseline = async () => {
     if (!isAdmin && !isNodal) {

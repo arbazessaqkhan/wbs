@@ -383,8 +383,13 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
 
                 <button
                   onClick={() => handleDecision(true, true)}
-                  disabled={loadingAction !== null}
-                  className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  disabled={loadingAction !== null || !contractorHasSigned}
+                  title={!contractorHasSigned ? "Contractor must sign & agree to the WBS schedule before baseline can be locked." : ""}
+                  className={`text-xs font-semibold px-6 py-2.5 rounded-full transition-all flex items-center gap-2 ${
+                    contractorHasSigned
+                      ? "bg-[#533afd] text-white hover:bg-[#4434d4] shadow-sm cursor-pointer"
+                      : "bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300"
+                  }`}
                 >
                   {loadingAction === "lock" ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                   {loadingAction === "lock" ? "Locking Baseline..." : "Agree & Lock Baseline (Generate PERT)"}
