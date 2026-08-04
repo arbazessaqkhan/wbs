@@ -100,10 +100,6 @@ export async function POST(req: NextRequest) {
     }
 
     const workType = body.workType || "CAPITAL_WORKS";
-    const { getDefaultPhasesForWorkType } = await import("@/lib/wbs-defaults");
-    const presetPhases = getDefaultPhasesForWorkType(workType);
-
-    let runningDate = new Date();
 
     const project = await db.project.create({
       data: {
@@ -119,22 +115,6 @@ export async function POST(req: NextRequest) {
         workType,
         status: ProjectStatus.AWARD,
         isArchived: false,
-        phases: {
-          create: presetPhases.map((p, idx) => {
-            const pStart = new Date(runningDate);
-            const pEnd = new Date(runningDate.getTime() + p.durationDays * 24 * 60 * 60 * 1000);
-            runningDate = pEnd;
-            return {
-              title: p.title,
-              type: p.type,
-              sequenceOrder: idx + 1,
-              isGatePhase: p.isGatePhase,
-              plannedStart: pStart,
-              plannedEnd: pEnd,
-              nextResponsibleRole: "CONTRACTOR",
-            };
-          }),
-        },
       },
       include: { phases: true },
     });
