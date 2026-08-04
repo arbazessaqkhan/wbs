@@ -169,6 +169,8 @@ model Project {
   wbsStatus        String        @default("NOT_SUBMITTED")
   wbsSubmittedAt   DateTime?
   wbsFeedback      String?
+  wbsContractorAgreed Boolean    @default(false)
+  wbsNodalAgreed      Boolean    @default(false)
 
   isEwsProject        Boolean    @default(false)
   ewsWaterMarked      Boolean    @default(false)

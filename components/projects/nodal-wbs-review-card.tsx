@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ProjectDTO } from "@/types";
-import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, FileText, Calendar, MessageSquare, Loader2, Unlock } from "lucide-react";
+import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, FileText, Calendar, MessageSquare, Loader2, Unlock, UserCheck, Clock } from "lucide-react";
 import { format } from "date-fns";
 
 interface NodalWbsReviewCardProps {
@@ -13,18 +13,21 @@ interface NodalWbsReviewCardProps {
 
 export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSuccess }: NodalWbsReviewCardProps) {
   const [feedback, setFeedback] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const isContractor = userRole === "CONTRACTOR";
+  const isNodalOrAdmin = userRole === "NODAL_OFFICER" || userRole === "ADMIN";
+
   const handleUnlock = async () => {
-    if (userRole !== "ADMIN") {
-      alert("Only System Admin can unlock a locked project baseline.");
+    if (userRole !== "ADMIN" && userRole !== "NODAL_OFFICER") {
+      alert("Only Nodal Officer or System Admin can unlock a locked project baseline.");
       return;
     }
     if (!confirm("Unlock Project Baseline?\n\nThis will restore modification rights to add, edit, reorder, or delete WBS phases.")) return;
 
-    setLoading(true);
+    setLoadingAction("unlock");
     setError(null);
     setActionSuccess(null);
 
@@ -38,17 +41,18 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to unlock baseline");
 
-      setActionSuccess("🔓 Project baseline unlocked successfully by Admin.");
+      setActionSuccess("🔓 Project baseline unlocked successfully.");
       if (onSuccess) onSuccess();
     } catch (err: any) {
       setError(err.message || "Failed to unlock baseline");
     } finally {
-      setLoading(false);
+      setLoadingAction(null);
     }
   };
 
-  const handleDecision = async (agreed: boolean) => {
-    setLoading(true);
+  const handleDecision = async (agreed: boolean, lockBaselineNow: boolean = false) => {
+    const actionKey = !agreed ? "disagree" : lockBaselineNow ? "lock" : "agree";
+    setLoadingAction(actionKey);
     setError(null);
     setActionSuccess(null);
 
@@ -56,55 +60,130 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
       const res = await fetch(`/api/projects/${project.id}/wbs-agree`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agreed, feedback }),
+        body: JSON.stringify({ agreed, feedback, lockBaselineNow }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to process WBS decision");
 
-      setActionSuccess(
-        agreed
-          ? "WBS Baseline Schedule Agreed & Baseline Locked successfully! PERT Chart generated."
-          : "WBS Revision request sent to Contractor."
-      );
+      setActionSuccess(data.message || "WBS decision recorded successfully.");
       if (onSuccess) onSuccess();
     } catch (err: any) {
       setError(err.message || "Failed to process WBS decision");
     } finally {
-      setLoading(false);
+      setLoadingAction(null);
     }
   };
 
   const isLocked = project.baselineLocked;
   const wbsStatus = project.wbsStatus || (isLocked ? "AGREED_AND_LOCKED" : "NOT_SUBMITTED");
 
+  const contractorHasSigned = Boolean(
+    project.wbsContractorAgreed ||
+      wbsStatus === "CONTRACTOR_AGREED" ||
+      wbsStatus === "BOTH_AGREED" ||
+      wbsStatus === "AGREED_AND_LOCKED"
+  );
+  const contractorHasRequestedRevision = wbsStatus === "CONTRACTOR_REVISION_REQUESTED";
+
+  const nodalHasApproved = Boolean(
+    project.wbsNodalAgreed ||
+      wbsStatus === "NODAL_AGREED" ||
+      wbsStatus === "BOTH_AGREED" ||
+      wbsStatus === "AGREED_AND_LOCKED"
+  );
+  const nodalHasRequestedRevision = wbsStatus === "NODAL_REVISION_REQUESTED";
+
   return (
     <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#e3e8ee] pb-4">
         <div>
           <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider">
-            Nodal Officer Baseline Approval Gate
+            Bi-Directional WBS Baseline Agreement Gate
           </span>
-          <h3 className="text-sm font-semibold text-[#0d253d]">Contractor WBS Workflow & Timeline Agreement</h3>
+          <h3 className="text-sm font-semibold text-[#0d253d]">Contractor & Nodal Officer Dual-Agreement Sign-Off</h3>
           <p className="text-xs text-[#64748d]">
-            Review contractor proposed timelines and submitted documents against LOA requirements before locking baseline.
+            Bi-directional sign-off between Contractor, Nodal Officer, and System Admin before locking project baseline.
           </p>
         </div>
 
         <div>
           {isLocked ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> WBS Agreed & Baseline Locked
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Both Parties Agreed & Baseline Locked
             </span>
-          ) : wbsStatus === "REVISION_REQUESTED" ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-              <AlertTriangle className="w-4 h-4 text-amber-600" /> Revision Requested from Contractor
+          ) : nodalHasRequestedRevision || contractorHasRequestedRevision ? (
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
+              <AlertTriangle className="w-4 h-4 text-amber-600" /> Schedule Revision Requested
+            </span>
+          ) : contractorHasSigned && nodalHasApproved ? (
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+              <UserCheck className="w-4 h-4 text-emerald-600" /> Dual Sign-Off Complete - Ready to Lock
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-              <Calendar className="w-4 h-4 text-blue-600" /> Pending Nodal Agreement
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
+              <Clock className="w-4 h-4 text-blue-600" /> Bi-Directional Agreement Pending
             </span>
           )}
+        </div>
+      </div>
+
+      {/* Dual Agreement Status Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className={`p-4 rounded-xl border flex items-center justify-between text-xs ${
+          contractorHasSigned
+            ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+            : contractorHasRequestedRevision
+            ? "bg-amber-50/70 border-amber-200 text-amber-900"
+            : "bg-amber-50/70 border-amber-200 text-amber-900"
+        }`}>
+          <div>
+            <span className="font-bold block">1. Contractor Sign-Off Status</span>
+            <span className="text-[11px] opacity-80">
+              {contractorHasSigned
+                ? "Contractor has signed & agreed to WBS schedule"
+                : contractorHasRequestedRevision
+                ? "Contractor requested schedule revisions"
+                : "Awaiting Contractor formal agreement & sign-off"}
+            </span>
+          </div>
+          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
+            contractorHasSigned
+              ? "bg-emerald-200 text-emerald-900"
+              : contractorHasRequestedRevision
+              ? "bg-amber-200 text-amber-900"
+              : "bg-amber-200 text-amber-900"
+          }`}>
+            {contractorHasSigned ? "SIGNED & AGREED" : contractorHasRequestedRevision ? "REVISION REQUESTED" : "PENDING"}
+          </span>
+        </div>
+
+        <div className={`p-4 rounded-xl border flex items-center justify-between text-xs ${
+          nodalHasApproved
+            ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+            : nodalHasRequestedRevision
+            ? "bg-rose-50/70 border-rose-200 text-rose-900"
+            : "bg-blue-50/70 border-blue-200 text-blue-900"
+        }`}>
+          <div>
+            <span className="font-bold block">2. Nodal / Admin Approval Status</span>
+            <span className="text-[11px] opacity-80">
+              {nodalHasApproved
+                ? "Nodal Officer / Admin has approved & agreed"
+                : nodalHasRequestedRevision
+                ? "Nodal Officer / Admin requested schedule revisions"
+                : "Awaiting Nodal Officer / Admin review & approval"}
+            </span>
+          </div>
+          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
+            nodalHasApproved
+              ? "bg-emerald-200 text-emerald-900"
+              : nodalHasRequestedRevision
+              ? "bg-rose-200 text-rose-900"
+              : "bg-blue-200 text-blue-900"
+          }`}>
+            {nodalHasApproved ? "APPROVED" : nodalHasRequestedRevision ? "REVISION REQUESTED" : "PENDING"}
+          </span>
         </div>
       </div>
 
@@ -171,18 +250,23 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
         )}
       </div>
 
-      {/* Decision Remarks & Action Buttons */}
+      {/* Decision Remarks & Role Action Buttons */}
       {!isLocked && (
         <div className="space-y-4 pt-2 border-t border-[#e3e8ee]">
           <div>
             <label className="text-xs font-semibold text-[#0d253d] flex items-center gap-1.5 mb-1.5">
-              <MessageSquare className="w-3.5 h-3.5 text-[#533afd]" /> Nodal Officer Review Remarks & Feedback
+              <MessageSquare className="w-3.5 h-3.5 text-[#533afd]" />
+              {isContractor ? "Contractor Remarks & Compliance Confirmation" : "Nodal Officer / Admin Review Remarks & Feedback"}
             </label>
             <textarea
               rows={2}
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
-              placeholder="Enter contractual observations or justification for agreement/revision request..."
+              placeholder={
+                isContractor
+                  ? "Enter contractor remarks confirming schedule commitment..."
+                  : "Enter contractual observations or justification for agreement/revision request..."
+              }
               className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d]"
             />
           </div>
@@ -199,46 +283,70 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <button
               onClick={() => handleDecision(false)}
-              disabled={loading}
-              className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2"
+              disabled={loadingAction !== null}
+              className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <XCircle className="w-4 h-4 text-rose-600" />
-              {loading ? "Processing..." : "Disagree & Request Revision"}
+              {loadingAction === "disagree" ? <Loader2 className="w-4 h-4 animate-spin text-rose-600" /> : <XCircle className="w-4 h-4 text-rose-600" />}
+              {loadingAction === "disagree" ? "Processing..." : "Disagree & Request Revision"}
             </button>
 
-            <button
-              onClick={() => handleDecision(true)}
-              disabled={loading}
-              className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              {loading ? "Locking Baseline..." : "Agree & Lock Baseline Schedule"}
-            </button>
+            {isContractor && (
+              <button
+                onClick={() => handleDecision(true)}
+                disabled={loadingAction !== null}
+                className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {loadingAction === "agree" ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
+                {loadingAction === "agree" ? "Recording Sign-Off..." : "Agree & Sign-Off WBS Schedule Baseline"}
+              </button>
+            )}
+
+            {isNodalOrAdmin && (
+              <>
+                <button
+                  onClick={() => handleDecision(true, false)}
+                  disabled={loadingAction !== null}
+                  className="bg-indigo-50 border border-[#533afd] text-[#533afd] hover:bg-indigo-100 text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {loadingAction === "agree" ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  {loadingAction === "agree" ? "Processing..." : "Approve & Agree to WBS"}
+                </button>
+
+                <button
+                  onClick={() => handleDecision(true, true)}
+                  disabled={loadingAction !== null}
+                  className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {loadingAction === "lock" ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                  {loadingAction === "lock" ? "Locking Baseline..." : "Agree & Lock Baseline (Generate PERT)"}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* Admin Unlock Action (ONLY shown when baseline is locked & user is Admin) */}
-      {isLocked && userRole === "ADMIN" && (
+      {/* Admin / Nodal Unlock Action (ONLY shown when baseline is locked) */}
+      {isLocked && isNodalOrAdmin && (
         <div className="pt-4 border-t border-[#e3e8ee] flex flex-col md:flex-row md:items-center justify-between gap-3 bg-amber-50/50 p-4 rounded-xl border border-amber-200">
           <div>
             <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-              <Unlock className="w-3.5 h-3.5 text-amber-700" /> Admin Baseline Management Rights
+              <Unlock className="w-3.5 h-3.5 text-amber-700" /> Baseline Management Rights
             </span>
             <p className="text-[11px] text-amber-800">
-              As System Admin, you can unlock this project's baseline if phases need to be added, modified, reordered, or removed.
+              As Nodal Officer or System Admin, you can unlock this project's baseline if phases need to be added, modified, reordered, or removed.
             </p>
           </div>
           <button
             onClick={handleUnlock}
-            disabled={loading}
-            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+            disabled={loadingAction !== null}
+            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
           >
-            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
-            {loading ? "Unlocking..." : "Unlock Project Baseline"}
+            {loadingAction === "unlock" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
+            {loadingAction === "unlock" ? "Unlocking..." : "Unlock Project Baseline"}
           </button>
         </div>
       )}

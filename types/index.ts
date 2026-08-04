@@ -46,6 +46,8 @@ export interface ProjectDTO {
   wbsStatus?: string;
   wbsSubmittedAt?: Date | string | null;
   wbsFeedback?: string | null;
+  wbsContractorAgreed?: boolean;
+  wbsNodalAgreed?: boolean;
   isEwsProject: boolean;
   ewsWaterMarked: boolean;
   ewsHooterInstalled: boolean;

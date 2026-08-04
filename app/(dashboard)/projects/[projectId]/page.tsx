@@ -212,7 +212,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         {[
           { id: "phases", label: "Phase Progress", icon: Activity, roles: ["ALL"] },
           { id: "pert", label: "PERT & Gantt Schedule (CPM)", icon: ShieldCheck, roles: ["ALL"] },
-          { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare, roles: ["ADMIN", "NODAL_OFFICER"] },
+          { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare, roles: ["CONTRACTOR", "ADMIN", "NODAL_OFFICER"] },
           { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud, roles: ["ADMIN", "NODAL_OFFICER", "CONTRACTOR"] },
           { id: "documents", label: "Document Vault", icon: FileText, roles: ["ALL"] },
           { id: "payments", label: "Payments", icon: IndianRupee, roles: ["ALL"] },
