@@ -250,6 +250,72 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
         )}
       </div>
 
+      {/* Dedicated Contractual Remarks & Agreement Log History Box */}
+      <div className="space-y-3 pt-4 border-t border-[#e3e8ee]">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-[#533afd]" />
+            <h4 className="text-xs font-bold text-[#0d253d] uppercase tracking-wider">
+              Contractual Remarks & Agreement Log History
+            </h4>
+          </div>
+          <span className="text-[10px] bg-slate-100 px-2.5 py-0.5 rounded-full text-[#64748d] font-mono font-bold">
+            {project.communications?.length || 0} Entries
+          </span>
+        </div>
+
+        {project.communications && project.communications.length > 0 ? (
+          <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
+            {project.communications.map((log) => {
+              const role = log.sender?.role || "USER";
+              const isContractorSender = role === "CONTRACTOR";
+              const isNodalSender = role === "NODAL_OFFICER";
+
+              return (
+                <div
+                  key={log.id}
+                  className="p-3.5 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl text-xs space-y-2 shadow-2xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                          isContractorSender
+                            ? "bg-amber-100 text-amber-900 border border-amber-300"
+                            : isNodalSender
+                            ? "bg-blue-100 text-blue-900 border border-blue-300"
+                            : "bg-purple-100 text-purple-900 border border-purple-300"
+                        }`}
+                      >
+                        {log.sender?.name || role} ({role})
+                      </span>
+                    </div>
+
+                    <span className="text-[10px] font-mono text-[#64748d]">
+                      {log.createdAt ? format(new Date(log.createdAt), "MMM dd, yyyy 'at' hh:mm a") : "Just now"}
+                    </span>
+                  </div>
+
+                  <div className="font-semibold text-[11px] text-[#0f172a]">
+                    {log.subject.replace("[WBS Agreement]", "").trim()}
+                  </div>
+
+                  <p className="text-xs text-[#334155] bg-white p-2.5 rounded-lg border border-[#e2e8f0] whitespace-pre-wrap leading-relaxed font-sans">
+                    {log.message}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-4 bg-[#f8fafc] border border-dashed border-[#cbd5e1] rounded-xl text-center">
+            <p className="text-xs text-[#64748d] italic">
+              No contractual remarks or agreement log history recorded yet. Remarks submitted below will be logged permanently for all roles.
+            </p>
+          </div>
+        )}
+      </div>
+
       {/* Decision Remarks & Role Action Buttons */}
       {!isLocked && (
         <div className="space-y-4 pt-2 border-t border-[#e3e8ee]">

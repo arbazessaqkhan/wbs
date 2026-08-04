@@ -71,20 +71,39 @@ export async function POST(
       project.wbsStatus === "AGREED_AND_LOCKED"
     );
 
+    // Helper to log a permanent Communication message record for the audit log history
+    const logWbsCommunication = async (subject: string, msg: string) => {
+      try {
+        await db.communication.create({
+          data: {
+            projectId,
+            senderId: user.id,
+            recipientRole: isContractor ? "NODAL_OFFICER" : "CONTRACTOR",
+            subject,
+            message: msg,
+          },
+        });
+      } catch (e) {
+        console.error("Communication log creation error:", e);
+      }
+    };
+
     // CONTRACTOR SIGN-OFF WORKFLOW
     if (isContractor) {
       if (agreed) {
         const nextWbsStatus = currentNodalAgreed ? "BOTH_AGREED" : "CONTRACTOR_AGREED";
+        const remarkMsg = feedback || "Contractor signed & agreed to WBS schedule baseline.";
         const updatedProject = await db.project.update({
           where: { id: projectId },
           data: {
             wbsStatus: nextWbsStatus,
             wbsSubmittedAt: new Date(),
-            wbsFeedback: feedback || "Contractor signed & agreed to WBS schedule baseline.",
+            wbsFeedback: remarkMsg,
           },
         });
 
         await syncDbFlags(true, currentNodalAgreed);
+        await logWbsCommunication("[WBS Agreement] Contractor Signed & Agreed to WBS Schedule Baseline", remarkMsg);
 
         await db.notification.create({
           data: {
@@ -100,15 +119,17 @@ export async function POST(
           project: { ...updatedProject, wbsContractorAgreed: true, wbsNodalAgreed: currentNodalAgreed },
         });
       } else {
+        const remarkMsg = feedback || "Contractor requested WBS schedule revisions.";
         const updatedProject = await db.project.update({
           where: { id: projectId },
           data: {
             wbsStatus: "CONTRACTOR_REVISION_REQUESTED",
-            wbsFeedback: feedback || "Contractor requested WBS schedule revisions.",
+            wbsFeedback: remarkMsg,
           },
         });
 
         await syncDbFlags(false, currentNodalAgreed);
+        await logWbsCommunication("[WBS Agreement] Contractor Requested Schedule Revision", remarkMsg);
 
         return NextResponse.json({
           message: "Contractor schedule revision request recorded.",
@@ -122,11 +143,12 @@ export async function POST(
       if (agreed) {
         if (lockBaselineNow) {
           // Explicit baseline lock requested
+          const remarkMsg = feedback || "WBS baseline approved & agreed by Nodal Officer / Admin. Baseline Locked.";
           const updatedProject = await db.project.update({
             where: { id: projectId },
             data: {
               wbsStatus: "AGREED_AND_LOCKED",
-              wbsFeedback: feedback || "WBS baseline approved & agreed by Nodal Officer / Admin.",
+              wbsFeedback: remarkMsg,
               baselineLocked: true,
               baselineLockedAt: new Date(),
               status: ProjectStatus.BASELINE_LOCKED,
@@ -134,6 +156,7 @@ export async function POST(
           });
 
           await syncDbFlags(currentContractorAgreed, true);
+          await logWbsCommunication("[WBS Agreement] Dual Agreement Achieved & Baseline Locked by Admin/Nodal", remarkMsg);
 
           // Update all phases to APPROVED
           await db.phase.updateMany({
@@ -155,15 +178,17 @@ export async function POST(
         } else {
           // Mark Nodal Officer Agreed (DO NOT lock baseline automatically)
           const nextWbsStatus = currentContractorAgreed ? "BOTH_AGREED" : "NODAL_AGREED";
+          const remarkMsg = feedback || "Nodal Officer / Admin agreed to WBS schedule baseline.";
           const updatedProject = await db.project.update({
             where: { id: projectId },
             data: {
               wbsStatus: nextWbsStatus,
-              wbsFeedback: feedback || "Nodal Officer / Admin agreed to WBS schedule.",
+              wbsFeedback: remarkMsg,
             },
           });
 
           await syncDbFlags(currentContractorAgreed, true);
+          await logWbsCommunication("[WBS Agreement] Nodal Officer / Admin Approved WBS Schedule Baseline", remarkMsg);
 
           return NextResponse.json({
             message: "Nodal Officer / Admin agreement recorded successfully.",
@@ -172,16 +197,18 @@ export async function POST(
         }
       } else {
         // Disagree / Request Revision (sets wbsNodalAgreed: false, preserves currentContractorAgreed)
+        const remarkMsg = feedback || "Revisions required for WBS timeline.";
         const updatedProject = await db.project.update({
           where: { id: projectId },
           data: {
             wbsStatus: "NODAL_REVISION_REQUESTED",
-            wbsFeedback: feedback || "Revisions required for WBS timeline.",
+            wbsFeedback: remarkMsg,
             baselineLocked: false,
           },
         });
 
         await syncDbFlags(currentContractorAgreed, false);
+        await logWbsCommunication("[WBS Agreement] Nodal Officer / Admin Requested Schedule Revision", remarkMsg);
 
         await db.phase.updateMany({
           where: { projectId },
