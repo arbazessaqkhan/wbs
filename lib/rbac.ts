@@ -29,7 +29,8 @@ export const CAN: Record<string, string[]> = {
 
   // Baseline & Schedule
   proposeWbs:       ["CONTRACTOR"],
-  lockBaseline:     ["NODAL_OFFICER"],
+  lockBaseline:     ["NODAL_OFFICER", "ADMIN"],
+  unlockBaseline:   ["NODAL_OFFICER", "ADMIN"],
 
   // Phase & Execution Progress (Strictly Contractor Action)
   createPhase:      ["NODAL_OFFICER", "ADMIN"],

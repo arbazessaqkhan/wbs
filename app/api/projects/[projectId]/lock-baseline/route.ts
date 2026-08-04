@@ -18,10 +18,10 @@ export async function POST(
     const action = body.action || "lock";
 
     if (action === "unlock") {
-      // Only System Admin can unlock a locked baseline
-      if (user.role !== "ADMIN") {
+      // Both Nodal Officer and System Admin can unlock a locked baseline
+      if (user.role !== "ADMIN" && user.role !== "NODAL_OFFICER") {
         return NextResponse.json(
-          { error: "Access denied. Only System Admin can unlock a project baseline." },
+          { error: "Access denied. Only Nodal Officer or System Admin can unlock a project baseline." },
           { status: 403 }
         );
       }

@@ -21,6 +21,7 @@ import { can } from "@/lib/rbac";
 import {
   ShieldCheck,
   Lock,
+  Unlock,
   FileText,
   IndianRupee,
   AlertTriangle,
@@ -75,6 +76,24 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
     }
   };
 
+  const handleUnlockBaseline = async () => {
+    if (confirm("Are you sure you want to unlock the project baseline? This will allow adding, editing, reordering, or removing WBS phases.")) {
+      try {
+        const res = await fetch(`/api/projects/${project.id}/lock-baseline`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "unlock" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to unlock baseline");
+        alert("🔓 " + (data.message || "Project baseline unlocked successfully!"));
+        refetch();
+      } catch (err: any) {
+        alert("Error unlocking baseline: " + err.message);
+      }
+    }
+  };
+
   const canLock = can(userRole, "lockBaseline");
   const canPropose = can(userRole, "proposeWbs");
   const canUpdateProgress = can(userRole, "updatePhase");
@@ -110,7 +129,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             <button
               onClick={handleLockBaseline}
               disabled={lockBaselineMutation.isPending}
-              className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2"
+              className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
               {lockBaselineMutation.isPending ? "Locking Baseline..." : "Approve WBS & Lock Baseline"}
@@ -118,9 +137,21 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           )}
 
           {project.baselineLocked && (
-            <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 px-4 py-2 rounded-full border border-emerald-200">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Baseline Locked ({format(new Date(project.baselineLockedAt!), "MMM dd, yyyy")})
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 px-4 py-2 rounded-full border border-emerald-200">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                Baseline Locked ({format(new Date(project.baselineLockedAt!), "MMM dd, yyyy")})
+              </div>
+              {canLock && (
+                <button
+                  onClick={handleUnlockBaseline}
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                  title="Unlock Baseline to allow adding, editing, or removing phases"
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  Unlock Baseline
+                </button>
+              )}
             </div>
           )}
         </div>

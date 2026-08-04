@@ -113,8 +113,8 @@ export function WbsPhaseManager({
   const canManagePhases = isContractor || isNodal || isAdmin;
 
   const handleUnlockBaseline = async () => {
-    if (!isAdmin) {
-      alert("Only System Admin can unlock a locked project baseline.");
+    if (!isAdmin && !isNodal) {
+      alert("Only Nodal Officer or System Admin can unlock a locked project baseline.");
       return;
     }
     if (
@@ -542,7 +542,7 @@ export function WbsPhaseManager({
                 <Activity className="w-3.5 h-3.5 text-amber-600" /> Baseline Approved & Locked
               </span>
 
-              {isAdmin && (
+              {(isAdmin || isNodal) && (
                 <button
                   onClick={handleUnlockBaseline}
                   disabled={unlockingBaseline}
@@ -554,7 +554,7 @@ export function WbsPhaseManager({
                   ) : (
                     <Unlock className="w-3.5 h-3.5" />
                   )}
-                  {unlockingBaseline ? "Unlocking..." : "Unlock Baseline (Admin)"}
+                  {unlockingBaseline ? "Unlocking..." : "Unlock Project Baseline"}
                 </button>
               )}
             </div>
