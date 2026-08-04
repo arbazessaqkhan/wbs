@@ -80,6 +80,25 @@ export async function PATCH(
       }
     }
 
+    // Sub-stage step completion enforcement: Phase cannot be COMPLETED unless all its sub-stages are completed
+    if (body.status === "COMPLETED" || body.status === "APPROVED") {
+      const incompleteMilestones = await db.milestone.findMany({
+        where: {
+          phaseId,
+          status: { notIn: ["COMPLETED", "APPROVED"] },
+        },
+      });
+
+      if (incompleteMilestones.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Cannot mark phase as ${body.status}. There are ${incompleteMilestones.length} incomplete sub-stage step(s) in this phase. All sub-stages must be completed first.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const updateData: any = {};
     if (body.title) updateData.title = body.title;
     if (body.status) updateData.status = body.status;
@@ -149,15 +168,59 @@ export async function DELETE(
       return NextResponse.json({ error: "Phase not found" }, { status: 404 });
     }
 
-    // Delete related PertNode records first (they use onDelete: SetNull but explicit cleanup is safer)
+    // 1. Delete PERT nodes linked to this phase
     await db.pertNode.deleteMany({ where: { phaseId } });
 
-    // Delete the phase (milestones and documents cascade automatically)
+    // 2. Find all milestones in this phase
+    const milestones = await db.milestone.findMany({ where: { phaseId }, select: { id: true } });
+    const milestoneIds = milestones.map((m) => m.id);
+
+    // 3. Unlink payments, delay analytics, and documents linked to these milestones
+    if (milestoneIds.length > 0) {
+      await db.payment.updateMany({
+        where: { milestoneId: { in: milestoneIds } },
+        data: { milestoneId: null },
+      });
+      await db.delayAnalytics.updateMany({
+        where: { milestoneId: { in: milestoneIds } },
+        data: { milestoneId: null },
+      });
+      await db.document.updateMany({
+        where: { milestoneId: { in: milestoneIds } },
+        data: { milestoneId: null },
+      });
+    }
+
+    // 4. Unlink documents & delay analytics linked directly to this phase
+    await db.document.updateMany({
+      where: { phaseId },
+      data: { phaseId: null },
+    });
+    await db.delayAnalytics.updateMany({
+      where: { phaseId },
+      data: { phaseId: null },
+    });
+
+    // 5. Delete the phase (milestones are cascade-deleted)
     await db.phase.delete({
       where: { id: phaseId },
     });
 
-    // Recalculate CPM PERT network
+    // 6. Re-index sequenceOrder for remaining phases so sequence is contiguous (1, 2, 3...)
+    const remainingPhases = await db.phase.findMany({
+      where: { projectId },
+      orderBy: { sequenceOrder: "asc" },
+    });
+    for (let i = 0; i < remainingPhases.length; i++) {
+      if (remainingPhases[i].sequenceOrder !== i + 1) {
+        await db.phase.update({
+          where: { id: remainingPhases[i].id },
+          data: { sequenceOrder: i + 1 },
+        });
+      }
+    }
+
+    // 7. Recalculate CPM PERT network
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);

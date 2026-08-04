@@ -74,6 +74,23 @@ export async function PATCH(
           },
         });
       }
+
+      // Check if all sub-stages in parent phase are completed/approved
+      const allPhaseMilestones = await db.milestone.findMany({
+        where: { phaseId: milestone.phaseId },
+      });
+      const allDone = allPhaseMilestones.every(
+        (m) => m.status === "COMPLETED" || m.status === "APPROVED"
+      );
+      if (allDone && allPhaseMilestones.length > 0) {
+        await db.phase.update({
+          where: { id: milestone.phaseId },
+          data: {
+            status: "COMPLETED",
+            actualEnd: new Date(),
+          },
+        });
+      }
     }
 
     try {
