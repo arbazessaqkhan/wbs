@@ -43,9 +43,9 @@ export const CAN: Record<string, string[]> = {
   deleteDocument:   ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"],
 
   // Milestones
-  createMilestone:  ["NODAL_OFFICER"],
+  createMilestone:  ["NODAL_OFFICER", "CONTRACTOR", "ADMIN"],
   verifySite:       ["SITE_ENGINEER"],
-  approveMilestone: ["NODAL_OFFICER"],
+  approveMilestone: ["NODAL_OFFICER", "ADMIN"],
 
   // Payments
   createPayment:    ["NODAL_OFFICER"],

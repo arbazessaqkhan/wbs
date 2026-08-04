@@ -39,6 +39,9 @@ export async function PATCH(
     }
 
     const updateData: any = {};
+    if (body.title) updateData.title = body.title.trim();
+    if (body.description !== undefined) updateData.description = body.description ? body.description.trim() : null;
+    if (body.plannedDate) updateData.plannedDate = new Date(body.plannedDate);
     if (body.status) updateData.status = body.status;
     if (body.actualDate) updateData.actualDate = new Date(body.actualDate);
     
@@ -103,6 +106,17 @@ export async function DELETE(
     }
 
     const { projectId, milestoneId } = await params;
+
+    // Safely unlink relations before deleting milestone
+    await db.payment.updateMany({
+      where: { milestoneId },
+      data: { milestoneId: null },
+    });
+    await db.delayAnalytics.updateMany({
+      where: { milestoneId },
+      data: { milestoneId: null },
+    });
+
     await db.milestone.delete({
       where: { id: milestoneId },
     });

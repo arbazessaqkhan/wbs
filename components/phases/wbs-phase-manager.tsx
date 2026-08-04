@@ -83,6 +83,14 @@ export function WbsPhaseManager({
   const [stagePlannedDate, setStagePlannedDate] = useState("");
   const [addingStage, setAddingStage] = useState(false);
 
+  // Edit Sub-Stage Modal State
+  const [editingSubStage, setEditingSubStage] = useState<MilestoneDTO | null>(null);
+  const [editSubStageTitle, setEditSubStageTitle] = useState("");
+  const [editSubStageDescription, setEditSubStageDescription] = useState("");
+  const [editSubStagePlannedDate, setEditSubStagePlannedDate] = useState("");
+  const [editSubStageStatus, setEditSubStageStatus] = useState("PENDING");
+  const [savingSubStageEdit, setSavingSubStageEdit] = useState(false);
+
   // 3-Party Proposed Timeline Form State
   const [propContractorStart, setPropContractorStart] = useState("");
   const [propContractorEnd, setPropContractorEnd] = useState("");
@@ -356,7 +364,7 @@ export function WbsPhaseManager({
   // Add Sub-Stage Step
   const handleAddSubStage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSubStagePhaseId || !stageTitle) return;
+    if (!activeSubStagePhaseId || !stageTitle.trim()) return;
 
     setAddingStage(true);
     try {
@@ -364,8 +372,8 @@ export function WbsPhaseManager({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: stageTitle,
-          description: stageDescription,
+          title: stageTitle.trim(),
+          description: stageDescription.trim(),
           plannedDate: stagePlannedDate || new Date().toISOString().split("T")[0],
         }),
       });
@@ -377,11 +385,55 @@ export function WbsPhaseManager({
       setActiveSubStagePhaseId(null);
       setStageTitle("");
       setStageDescription("");
+      setStagePlannedDate("");
       if (onRefresh) onRefresh();
     } catch (err: any) {
       alert("Error: " + err.message);
     } finally {
       setAddingStage(false);
+    }
+  };
+
+  // Open Edit Sub-Stage Modal
+  const handleOpenEditSubStage = (m: MilestoneDTO) => {
+    setEditingSubStage(m);
+    setEditSubStageTitle(m.title);
+    setEditSubStageDescription(m.description || "");
+    const formattedDate = m.plannedDate
+      ? format(new Date(m.plannedDate), "yyyy-MM-dd")
+      : "";
+    setEditSubStagePlannedDate(formattedDate);
+    setEditSubStageStatus(m.status || "PENDING");
+  };
+
+  // Save Sub-Stage Step Edit
+  const handleSaveSubStageEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSubStage || !editSubStageTitle.trim()) return;
+
+    setSavingSubStageEdit(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/milestones/${editingSubStage.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editSubStageTitle.trim(),
+          description: editSubStageDescription.trim(),
+          plannedDate: editSubStagePlannedDate || undefined,
+          status: editSubStageStatus,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update sub-stage step");
+
+      alert("✅ Sub-stage step updated!");
+      setEditingSubStage(null);
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setSavingSubStageEdit(false);
     }
   };
 
@@ -826,13 +878,22 @@ export function WbsPhaseManager({
                                 </span>
 
                                 {canManagePhases && (
-                                  <button
-                                    onClick={() => handleDeleteSubStage(m.id, m.title)}
-                                    className="text-slate-400 hover:text-rose-600 p-1 rounded"
-                                    title="Remove sub-stage step"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={() => handleOpenEditSubStage(m)}
+                                      className="text-slate-400 hover:text-[#533afd] p-1 rounded"
+                                      title="Edit sub-stage step"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteSubStage(m.id, m.title)}
+                                      className="text-slate-400 hover:text-rose-600 p-1 rounded"
+                                      title="Remove sub-stage step"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 )}
                               </div>
                             </div>
@@ -1197,6 +1258,89 @@ export function WbsPhaseManager({
                   className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
                 >
                   {addingStage ? "Saving..." : "Add Sub-stage Step"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* EDIT SUB-STAGE STEP MODAL */}
+      {editingSubStage && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
+              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-[#533afd]" /> Edit Sub-Stage Step
+              </h3>
+              <button onClick={() => setEditingSubStage(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSubStageEdit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Sub-Stage Step Title <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editSubStageTitle}
+                  onChange={(e) => setEditSubStageTitle(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">Description / Spec</label>
+                <textarea
+                  rows={2}
+                  value={editSubStageDescription}
+                  onChange={(e) => setEditSubStageDescription(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Target Completion Date</label>
+                  <input
+                    type="date"
+                    value={editSubStagePlannedDate}
+                    onChange={(e) => setEditSubStagePlannedDate(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#0d253d] mb-1">Status</label>
+                  <select
+                    value={editSubStageStatus}
+                    onChange={(e) => setEditSubStageStatus(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
+                  >
+                    <option value="PENDING">PENDING</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="APPROVED">APPROVED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSubStage(null)}
+                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSubStageEdit}
+                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
+                >
+                  {savingSubStageEdit ? "Saving..." : "Save Step Changes"}
                 </button>
               </div>
             </form>
