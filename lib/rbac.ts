@@ -31,28 +31,30 @@ export const CAN: Record<string, string[]> = {
   proposeWbs:       ["CONTRACTOR"],
   lockBaseline:     ["NODAL_OFFICER"],
 
-  // Phase management
+  // Phase & Execution Progress (Strictly Contractor Action)
   createPhase:      ["NODAL_OFFICER", "ADMIN"],
-  updatePhase:      ["NODAL_OFFICER", "CONTRACTOR"],
-  approveGatePhase: ["NODAL_OFFICER"],
+  updatePhase:      ["CONTRACTOR"],
+  updateProgress:   ["CONTRACTOR"],
+  approveGatePhase: ["NODAL_OFFICER", "ADMIN"],
 
   // Documents
   uploadDocument:   ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"],
-  approveDocument:  ["NODAL_OFFICER"],
+  approveDocument:  ["NODAL_OFFICER", "ADMIN"],
   lockDocument:     ["NODAL_OFFICER", "ADMIN"],
   deleteDocument:   ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"],
 
-  // Milestones
-  createMilestone:  ["NODAL_OFFICER", "CONTRACTOR", "ADMIN"],
-  verifySite:       ["SITE_ENGINEER"],
-  approveMilestone: ["NODAL_OFFICER", "ADMIN"],
+  // Milestones & Sub-stage Execution
+  createMilestone:         ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"],
+  updateMilestoneProgress: ["CONTRACTOR"],
+  verifySite:              ["SITE_ENGINEER"],
+  approveMilestone:        ["NODAL_OFFICER", "ADMIN"],
 
   // Payments
-  createPayment:    ["NODAL_OFFICER"],
-  releasePayment:   ["FINANCE_OFFICER"],
+  createPayment:    ["NODAL_OFFICER", "ADMIN"],
+  releasePayment:   ["FINANCE_OFFICER", "ADMIN"],
 
-  // Delay & LD
-  attributeDelay:   ["NODAL_OFFICER"],
+  // Delay & LD / EOT (Strictly Nodal Officer & Admin ONLY - Contractor CANNOT impose LD/EOT to himself)
+  attributeDelay:   ["NODAL_OFFICER", "ADMIN"],
 
   // User management CRUD
   manageUsers:      ["ADMIN"],
@@ -72,7 +74,6 @@ export const CAN: Record<string, string[]> = {
  */
 export function can(role: string | undefined | null, action: string): boolean {
   if (!role) return false;
-  if (role === "ADMIN") return true;
   return (CAN[action] || []).includes(role);
 }
 

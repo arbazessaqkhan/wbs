@@ -179,31 +179,33 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       {/* Navigation Tabs */}
       <div className="flex border-b border-[#e3e8ee] gap-6 overflow-x-auto">
         {[
-          { id: "phases", label: "Phase Progress", icon: Activity },
-          { id: "pert", label: "PERT & Gantt Schedule (CPM)", icon: ShieldCheck },
-          { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare },
-          { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud },
-          { id: "documents", label: "Document Vault", icon: FileText },
-          { id: "payments", label: "Payments", icon: IndianRupee },
-          { id: "delay", label: "Delay Analytics & LD", icon: AlertTriangle },
-          { id: "actions", label: "Role Actions", icon: Play },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all shrink-0 ${
-                isActive
-                  ? "border-[#533afd] text-[#533afd] font-semibold"
-                  : "border-transparent text-[#64748d] hover:text-[#0d253d]"
-              }`}
-            >
-              <Icon className="w-4 h-4" /> {tab.label}
-            </button>
-          );
-        })}
+          { id: "phases", label: "Phase Progress", icon: Activity, roles: ["ALL"] },
+          { id: "pert", label: "PERT & Gantt Schedule (CPM)", icon: ShieldCheck, roles: ["ALL"] },
+          { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare, roles: ["ADMIN", "NODAL_OFFICER"] },
+          { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud, roles: ["ADMIN", "NODAL_OFFICER", "CONTRACTOR"] },
+          { id: "documents", label: "Document Vault", icon: FileText, roles: ["ALL"] },
+          { id: "payments", label: "Payments", icon: IndianRupee, roles: ["ALL"] },
+          { id: "delay", label: "Delay Analytics & LD", icon: AlertTriangle, roles: ["ADMIN", "NODAL_OFFICER"] },
+          { id: "actions", label: "Role Actions", icon: Play, roles: ["CONTRACTOR", "SITE_ENGINEER", "FINANCE_OFFICER"] },
+        ]
+          .filter((tab) => tab.roles.includes("ALL") || tab.roles.includes(userRole))
+          .map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all shrink-0 ${
+                  isActive
+                    ? "border-[#533afd] text-[#533afd] font-semibold"
+                    : "border-transparent text-[#64748d] hover:text-[#0d253d]"
+                }`}
+              >
+                <Icon className="w-4 h-4" /> {tab.label}
+              </button>
+            );
+          })}
       </div>
 
       {/* Tab Contents */}
@@ -255,10 +257,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
       )}
 
-      {activeTab === "delay" && (
+      {activeTab === "delay" && (userRole === "ADMIN" || userRole === "NODAL_OFFICER") && (
         <DelayAnalyticsPanel
           projectId={project.id}
           contractValue={project.contractValue}
+          userRole={userRole}
           onSuccess={() => refetch()}
         />
       )}
@@ -266,15 +269,20 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       {activeTab === "actions" && (
         <div className="space-y-6">
           {/* Contractor Specific Actions */}
-          {canPropose && !project.baselineLocked && (
+          {userRole === "CONTRACTOR" && canPropose && !project.baselineLocked && (
             <WbsProposalForm projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
           )}
 
-          {canUpdateProgress && (
-            <ProgressUpdateModal projectId={project.id} phases={project.phases || []} onSuccess={refetch} />
+          {userRole === "CONTRACTOR" && canUpdateProgress && (
+            <ProgressUpdateModal
+              projectId={project.id}
+              phases={project.phases || []}
+              userRole={userRole}
+              onSuccess={refetch}
+            />
           )}
 
-          {canUploadDoc && (
+          {userRole === "CONTRACTOR" && canUploadDoc && (
             <div>
               <button
                 onClick={() => setShowUploadModal(true)}
@@ -293,7 +301,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           )}
 
           {/* Site Engineer Specific Actions */}
-          {canVerifySite && (
+          {userRole === "SITE_ENGINEER" && canVerifySite && (
             <SiteInspectionModal
               projectId={project.id}
               milestones={(project.phases || []).flatMap((p) => p.milestones || [])}
@@ -301,24 +309,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             />
           )}
 
-          {/* Nodal Officer Specific Actions */}
-          {canAttributeDelay && (
-            <DelayAnalyticsPanel projectId={project.id} contractValue={project.contractValue} onSuccess={refetch} />
-          )}
-
           {/* Finance Officer Actions */}
-          {canRelease && (
+          {userRole === "FINANCE_OFFICER" && canRelease && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {project.payments?.map((p) => (
                 <PaymentEligibilityCard key={p.id} payment={p} canRelease={true} />
               ))}
-            </div>
-          )}
-
-          {/* Management / MD / Read-Only View */}
-          {isManagement && (
-            <div className="p-8 text-center bg-white border border-[#e3e8ee] rounded-xl text-xs text-[#64748d]">
-              Managing Director Read-Only Mode. Viewing project telemetry, PERT schedule variance, and financial exposure.
             </div>
           )}
         </div>

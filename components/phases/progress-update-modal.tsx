@@ -2,16 +2,25 @@
 
 import { useState } from "react";
 import { PhaseDTO, MilestoneDTO } from "@/types";
-import { Clock, Play, CheckCircle2, Layers, AlertCircle, CheckSquare } from "lucide-react";
+import { can } from "@/lib/rbac";
+import { Clock, Play, CheckCircle2, Layers, AlertCircle, CheckSquare, ShieldAlert } from "lucide-react";
 
 interface ProgressUpdateModalProps {
   projectId: string;
   phases: PhaseDTO[];
+  userRole?: string;
   onSuccess?: () => void;
 }
 
-export function ProgressUpdateModal({ projectId, phases, onSuccess }: ProgressUpdateModalProps) {
+export function ProgressUpdateModal({
+  projectId,
+  phases,
+  userRole = "CONTRACTOR",
+  onSuccess,
+}: ProgressUpdateModalProps) {
   const [updateTarget, setUpdateTarget] = useState<"PHASE" | "SUB_STAGE">("PHASE");
+
+  const canUpdateProgress = can(userRole, "updateProgress");
 
   // Phase level update state
   const [selectedPhaseId, setSelectedPhaseId] = useState(phases[0]?.id || "");

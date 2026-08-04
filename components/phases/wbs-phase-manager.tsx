@@ -108,8 +108,8 @@ export function WbsPhaseManager({
   const [draggingPhaseId, setDraggingPhaseId] = useState<string | null>(null);
 
   const isAdmin = userRole === "ADMIN";
-  const isNodal = userRole === "NODAL_OFFICER" || isAdmin;
-  const isContractor = userRole === "CONTRACTOR" || isAdmin;
+  const isNodal = userRole === "NODAL_OFFICER";
+  const isContractor = userRole === "CONTRACTOR";
   const canManagePhases = isContractor || isNodal || isAdmin;
 
   const handleUnlockBaseline = async () => {

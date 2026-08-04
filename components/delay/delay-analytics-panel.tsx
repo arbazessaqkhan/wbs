@@ -6,10 +6,17 @@ interface DelayAnalyticsPanelProps {
   projectId: string;
   phaseId?: string;
   contractValue: number;
+  userRole?: string;
   onSuccess?: () => void;
 }
 
-export function DelayAnalyticsPanel({ projectId, phaseId, contractValue, onSuccess }: DelayAnalyticsPanelProps) {
+export function DelayAnalyticsPanel({ 
+  projectId, 
+  phaseId, 
+  contractValue, 
+  userRole,
+  onSuccess 
+}: DelayAnalyticsPanelProps) {
   const [plannedDate, setPlannedDate] = useState("");
   const [actualDate, setActualDate] = useState("");
   const [delayAttribution, setDelayAttribution] = useState<"CONTRACTOR" | "JKSPDC" | "APPROVED_EXTENSION">("CONTRACTOR");
@@ -19,6 +26,7 @@ export function DelayAnalyticsPanel({ projectId, phaseId, contractValue, onSucce
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     setLoading(true);
     try {
       const res = await fetch("/api/delay-review", {
@@ -50,8 +58,11 @@ export function DelayAnalyticsPanel({ projectId, phaseId, contractValue, onSucce
 
   return (
     <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-4">
-      <h3 className="text-sm font-semibold text-[#0d253d]">Contractual Delay & LD Attribution Engine</h3>
-      
+      <div>
+        <h3 className="text-sm font-semibold text-[#0d253d]">Contractual Delay & LD Attribution Engine</h3>
+        <p className="text-xs text-[#64748d]">Assess delay causes, compute Liquidated Damages (LD), and record Extension of Time (EOT)</p>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -81,7 +92,7 @@ export function DelayAnalyticsPanel({ projectId, phaseId, contractValue, onSucce
           <select
             value={delayAttribution}
             onChange={(e: any) => setDelayAttribution(e.target.value)}
-            className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+            className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-semibold"
           >
             <option value="CONTRACTOR">Contractor Delay (Triggers Liquidated Damages - LD)</option>
             <option value="JKSPDC">JKSPDC Delay (Triggers Extension of Time - EOT)</option>
