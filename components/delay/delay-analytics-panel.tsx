@@ -2,7 +2,22 @@
 
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
-import { AlertTriangle, Clock, Calendar, CheckCircle2, FileText, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  Calendar,
+  CheckCircle2,
+  FileText,
+  ShieldAlert,
+  CloudRain,
+  Building2,
+  TrendingDown,
+  Globe,
+  Layers,
+  Sparkles,
+  Loader2,
+  Check,
+} from "lucide-react";
 
 interface DelayAnalyticsPanelProps {
   projectId: string;
@@ -12,21 +27,44 @@ interface DelayAnalyticsPanelProps {
   onSuccess?: () => void;
 }
 
-export function DelayAnalyticsPanel({ 
-  projectId, 
-  phaseId, 
-  contractValue, 
-  userRole = "NODAL_OFFICER", 
-  onSuccess 
+export function DelayAnalyticsPanel({
+  projectId,
+  phaseId: initialPhaseId,
+  contractValue,
+  userRole = "NODAL_OFFICER",
+  onSuccess,
 }: DelayAnalyticsPanelProps) {
-  const [plannedDate, setPlannedDate] = useState("");
-  const [actualDate, setActualDate] = useState("");
-  const [delayAttribution, setDelayAttribution] = useState<"CONTRACTOR" | "JKSPDC" | "APPROVED_EXTENSION">("CONTRACTOR");
-  const [customExtensionDays, setCustomExtensionDays] = useState("");
-  const [reason, setReason] = useState("");
+  const isNodalOrAdmin = userRole === "NODAL_OFFICER" || userRole === "ADMIN";
+
+  const [actionType, setActionType] = useState<"LD_IMPOSITION" | "JKSPDC_DELAY_EOT" | "FORCE_MAJEURE_EOT">("LD_IMPOSITION");
+  const [scope, setScope] = useState<"ENTIRE_PROJECT" | "SPECIFIC_PHASE">("ENTIRE_PROJECT");
+  const [selectedPhaseId, setSelectedPhaseId] = useState<string>(initialPhaseId || "");
+
+  const [ldPercentage, setLdPercentage] = useState<string>("");
+  const [customLdAmount, setCustomLdAmount] = useState<string>("");
+  const [extensionDays, setExtensionDays] = useState<string>("");
+  const [reason, setReason] = useState<string>("");
+
+  const [phases, setPhases] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [auditRecords, setAuditRecords] = useState<any[]>([]);
+
+  // Fetch project phases for dropdown
+  const fetchPhases = async () => {
+    try {
+      const res = await fetch(`/api/projects/${projectId}/phases`);
+      if (res.ok) {
+        const data = await res.json();
+        setPhases(data || []);
+        if (!selectedPhaseId && data.length > 0) {
+          setSelectedPhaseId(data[0].id);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch project phases", err);
+    }
+  };
 
   // Fetch past LD & Extension audit records
   const fetchAuditRecords = async () => {
@@ -42,37 +80,70 @@ export function DelayAnalyticsPanel({
   };
 
   useEffect(() => {
+    fetchPhases();
     fetchAuditRecords();
   }, [projectId]);
 
+  // Computed LD Amount Preview
+  const computedLdAmount = (() => {
+    if (customLdAmount && parseFloat(customLdAmount) > 0) {
+      return parseFloat(customLdAmount);
+    }
+    const pct = parseFloat(ldPercentage || "0") || 0;
+    return (contractValue * pct) / 100;
+  })();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!reason.trim()) {
+      alert("Please enter a detailed reason / contractual reference.");
+      return;
+    }
+
+    if (actionType === "LD_IMPOSITION" && !ldPercentage && !customLdAmount) {
+      alert("Please enter LD percentage (%) or custom LD amount (₹).");
+      return;
+    }
+
+    if ((actionType === "JKSPDC_DELAY_EOT" || actionType === "FORCE_MAJEURE_EOT") && (!extensionDays || parseInt(extensionDays) <= 0)) {
+      alert("Please enter valid extension days granted (EOT Days).");
+      return;
+    }
+
     setLoading(true);
+    setSuccessMsg(null);
+
     try {
       const res = await fetch("/api/delay-review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phaseId,
-          plannedDate,
-          actualDate,
-          contractValue,
-          delayAttribution,
+          projectId,
+          phaseId: scope === "SPECIFIC_PHASE" ? selectedPhaseId : undefined,
+          actionType,
+          scope,
+          ldPercentage: parseFloat(ldPercentage) || 0,
+          customLdAmount: parseFloat(customLdAmount) || 0,
+          extensionDays: parseInt(extensionDays) || 0,
           reason,
-          customExtensionDays,
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        setResult(data.analysis);
+        setSuccessMsg(data.message || "Delay & Extension review recorded successfully!");
+        setLdPercentage("");
+        setCustomLdAmount("");
+        setExtensionDays("");
+        setReason("");
         fetchAuditRecords();
+        fetchPhases();
         if (onSuccess) onSuccess();
       } else {
-        alert(data.error || "Failed to process delay & extension review");
+        alert("Error: " + (data.error || "Failed to submit assessment"));
       }
     } catch (err: any) {
-      alert("Error submitting review: " + err.message);
+      alert("Submission error: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -80,167 +151,342 @@ export function DelayAnalyticsPanel({
 
   return (
     <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6">
-      <div>
-        <h3 className="text-sm font-semibold text-[#0d253d] flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-[#533afd]" />
-          Contractual Liquidated Damages (LD) & Time Extension (EOT) Engine
-        </h3>
-        <p className="text-xs text-[#64748d]">
-          Assess contractual delay responsibilities, impose Liquidated Damages (LD) on contractor delays, or grant official Extension of Time (EOT)
-        </p>
+      <div className="border-b border-[#e3e8ee] pb-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-[#533afd]" />
+              Liquidated Damages (LD) & Time Extension (EOT) Order Management
+            </h3>
+            <p className="text-xs text-[#64748d]">
+              Impose Liquidated Damages (LD) on contractor delays or grant official Extension of Time (EOT) for department delays & natural disasters.
+            </p>
+          </div>
+          <span className="text-xs font-mono font-bold text-[#533afd] bg-[#533afd]/10 border border-[#533afd]/20 px-3 py-1 rounded-full">
+            Contract Value: ₹{contractValue.toLocaleString("en-IN")}
+          </span>
+        </div>
       </div>
 
-      {/* Input Form */}
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">Baseline Planned Date</label>
-            <input
-              type="date"
-              required
-              value={plannedDate}
-              onChange={(e) => setPlannedDate(e.target.value)}
-              className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">Actual / Revised Completion Date</label>
-            <input
-              type="date"
-              required
-              value={actualDate}
-              onChange={(e) => setActualDate(e.target.value)}
-              className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">Delay Responsibility & Attribution</label>
-            <select
-              value={delayAttribution}
-              onChange={(e: any) => setDelayAttribution(e.target.value)}
-              className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-semibold"
-            >
-              <option value="CONTRACTOR">Contractor Delay (Triggers Liquidated Damages - LD)</option>
-              <option value="JKSPDC">JKSPDC Delay (Triggers Extension of Time - EOT)</option>
-              <option value="APPROVED_EXTENSION">Approved Contractual Extension (EOT)</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">
-              Extension Days Granted (EOT Days)
+      {isNodalOrAdmin ? (
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* STEP 1: SELECT ACTION CATEGORY (3 MODES) */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider block">
+              1. Select Action Type & Cause Classification
             </label>
-            <input
-              type="number"
-              min="0"
-              placeholder="e.g. 15 days (Leave empty to auto-calculate)"
-              value={customExtensionDays}
-              onChange={(e) => setCustomExtensionDays(e.target.value)}
-              className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-            />
-          </div>
-        </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* Option 1: Impose LD */}
+              <div
+                onClick={() => setActionType("LD_IMPOSITION")}
+                className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between space-y-2 ${
+                  actionType === "LD_IMPOSITION"
+                    ? "bg-rose-50/80 border-rose-500 ring-2 ring-rose-500/20 text-rose-950"
+                    : "bg-slate-50 border-[#e3e8ee] hover:border-slate-300 text-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <TrendingDown className={`w-5 h-5 ${actionType === "LD_IMPOSITION" ? "text-rose-600" : "text-slate-400"}`} />
+                  {actionType === "LD_IMPOSITION" && <CheckCircle2 className="w-4 h-4 text-rose-600" />}
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold">1. Impose Liquidated Damages (LD)</h4>
+                  <p className="text-[10px] text-slate-500 mt-0.5">
+                    Contractor delay — impose custom LD % or financial penalty.
+                  </p>
+                </div>
+              </div>
 
-        <div>
-          <label className="block text-xs font-medium text-[#64748d] mb-1">Reason & Extension References</label>
-          <textarea
-            required
-            rows={2}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Detailed explanation of delay cause, contractual clause reference, and approved EOT order details..."
-            className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-          />
-        </div>
+              {/* Option 2: JKSPDC Delay (EOT) */}
+              <div
+                onClick={() => setActionType("JKSPDC_DELAY_EOT")}
+                className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between space-y-2 ${
+                  actionType === "JKSPDC_DELAY_EOT"
+                    ? "bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 text-blue-950"
+                    : "bg-slate-50 border-[#e3e8ee] hover:border-slate-300 text-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <Building2 className={`w-5 h-5 ${actionType === "JKSPDC_DELAY_EOT" ? "text-blue-600" : "text-slate-400"}`} />
+                  {actionType === "JKSPDC_DELAY_EOT" && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold">2. JKSPDC Departmental Delay (EOT)</h4>
+                  <p className="text-[10px] text-slate-500 mt-0.5">
+                    Departmental delay (site access, drawings, ROW) — grant Extension of Time (EOT).
+                  </p>
+                </div>
+              </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold py-2.5 rounded-full transition-all"
-        >
-          {loading ? "Processing Assessment..." : "Submit Review & Apply LD / Extension of Time (EOT)"}
-        </button>
-      </form>
+              {/* Option 3: Force Majeure (EOT) */}
+              <div
+                onClick={() => setActionType("FORCE_MAJEURE_EOT")}
+                className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between space-y-2 ${
+                  actionType === "FORCE_MAJEURE_EOT"
+                    ? "bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-950"
+                    : "bg-slate-50 border-[#e3e8ee] hover:border-slate-300 text-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <CloudRain className={`w-5 h-5 ${actionType === "FORCE_MAJEURE_EOT" ? "text-emerald-600" : "text-slate-400"}`} />
+                  {actionType === "FORCE_MAJEURE_EOT" && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold">3. Force Majeure / Natural Disaster (EOT)</h4>
+                  <p className="text-[10px] text-slate-500 mt-0.5">
+                    Flash floods, landslides, extreme weather — grant Extension of Time (EOT).
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
 
-      {/* Latest Calculation Result */}
-      {result && (
-        <div className="p-4 border border-[#e3e8ee] rounded-xl bg-[#f6f9fc] space-y-3">
-          <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-[#0d253d]">Assessment Classification:</span>
-            <span className="text-[#533afd] uppercase tracking-wider">{result.classification}</span>
+          {/* STEP 2: SELECT APPLICABILITY SCOPE */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider block">
+              2. Select Order Applicability Scope
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setScope("ENTIRE_PROJECT")}
+                className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                  scope === "ENTIRE_PROJECT"
+                    ? "bg-[#533afd]/10 border-[#533afd] text-[#533afd]"
+                    : "bg-white border-[#e3e8ee] text-[#64748d] hover:bg-slate-50"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Globe className="w-4 h-4" /> Apply to Entire Project Cost & Baseline
+                </span>
+                {scope === "ENTIRE_PROJECT" && <Check className="w-4 h-4" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScope("SPECIFIC_PHASE")}
+                className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                  scope === "SPECIFIC_PHASE"
+                    ? "bg-[#533afd]/10 border-[#533afd] text-[#533afd]"
+                    : "bg-white border-[#e3e8ee] text-[#64748d] hover:bg-slate-50"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Layers className="w-4 h-4" /> Apply to Specific WBS Phase / Stage
+                </span>
+                {scope === "SPECIFIC_PHASE" && <Check className="w-4 h-4" />}
+              </button>
+            </div>
+
+            {scope === "SPECIFIC_PHASE" && (
+              <div className="pt-2">
+                <label className="block text-xs font-medium text-[#64748d] mb-1">Target WBS Phase</label>
+                <select
+                  value={selectedPhaseId}
+                  onChange={(e) => setSelectedPhaseId(e.target.value)}
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-semibold text-[#0d253d]"
+                >
+                  {phases.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      Phase #{p.sequenceOrder}: {p.title} ({p.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
-          <div className="grid grid-cols-3 gap-3 text-xs font-tabular pt-2 border-t border-[#e3e8ee]">
+
+          {/* STEP 3: DYNAMIC PARAMETERS */}
+          <div className="p-4 bg-[#f8fafc] border border-[#e3e8ee] rounded-xl space-y-4">
+            <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#533afd]" /> Dynamic Order Parameters & Calculations
+            </h4>
+
+            {actionType === "LD_IMPOSITION" ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#64748d] mb-1">
+                    Liquidated Damages Percentage (Empty LD % Field)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      placeholder="e.g. 2.5%, 5.0%, 10.0%"
+                      value={ldPercentage}
+                      onChange={(e) => {
+                        setLdPercentage(e.target.value);
+                        setCustomLdAmount("");
+                      }}
+                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-rose-700 pr-8"
+                    />
+                    <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">%</span>
+                  </div>
+                  <span className="text-[10px] text-[#64748d] mt-1 block">
+                    Calculates penalty on total contract cost (₹{contractValue.toLocaleString("en-IN")})
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#64748d] mb-1">
+                    Computed LD Amount Preview (₹)
+                  </label>
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-between text-xs">
+                    <span className="font-semibold text-rose-900">Total Financial Penalty:</span>
+                    <span className="font-extrabold text-rose-700 text-sm font-mono">
+                      ₹{computedLdAmount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#64748d] mb-1">
+                    Extension of Time Granted (+N Days)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="e.g. 15, 30, 60 days"
+                      value={extensionDays}
+                      onChange={(e) => setExtensionDays(e.target.value)}
+                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-emerald-700 pr-12"
+                    />
+                    <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">Days</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#64748d] mb-1">Contractual Impact</label>
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 font-medium">
+                    {scope === "ENTIRE_PROJECT"
+                      ? `Extends completion date of ALL project phases by +${extensionDays || 0} days.`
+                      : `Extends completion date of selected WBS phase by +${extensionDays || 0} days.`}
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div>
-              <span className="text-[#64748d] block text-[10px]">Delay Duration:</span>
-              <span className="font-bold text-[#0d253d]">{result.delayDays} day(s)</span>
-            </div>
-            <div>
-              <span className="text-[#64748d] block text-[10px]">LD Applied:</span>
-              <span className="font-bold text-[#ea2261]">₹{result.ldAmount?.toLocaleString("en-IN")}</span>
-            </div>
-            <div>
-              <span className="text-[#64748d] block text-[10px]">Extension Granted (EOT):</span>
-              <span className="font-bold text-emerald-700">{result.extensionDaysGranted} day(s)</span>
+              <label className="block text-xs font-medium text-[#64748d] mb-1">
+                Official Reason, Event Justification & Contract Clause Reference
+              </label>
+              <textarea
+                required
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Detailed justification (e.g. Flash flood on site from July 12 to Aug 02, Site Handover delay by department, Clause 44.1)..."
+                className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d]"
+              />
             </div>
           </div>
-          <p className="text-[11px] text-[#64748d] italic pt-1">{result.summary}</p>
+
+          {successMsg && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className={`w-full text-white text-xs font-bold py-3 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm ${
+              actionType === "LD_IMPOSITION"
+                ? "bg-rose-600 hover:bg-rose-700"
+                : actionType === "JKSPDC_DELAY_EOT"
+                ? "bg-blue-600 hover:bg-blue-700"
+                : "bg-emerald-600 hover:bg-emerald-700"
+            }`}
+          >
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : actionType === "LD_IMPOSITION" ? (
+              <TrendingDown className="w-4 h-4" />
+            ) : (
+              <Clock className="w-4 h-4" />
+            )}
+            {loading
+              ? "Registering Official Order..."
+              : actionType === "LD_IMPOSITION"
+              ? "Issue Formal Order: Impose Liquidated Damages (LD)"
+              : actionType === "JKSPDC_DELAY_EOT"
+              ? "Issue Formal Order: Grant EOT for JKSPDC Departmental Delay"
+              : "Issue Formal Order: Grant EOT for Force Majeure / Natural Disaster"}
+          </button>
+        </form>
+      ) : (
+        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 font-medium">
+          ℹ️ Liquidated Damages (LD) and Extension of Time (EOT) orders can only be issued by Nodal Officer or System Admin.
         </div>
       )}
 
-      {/* LD & Extension Audit History Log */}
+      {/* AUDIT LOG TABLE */}
       {auditRecords.length > 0 && (
         <div className="space-y-3 pt-2">
-          <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-            <FileText className="w-4 h-4 text-slate-500" />
-            Contractual LD & Extension Audit Records ({auditRecords.length})
+          <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5 border-t border-[#e3e8ee] pt-4">
+            <FileText className="w-4 h-4 text-[#533afd]" />
+            Contractual LD & Time Extension (EOT) Audit History Log ({auditRecords.length})
           </h4>
-          <div className="border border-[#e3e8ee] rounded-xl overflow-hidden">
+          <div className="border border-[#e3e8ee] rounded-xl overflow-hidden shadow-2xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#f8fafc] text-[#64748d] font-bold border-b border-[#e3e8ee]">
                   <tr>
                     <th className="p-2.5">Date</th>
-                    <th className="p-2.5">Phase</th>
-                    <th className="p-2.5">Attribution</th>
-                    <th className="p-2.5">Delay</th>
+                    <th className="p-2.5">Scope</th>
+                    <th className="p-2.5">Classification</th>
+                    <th className="p-2.5">LD %</th>
                     <th className="p-2.5">LD Amount</th>
                     <th className="p-2.5">Extension (EOT)</th>
-                    <th className="p-2.5">Reason</th>
+                    <th className="p-2.5">Justification & Reference</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e3e8ee]">
                   {auditRecords.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50">
+                    <tr key={r.id} className="hover:bg-slate-50 transition-colors">
                       <td className="p-2.5 font-mono text-[11px] text-[#64748d]">
                         {format(new Date(r.createdAt), "MMM dd, yyyy")}
                       </td>
                       <td className="p-2.5 font-semibold text-[#0d253d]">
-                        {r.phase?.title ? `Phase #${r.phase.sequenceOrder}: ${r.phase.title}` : "Project Baseline"}
+                        {r.scope === "ENTIRE_PROJECT" ? (
+                          <span className="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
+                            Entire Project
+                          </span>
+                        ) : (
+                          <span className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-semibold">
+                            {r.phase?.title ? `Phase #${r.phase.sequenceOrder}` : "Phase Specific"}
+                          </span>
+                        )}
                       </td>
                       <td className="p-2.5">
                         <span
-                          className={`text-[9px] font-extrabold px-2 py-0.5 rounded border ${
+                          className={`text-[9px] font-extrabold px-2 py-0.5 rounded border uppercase ${
                             r.ldApplied
                               ? "bg-rose-50 text-rose-700 border-rose-200"
-                              : r.extensionDaysGranted > 0
+                              : r.classification?.includes("FORCE_MAJEURE")
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-slate-50 text-slate-700 border-slate-200"
+                              : "bg-blue-50 text-blue-700 border-blue-200"
                           }`}
                         >
-                          {r.classification}
+                          {r.classification?.replace(/_/g, " ")}
                         </span>
                       </td>
-                      <td className="p-2.5 font-mono font-bold text-[#0d253d]">{r.delayDays}d</td>
-                      <td className="p-2.5 font-mono font-bold text-[#ea2261]">
-                        ₹{r.ldAmount?.toLocaleString("en-IN")}
+                      <td className="p-2.5 font-mono font-bold text-rose-700">
+                        {r.ldPercentage > 0 ? `${r.ldPercentage}%` : "—"}
+                      </td>
+                      <td className="p-2.5 font-mono font-bold text-rose-700">
+                        {r.ldAmount > 0 ? `₹${r.ldAmount.toLocaleString("en-IN")}` : "—"}
                       </td>
                       <td className="p-2.5 font-mono font-bold text-emerald-700">
-                        {r.extensionDaysGranted}d EOT
+                        {r.extensionDaysGranted > 0 ? `+${r.extensionDaysGranted} Days` : "—"}
                       </td>
-                      <td className="p-2.5 text-[11px] text-[#64748d] max-w-[200px] truncate" title={r.reason}>
+                      <td className="p-2.5 text-[11px] text-[#64748d] max-w-[220px] truncate" title={r.reason}>
                         {r.reason}
                       </td>
                     </tr>

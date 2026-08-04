@@ -191,6 +191,7 @@ model Project {
   communications  Communication[]
   notifications   Notification[]
   pertNodes       PertNode[]
+  delayAnalytics  DelayAnalytics[]
   assignedUsers   ProjectUser[]
 
   @@index([status])
@@ -218,13 +219,12 @@ model Phase {
   adminEnd             DateTime?
 
   status               String        @default("PENDING")
-  nextResponsibleRole  String?       @default("CONTRACTOR")
-  designBy             String?       @default("CONTRACTOR")
+  remarks              String?
   isGatePhase          Boolean       @default(false)
   gateApproved         Boolean       @default(false)
   pathOverride         String?       @default("AUTO")
+  nextResponsibleRole  String?       @default("CONTRACTOR")
 
-  remarks              String?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -266,6 +266,7 @@ model Milestone {
 
 model DelayAnalytics {
   id                  String              @id @default(cuid())
+  projectId           String?
   phaseId             String?
   milestoneId         String?
   
@@ -276,6 +277,8 @@ model DelayAnalytics {
   classification      String              @default("NO_DELAY")
   reason              String
   
+  scope               String              @default("SPECIFIC_PHASE")
+  ldPercentage        Float               @default(0.0)
   ldApplied           Boolean             @default(false)
   ldAmount            Float               @default(0.0)
   extensionDaysGranted Int                @default(0)
@@ -284,9 +287,11 @@ model DelayAnalytics {
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
 
+  project             Project?            @relation(fields: [projectId], references: [id], onDelete: Cascade)
   phase               Phase?              @relation(fields: [phaseId], references: [id], onDelete: Cascade)
   milestone           Milestone?          @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
 
+  @@index([projectId])
   @@index([phaseId])
   @@index([milestoneId])
 }
