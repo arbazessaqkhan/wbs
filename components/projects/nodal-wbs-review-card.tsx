@@ -94,6 +94,8 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
   );
   const nodalHasRequestedRevision = wbsStatus === "NODAL_REVISION_REQUESTED";
 
+  const bothPartiesAgreed = contractorHasSigned && nodalHasApproved;
+
   return (
     <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#e3e8ee] pb-4">
@@ -349,50 +351,83 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <button
-              onClick={() => handleDecision(false)}
-              disabled={loadingAction !== null}
-              className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {loadingAction === "disagree" ? <Loader2 className="w-4 h-4 animate-spin text-rose-600" /> : <XCircle className="w-4 h-4 text-rose-600" />}
-              {loadingAction === "disagree" ? "Processing..." : "Disagree & Request Revision"}
-            </button>
+          {bothPartiesAgreed && isContractor && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                Dual sign-off established! Both Contractor and Nodal Officer have agreed to the WBS schedule baseline. Baseline is finalized and ready to be locked by Nodal Officer / Admin.
+              </span>
+            </div>
+          )}
 
-            {isContractor && (
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {!bothPartiesAgreed && (
+              <button
+                onClick={() => handleDecision(false)}
+                disabled={loadingAction !== null}
+                className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {loadingAction === "disagree" ? <Loader2 className="w-4 h-4 animate-spin text-rose-600" /> : <XCircle className="w-4 h-4 text-rose-600" />}
+                {loadingAction === "disagree" ? "Processing..." : "Disagree & Request Revision"}
+              </button>
+            )}
+
+            {isContractor && !bothPartiesAgreed && (
               <button
                 onClick={() => handleDecision(true)}
-                disabled={loadingAction !== null}
-                className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                disabled={loadingAction !== null || contractorHasSigned}
+                className={`text-xs font-semibold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 ${
+                  contractorHasSigned
+                    ? "bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300"
+                    : "bg-[#533afd] text-white hover:bg-[#4434d4] cursor-pointer"
+                }`}
               >
                 {loadingAction === "agree" ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
-                {loadingAction === "agree" ? "Recording Sign-Off..." : "Agree & Sign-Off WBS Schedule Baseline"}
+                {loadingAction === "agree"
+                  ? "Recording Sign-Off..."
+                  : contractorHasSigned
+                  ? "Contractor Signed & Agreed"
+                  : "Agree & Sign-Off WBS Schedule Baseline"}
               </button>
             )}
 
             {isNodalOrAdmin && (
               <>
-                <button
-                  onClick={() => handleDecision(true, false)}
-                  disabled={loadingAction !== null}
-                  className="bg-indigo-50 border border-[#533afd] text-[#533afd] hover:bg-indigo-100 text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {loadingAction === "agree" ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  {loadingAction === "agree" ? "Processing..." : "Approve & Agree to WBS"}
-                </button>
+                {!bothPartiesAgreed && (
+                  <button
+                    onClick={() => handleDecision(true, false)}
+                    disabled={loadingAction !== null || nodalHasApproved}
+                    className={`text-xs font-semibold px-5 py-2.5 rounded-full transition-all flex items-center gap-2 ${
+                      nodalHasApproved
+                        ? "bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300"
+                        : "bg-indigo-50 border border-[#533afd] text-[#533afd] hover:bg-indigo-100 cursor-pointer"
+                    }`}
+                  >
+                    {loadingAction === "agree" ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                    {loadingAction === "agree"
+                      ? "Processing..."
+                      : nodalHasApproved
+                      ? "Nodal Officer / Admin Agreed"
+                      : "Approve & Agree to WBS"}
+                  </button>
+                )}
 
                 <button
                   onClick={() => handleDecision(true, true)}
-                  disabled={loadingAction !== null || !contractorHasSigned}
-                  title={!contractorHasSigned ? "Contractor must sign & agree to the WBS schedule before baseline can be locked." : ""}
-                  className={`text-xs font-semibold px-6 py-2.5 rounded-full transition-all flex items-center gap-2 ${
-                    contractorHasSigned
-                      ? "bg-[#533afd] text-white hover:bg-[#4434d4] shadow-sm cursor-pointer"
+                  disabled={loadingAction !== null || !bothPartiesAgreed}
+                  title={
+                    !bothPartiesAgreed
+                      ? "Both Contractor and Nodal Officer must sign and agree before baseline can be locked."
+                      : "Approve WBS Baseline & Generate CPM/PERT Network"
+                  }
+                  className={`text-xs font-bold px-6 py-3 rounded-full transition-all flex items-center gap-2 shadow-sm ${
+                    bothPartiesAgreed
+                      ? "bg-[#533afd] text-white hover:bg-[#4434d4] cursor-pointer ring-2 ring-[#533afd]/30 animate-pulse"
                       : "bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300"
                   }`}
                 >
                   {loadingAction === "lock" ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                  {loadingAction === "lock" ? "Locking Baseline..." : "Agree & Lock Baseline (Generate PERT)"}
+                  {loadingAction === "lock" ? "Locking Baseline..." : "Approve WBS & Lock Baseline (Generate PERT)"}
                 </button>
               </>
             )}

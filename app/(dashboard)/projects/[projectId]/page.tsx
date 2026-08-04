@@ -103,6 +103,20 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const canRelease = can(userRole, "releasePayment");
   const isManagement = userRole === "MANAGEMENT";
 
+  const contractorHasSigned = Boolean(
+    project.wbsContractorAgreed ||
+      project.wbsStatus === "CONTRACTOR_AGREED" ||
+      project.wbsStatus === "BOTH_AGREED" ||
+      project.wbsStatus === "AGREED_AND_LOCKED"
+  );
+  const nodalHasApproved = Boolean(
+    project.wbsNodalAgreed ||
+      project.wbsStatus === "NODAL_AGREED" ||
+      project.wbsStatus === "BOTH_AGREED" ||
+      project.wbsStatus === "AGREED_AND_LOCKED"
+  );
+  const bothPartiesAgreed = contractorHasSigned && nodalHasApproved;
+
   return (
     <div className="space-y-8">
       {/* Header Banner */}
@@ -125,7 +139,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
 
         <div className="flex items-center gap-3">
-          {canLock && !project.baselineLocked && (
+          {canLock && !project.baselineLocked && bothPartiesAgreed && (
             <button
               onClick={handleLockBaseline}
               disabled={lockBaselineMutation.isPending}
@@ -179,30 +193,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
       </div>
 
-      {/* EWS Specific Site Telemetry Bar */}
+      {/* Project Specific Field Implementation Status Bar */}
       {project.isEwsProject && (
-        <div className="bg-[#1c1e54] text-white p-5 rounded-2xl shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-[#533afd]" />
-              <h3 className="text-sm font-bold">Early Warning System (EWS) Field Implementation Status</h3>
-            </div>
-            <span className="text-xs text-slate-300 font-mono">Trigger Threshold: {project.ewsThresholdLevel || 450} meters</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-            <div className={`p-3 rounded-xl border flex items-center justify-between ${project.ewsWaterMarked ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300" : "bg-slate-900/60 border-slate-700 text-slate-400"}`}>
-              <span className="text-xs font-semibold">1. Site Level Marking</span>
-              <span className="text-xs font-bold">{project.ewsWaterMarked ? "✓ COMPLETED" : "PENDING"}</span>
-            </div>
-            <div className={`p-3 rounded-xl border flex items-center justify-between ${project.ewsHooterInstalled ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300" : "bg-slate-900/60 border-slate-700 text-slate-400"}`}>
-              <span className="text-xs font-semibold">2. Auto Alarm Hooter</span>
-              <span className="text-xs font-bold">{project.ewsHooterInstalled ? "✓ INSTALLED" : "PENDING"}</span>
-            </div>
-            <div className={`p-3 rounded-xl border flex items-center justify-between ${project.ewsTriggerTested ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300" : "bg-slate-900/60 border-slate-700 text-slate-400"}`}>
-              <span className="text-xs font-semibold">3. Trigger Level Testing</span>
-              <span className="text-xs font-bold">{project.ewsTriggerTested ? "✓ VERIFIED" : "PENDING"}</span>
-            </div>
+        <div className="bg-[#1c1e54] text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Activity className="w-5 h-5 text-[#533afd]" />
+            <h3 className="text-sm font-bold tracking-wide">{project.title} Field Implementation Status</h3>
           </div>
         </div>
       )}
