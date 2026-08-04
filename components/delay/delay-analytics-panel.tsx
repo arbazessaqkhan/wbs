@@ -426,6 +426,64 @@ export function DelayAnalyticsPanel({
         </div>
       )}
 
+      {/* ACTIVE ISSUED ORDERS ROW NOTIFICATION CARD */}
+      {auditRecords.length > 0 && (
+        <div className="p-4 bg-slate-900 text-white rounded-xl space-y-3 shadow-md border border-slate-800">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#533afd] flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-emerald-400" /> Latest Formal Order Issued & Logged
+            </span>
+            <span className="text-[11px] font-mono text-slate-400">
+              {format(new Date(auditRecords[0].createdAt), "MMM dd, yyyy · HH:mm")}
+            </span>
+          </div>
+
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded uppercase ${
+                    auditRecords[0].ldApplied
+                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                      : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  }`}
+                >
+                  {auditRecords[0].classification?.replace(/_/g, " ")}
+                </span>
+                <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded font-bold border border-indigo-500/40">
+                  {auditRecords[0].scope === "ENTIRE_PROJECT"
+                    ? "Entire Project Baseline (EOT Buffer)"
+                    : "Specific WBS Phase"}
+                </span>
+              </div>
+              <p className="text-slate-300 italic text-[11px] pt-1">
+                "{auditRecords[0].reason}"
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0 font-mono">
+              {auditRecords[0].ldAmount > 0 && (
+                <div className="bg-rose-950/80 border border-rose-500/40 px-3 py-1.5 rounded-lg text-right">
+                  <span className="text-[9px] text-rose-300 uppercase block font-bold">LD Penalty</span>
+                  <span className="text-sm font-extrabold text-rose-400">
+                    ₹{auditRecords[0].ldAmount.toLocaleString("en-IN")}{" "}
+                    {auditRecords[0].ldPercentage ? `(${auditRecords[0].ldPercentage}%)` : ""}
+                  </span>
+                </div>
+              )}
+              {auditRecords[0].extensionDaysGranted > 0 && (
+                <div className="bg-emerald-950/80 border border-emerald-500/40 px-3 py-1.5 rounded-lg text-right">
+                  <span className="text-[9px] text-emerald-300 uppercase block font-bold">EOT Granted</span>
+                  <span className="text-sm font-extrabold text-emerald-400">
+                    +{auditRecords[0].extensionDaysGranted} Days
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* AUDIT LOG TABLE */}
       {auditRecords.length > 0 && (
         <div className="space-y-3 pt-2">

@@ -22,6 +22,8 @@ interface PertChartProps {
   userRole?: string;
   isBaselineLocked?: boolean;
   onRefresh?: () => void;
+  additionalEotDays?: number;
+  totalLdAmount?: number;
 }
 
 export function PertChart({
@@ -30,6 +32,8 @@ export function PertChart({
   userRole = "CONTRACTOR",
   isBaselineLocked = false,
   onRefresh,
+  additionalEotDays = 0,
+  totalLdAmount = 0,
 }: PertChartProps) {
   const [selectedNode, setSelectedNode] = useState<PertNodeDTO | null>(null);
   const [status, setStatus] = useState<string>("IN_PROGRESS");
@@ -212,7 +216,7 @@ export function PertChart({
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-medium shrink-0">
+        <div className="flex items-center gap-3 text-xs font-medium shrink-0 flex-wrap">
           <div className="flex items-center gap-1.5" title="Bottleneck path with 0 days float. Delays here directly delay project handover.">
             <span className="w-3 h-3 rounded-full bg-[#ea2261]" />
             <span className="text-[#0d253d] text-[11px]">Critical Path (Slack = 0)</span>
@@ -221,8 +225,14 @@ export function PertChart({
             <span className="w-3 h-3 rounded-full bg-[#533afd]" />
             <span className="text-[#0d253d] text-[11px]">Non-Critical Path</span>
           </div>
+          <div className="flex items-center gap-1.5 bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-xs font-bold border border-blue-200">
+            ⏱️ EOT Buffer: +{additionalEotDays || 0} Days
+          </div>
+          <div className="flex items-center gap-1.5 bg-rose-50 text-rose-700 px-3 py-1 rounded-full text-xs font-bold border border-rose-200">
+            📉 LD Imposed: ₹{(totalLdAmount || 0).toLocaleString("en-IN")}
+          </div>
           <div className="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold border border-emerald-200">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Read-Only Baseline Schedule
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Baseline Locked
           </div>
         </div>
       </div>

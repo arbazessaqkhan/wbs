@@ -19,9 +19,11 @@ import {
 
 interface GanttChartProps {
   phases: PhaseDTO[];
+  additionalEotDays?: number;
+  totalLdAmount?: number;
 }
 
-export function GanttChart({ phases }: GanttChartProps) {
+export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }: GanttChartProps) {
   const [hoveredPhaseId, setHoveredPhaseId] = useState<string | null>(null);
   const [expandedPhaseIds, setExpandedPhaseIds] = useState<Record<string, boolean>>(() => {
     // Default expand all phases that have sub-stage steps
@@ -189,7 +191,7 @@ export function GanttChart({ phases }: GanttChartProps) {
       </div>
 
       {/* Project Lifecycle Summary Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#533afd] flex items-center justify-center shrink-0 border border-indigo-100">
             <Calendar className="w-4 h-4" />
@@ -242,6 +244,34 @@ export function GanttChart({ phases }: GanttChartProps) {
             </span>
             <span className="text-xs font-bold text-[#0d253d]">
               {remainingDays} Days Remaining
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <div>
+            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+              Additional EOT Buffer
+            </span>
+            <span className="text-xs font-bold text-blue-700">
+              +{additionalEotDays || 0} Days
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+            <AlertCircle className="w-4 h-4" />
+          </div>
+          <div>
+            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+              Total LD Imposed
+            </span>
+            <span className="text-xs font-bold text-rose-700">
+              ₹{(totalLdAmount || 0).toLocaleString("en-IN")}
             </span>
           </div>
         </div>

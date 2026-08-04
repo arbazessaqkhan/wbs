@@ -116,6 +116,18 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       project.wbsStatus === "AGREED_AND_LOCKED"
   );
   const bothPartiesAgreed = contractorHasSigned && nodalHasApproved;
+  const allDelayRecords = [
+    ...(project.delayAnalytics || []),
+    ...(project.phases || []).flatMap((p: any) => p.delayAnalytics || []),
+  ];
+  const totalLdAmount = allDelayRecords.reduce(
+    (sum: number, r: any) => sum + (r.ldAmount || 0),
+    0
+  );
+  const additionalEotDays = allDelayRecords.reduce(
+    (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
+    0
+  );
 
   return (
     <div className="space-y-8">
@@ -249,12 +261,18 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
       {activeTab === "pert" && (
         <div className="space-y-6">
-          <GanttChart phases={project.phases || []} />
+          <GanttChart
+            phases={project.phases || []}
+            additionalEotDays={additionalEotDays}
+            totalLdAmount={totalLdAmount}
+          />
           <PertChart
             nodes={project.pertNodes || []}
             projectId={project.id}
             userRole={userRole}
             isBaselineLocked={Boolean(project.baselineLocked)}
+            additionalEotDays={additionalEotDays}
+            totalLdAmount={totalLdAmount}
             onRefresh={refetch}
           />
         </div>

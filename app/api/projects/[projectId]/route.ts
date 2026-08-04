@@ -49,6 +49,9 @@ export async function GET(
         pertNodes: {
           orderBy: { earliestStart: "asc" },
         },
+        delayAnalytics: {
+          orderBy: { createdAt: "desc" },
+        },
       },
     });
 
