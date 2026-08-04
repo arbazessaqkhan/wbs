@@ -59,7 +59,6 @@ export interface ProjectDTO {
   pertNodes?: PertNodeDTO[];
   phases?: PhaseDTO[];
   delayAnalytics?: any[];
-  documents?: DocumentDTO[];
   payments?: PaymentDTO[];
   documents?: DocumentDTO[];
   communications?: CommunicationDTO[];
