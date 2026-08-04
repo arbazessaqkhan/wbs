@@ -32,10 +32,10 @@ export const CAN: Record<string, string[]> = {
   lockBaseline:     ["NODAL_OFFICER", "ADMIN"],
   unlockBaseline:   ["NODAL_OFFICER", "ADMIN"],
 
-  // Phase & Execution Progress (Strictly Contractor Action)
+  // Phase & Execution Progress
   createPhase:      ["NODAL_OFFICER", "ADMIN"],
-  updatePhase:      ["CONTRACTOR"],
-  updateProgress:   ["CONTRACTOR"],
+  updatePhase:      ["NODAL_OFFICER", "CONTRACTOR", "ADMIN"],
+  updateProgress:   ["NODAL_OFFICER", "CONTRACTOR", "ADMIN"],
   approveGatePhase: ["NODAL_OFFICER", "ADMIN"],
 
   // Documents
@@ -46,7 +46,7 @@ export const CAN: Record<string, string[]> = {
 
   // Milestones & Sub-stage Execution
   createMilestone:         ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"],
-  updateMilestoneProgress: ["CONTRACTOR"],
+  updateMilestoneProgress: ["NODAL_OFFICER", "CONTRACTOR", "ADMIN"],
   verifySite:              ["SITE_ENGINEER"],
   approveMilestone:        ["NODAL_OFFICER", "ADMIN"],
 

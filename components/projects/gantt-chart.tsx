@@ -248,7 +248,7 @@ export function GanttChart({ phases }: GanttChartProps) {
       </div>
 
       {/* STACKED GANTT CHART TABLE & TIMELINE GRID */}
-      <div className="border border-[#e3e8ee] rounded-xl overflow-hidden shadow-2xs">
+      <div className="border border-[#e3e8ee] rounded-xl shadow-2xs">
         <div className="overflow-x-auto">
           <div className="min-w-[880px] flex flex-col">
             {/* Table Header: Phase Info Left + Timeline Date Columns Right */}
@@ -272,7 +272,7 @@ export function GanttChart({ phases }: GanttChartProps) {
 
             {/* Stacked Rows for Each Phase */}
             <div className="divide-y divide-[#e3e8ee] relative bg-white">
-              {phaseMetrics.map((item) => {
+              {phaseMetrics.map((item, idx) => {
                 const {
                   phase,
                   startDate,
@@ -286,6 +286,7 @@ export function GanttChart({ phases }: GanttChartProps) {
 
                 const isHovered = hoveredPhaseId === phase.id;
                 const isExpanded = Boolean(expandedPhaseIds[phase.id]);
+                const isTopRow = idx < 2 || phase.sequenceOrder <= 2;
 
                 // Calculate horizontal bar left % and width %
                 let leftPercent = 0;
@@ -404,7 +405,7 @@ export function GanttChart({ phases }: GanttChartProps) {
                       </div>
 
                       {/* Right Timeline Bar Column Area */}
-                      <div className="flex-1 h-12 relative px-2 flex items-center overflow-hidden">
+                      <div className="flex-1 h-12 relative px-2 flex items-center overflow-visible">
                         {/* Grid background lines */}
                         <div className="absolute inset-0 grid grid-cols-5 pointer-events-none">
                           <div className="border-r border-slate-100 h-full" />
@@ -427,9 +428,8 @@ export function GanttChart({ phases }: GanttChartProps) {
                           isZeroDuration ? (
                             /* 0-day milestone diamond indicator */
                             <div
-                              className="absolute z-10 -translate-x-1/2 flex items-center gap-1.5 cursor-pointer group"
-                              style={{ left: `${leftPercent}%` }}
-                              title={`Gate Milestone: ${phase.title}\nDate: ${pStartStr}`}
+                              className="absolute z-10 flex items-center gap-1.5 cursor-pointer group hover:z-40"
+                              style={{ left: `${Math.max(1, Math.min(95, leftPercent))}%` }}
                             >
                               <div className="w-3.5 h-3.5 rotate-45 bg-amber-500 border-2 border-white rounded-xs shadow-xs group-hover:scale-125 transition-transform" />
                               <span className="text-[9px] font-bold text-amber-900 bg-amber-50/90 px-1.5 py-0.5 rounded border border-amber-200 whitespace-nowrap shadow-2xs">
@@ -439,50 +439,84 @@ export function GanttChart({ phases }: GanttChartProps) {
                           ) : (
                             /* Standard Stacked Phase Gantt Bar */
                             <div
-                              className={`absolute h-7 ${barBg} rounded-lg text-white font-bold text-[11px] flex items-center px-2.5 shadow-xs transition-all cursor-pointer z-10 hover:brightness-105 hover:shadow-sm overflow-hidden`}
+                              className={`absolute h-7 ${barBg} rounded-lg text-white font-bold text-[11px] flex items-center px-2 shadow-xs transition-all cursor-pointer z-10 hover:z-40 hover:scale-[1.02] group`}
                               style={{
-                                left: `${leftPercent}%`,
+                                left: `${Math.max(0, Math.min(95, leftPercent))}%`,
                                 width: `${widthPercent}%`,
-                                minWidth: "54px",
+                                minWidth: "70px",
                               }}
-                              title={`Phase #${phase.sequenceOrder}: ${phase.title}\nPlanned: ${pStartStr} → ${pEndStr}\nDuration: ${durationDays} Days\nStatus: ${badgeLabel}`}
                             >
-                              <span className="truncate flex items-center gap-1.5">
-                                <span className="w-3.5 h-3.5 rounded-full bg-white/20 text-white text-[9px] flex items-center justify-center shrink-0 font-black">
+                              <div className="flex items-center gap-1 min-w-0 overflow-hidden w-full px-0.5">
+                                <span className="w-4 h-4 rounded-full bg-white/25 text-white text-[9px] flex items-center justify-center shrink-0 font-black">
                                   {phase.sequenceOrder}
                                 </span>
                                 <span className="truncate text-[10px] font-semibold">
                                   {phase.title}
                                 </span>
-                              </span>
 
-                              {phase.isGatePhase && (
-                                <span className="text-[8px] bg-amber-400 text-amber-950 font-black px-1 rounded ml-1 shrink-0">
-                                  GATE
+                                {phase.isGatePhase && (
+                                  <span className="text-[8px] bg-amber-400 text-amber-950 font-black px-1 rounded shrink-0">
+                                    GATE
+                                  </span>
+                                )}
+
+                                <span className="font-mono text-[9px] bg-white/25 px-1 py-0.2 rounded-full shrink-0 ml-auto font-bold">
+                                  {durationDays}d
                                 </span>
-                              )}
+                              </div>
 
-                              {/* Mini sub-stage step indicator dots inside phase bar */}
-                              {milestones.length > 0 && (
-                                <div className="flex items-center gap-1 ml-2 shrink-0">
-                                  {milestones.map((m) => {
-                                    const mDone = m.status === "COMPLETED" || m.status === "APPROVED";
-                                    return (
-                                      <span
-                                        key={m.id}
-                                        className={`w-2 h-2 rounded-full border border-white/40 ${
-                                          mDone ? "bg-emerald-300" : "bg-amber-300"
-                                        }`}
-                                        title={`Sub-stage: ${m.title} (${m.status})`}
-                                      />
-                                    );
-                                  })}
+                              {/* Floating High-Contrast Hover Tooltip Card (Downwards for top rows, Upwards for lower rows) */}
+                              <div
+                                className={`absolute left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col bg-[#0d253d] text-white p-3 rounded-xl shadow-2xl border border-slate-700 w-64 z-50 pointer-events-none whitespace-normal ${
+                                  isTopRow ? "top-full mt-2" : "bottom-full mb-2"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-1.5">
+                                  <span className="font-bold text-xs text-indigo-300 truncate">
+                                    #{phase.sequenceOrder}: {phase.title}
+                                  </span>
+                                  {phase.isGatePhase && (
+                                    <span className="text-[9px] bg-amber-400 text-amber-950 font-black px-1.5 py-0.5 rounded">
+                                      GATE
+                                    </span>
+                                  )}
                                 </div>
-                              )}
-
-                              <span className="font-mono text-[9px] bg-white/25 px-1.5 py-0.2 rounded-full shrink-0 ml-auto font-bold">
-                                {durationDays}d
-                              </span>
+                                <div className="space-y-1 text-[10px] text-slate-300">
+                                  <div className="flex justify-between">
+                                    <span className="text-slate-400">Baseline Dates:</span>
+                                    <span className="font-mono font-semibold text-white">
+                                      {pStartStr} → {pEndStr}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between">
+                                    <span className="text-slate-400">Duration:</span>
+                                    <span className="font-mono font-semibold text-emerald-400">
+                                      {durationDays} Days
+                                    </span>
+                                  </div>
+                                  {milestones.length > 0 && (
+                                    <div className="flex justify-between">
+                                      <span className="text-slate-400">Sub-stages Progress:</span>
+                                      <span className="font-semibold text-amber-300">
+                                        {completedMilestonesCount} / {milestones.length} Completed
+                                      </span>
+                                    </div>
+                                  )}
+                                  <div className="flex justify-between pt-1 border-t border-slate-800 text-[9px]">
+                                    <span className="text-slate-400">Path Status:</span>
+                                    <span className="font-bold text-indigo-300 uppercase">
+                                      {badgeLabel}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div
+                                  className={`absolute left-1/2 -translate-x-1/2 border-4 border-transparent ${
+                                    isTopRow
+                                      ? "bottom-full border-b-[#0d253d]"
+                                      : "top-full border-t-[#0d253d]"
+                                  }`}
+                                />
+                              </div>
                             </div>
                           )
                         ) : (
@@ -540,7 +574,7 @@ export function GanttChart({ phases }: GanttChartProps) {
                               </div>
 
                               {/* Right Sub-stage Timeline Column Marker */}
-                              <div className="flex-1 h-8 relative px-2 flex items-center overflow-hidden">
+                              <div className="flex-1 h-8 relative px-2 flex items-center overflow-visible">
                                 <div className="absolute inset-0 grid grid-cols-5 pointer-events-none">
                                   <div className="border-r border-slate-100 h-full" />
                                   <div className="border-r border-slate-100 h-full" />
@@ -551,24 +585,55 @@ export function GanttChart({ phases }: GanttChartProps) {
 
                                 {mDate && (
                                   <div
-                                    className="absolute z-10 -translate-x-1/2 flex items-center gap-1.5 cursor-pointer group"
-                                    style={{ left: `${mLeftPercent}%` }}
-                                    title={`Sub-Stage Step: ${m.title}\nPlanned Date: ${format(mDate, "MMM dd, yyyy")}\nStatus: ${m.status}`}
+                                    className="absolute z-10 flex items-center gap-1.5 cursor-pointer group hover:z-40"
+                                    style={{
+                                      left: `${Math.max(0.5, Math.min(92, mLeftPercent))}%`,
+                                    }}
                                   >
                                     <div
-                                      className={`w-3 h-3 rounded-full border-2 border-white shadow-2xs group-hover:scale-125 transition-transform ${
+                                      className={`w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs group-hover:scale-125 transition-transform shrink-0 ${
                                         mDone ? "bg-emerald-500" : "bg-amber-500"
                                       }`}
                                     />
                                     <span
-                                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap shadow-2xs ${
+                                      className={`text-[9px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap shadow-xs ${
                                         mDone
-                                          ? "bg-emerald-50/90 text-emerald-900 border-emerald-200"
-                                          : "bg-amber-50/90 text-amber-900 border-amber-200"
+                                          ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                          : "bg-amber-100 text-amber-900 border-amber-300"
                                       }`}
                                     >
                                       {m.title}
                                     </span>
+
+                                    {/* Sub-Stage Hover Tooltip */}
+                                    <div
+                                      className={`absolute left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col bg-[#0d253d] text-white p-2 rounded-lg shadow-lg border border-slate-700 w-52 z-50 pointer-events-none whitespace-normal ${
+                                        isTopRow ? "top-full mt-1.5" : "bottom-full mb-1.5"
+                                      }`}
+                                    >
+                                      <span className="font-bold text-[11px] text-amber-300 truncate">
+                                        Sub-Stage: {m.title}
+                                      </span>
+                                      <div className="flex justify-between text-[10px] text-slate-300 mt-1">
+                                        <span>Planned Date:</span>
+                                        <span className="font-mono text-white">
+                                          {format(mDate, "MMM dd, yyyy")}
+                                        </span>
+                                      </div>
+                                      <div className="flex justify-between text-[10px] text-slate-300 mt-0.5">
+                                        <span>Status:</span>
+                                        <span className={`font-bold ${mDone ? "text-emerald-400" : "text-amber-400"}`}>
+                                          {m.status}
+                                        </span>
+                                      </div>
+                                      <div
+                                        className={`absolute left-1/2 -translate-x-1/2 border-4 border-transparent ${
+                                          isTopRow
+                                            ? "bottom-full border-b-[#0d253d]"
+                                            : "top-full border-t-[#0d253d]"
+                                        }`}
+                                      />
+                                    </div>
                                   </div>
                                 )}
                               </div>

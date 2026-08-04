@@ -54,14 +54,13 @@ export async function PATCH(
       return NextResponse.json({ error: "Phase not found" }, { status: 404 });
     }
 
-    // Role enforcement: Only CONTRACTOR (and ADMIN) can update ground execution status (PENDING, RUNNING, COMPLETED)
+    // Role enforcement: Allow CONTRACTOR, NODAL_OFFICER, and ADMIN to update phase execution status
     if (body.status || body.actualStart || body.actualEnd) {
-      const isContractorOrAdmin = user.role === "CONTRACTOR" || user.role === "ADMIN";
-      const isNodalGateApproval = user.role === "NODAL_OFFICER" && body.gateApproved !== undefined && !body.status;
+      const isAuthorized = user.role === "CONTRACTOR" || user.role === "NODAL_OFFICER" || user.role === "ADMIN";
       
-      if (!isContractorOrAdmin && !isNodalGateApproval) {
+      if (!isAuthorized) {
         return NextResponse.json(
-          { error: "Access denied. Only the Contractor can update ground execution progress & status (PENDING, RUNNING, COMPLETED)." },
+          { error: "Access denied. Only Contractor, Nodal Officer, or Admin can update phase progress status." },
           { status: 403 }
         );
       }

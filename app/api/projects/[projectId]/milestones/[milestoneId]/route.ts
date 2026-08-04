@@ -21,12 +21,12 @@ export async function PATCH(
     // Check role authorization
     const isSiteEng = can(user.role, "verifySite");
     const isNodalOrAdmin = can(user.role, "approveMilestone") || user.role === "ADMIN";
-    const isContractorOrAdmin = user.role === "CONTRACTOR" || user.role === "ADMIN";
+    const isAuthorizedForSubStage = user.role === "CONTRACTOR" || user.role === "NODAL_OFFICER" || user.role === "ADMIN";
 
     if (body.status === "PENDING" || body.status === "IN_PROGRESS" || body.status === "COMPLETED") {
-      if (!isContractorOrAdmin) {
+      if (!isAuthorizedForSubStage) {
         return NextResponse.json(
-          { error: "Access denied. Only the Contractor can update sub-stage execution status (PENDING, RUNNING, COMPLETED)." },
+          { error: "Access denied. Only Contractor, Nodal Officer, or Admin can update sub-stage execution status." },
           { status: 403 }
         );
       }
