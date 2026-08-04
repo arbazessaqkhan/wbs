@@ -185,7 +185,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud, roles: ["ADMIN", "NODAL_OFFICER", "CONTRACTOR"] },
           { id: "documents", label: "Document Vault", icon: FileText, roles: ["ALL"] },
           { id: "payments", label: "Payments", icon: IndianRupee, roles: ["ALL"] },
-          { id: "delay", label: "Delay Analytics & LD", icon: AlertTriangle, roles: ["ADMIN", "NODAL_OFFICER"] },
+          { id: "delay", label: "LD & Time Extension", icon: AlertTriangle, roles: ["ADMIN", "NODAL_OFFICER"] },
           { id: "actions", label: "Role Actions", icon: Play, roles: ["CONTRACTOR", "SITE_ENGINEER", "FINANCE_OFFICER"] },
         ]
           .filter((tab) => tab.roles.includes("ALL") || tab.roles.includes(userRole))
