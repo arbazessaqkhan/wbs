@@ -23,11 +23,11 @@ import {
   ArrowUp,
   ArrowDown,
   Activity,
-  HelpCircle,
+  Flag,
   Unlock,
   GripVertical,
 } from "lucide-react";
-import { format, addDays } from "date-fns";
+import { format, addDays, differenceInCalendarDays } from "date-fns";
 
 interface WbsPhaseManagerProps {
   projectId: string;
@@ -508,14 +508,108 @@ export function WbsPhaseManager({
     }
   };
 
+  // Computed Overall Lifecycle Metrics for Tracking Banner
+  const allTimestamps: number[] = [];
+  (phases || []).forEach((p) => {
+    if (p.plannedStart) allTimestamps.push(new Date(p.plannedStart).getTime());
+    if (p.plannedEnd) allTimestamps.push(new Date(p.plannedEnd).getTime());
+    (p.milestones || []).forEach((m) => {
+      if (m.plannedDate) allTimestamps.push(new Date(m.plannedDate).getTime());
+    });
+  });
+
+  const nowMs = new Date().getTime();
+  const minStart = allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
+  const maxEnd = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStart + 30 * 24 * 60 * 60 * 1000;
+  const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
+  const endStr = allTimestamps.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
+
+  const totalLifecycleDays = (phases || []).reduce((sum, p) => {
+    if (p.plannedStart && p.plannedEnd) {
+      return sum + Math.max(0, differenceInCalendarDays(new Date(p.plannedEnd), new Date(p.plannedStart)));
+    }
+    return sum;
+  }, 0);
+
+  const completedDays = (phases || []).reduce((sum, p) => {
+    if (p.status === "COMPLETED" || p.status === "APPROVED") {
+      if (p.plannedStart && p.plannedEnd) {
+        return sum + Math.max(0, differenceInCalendarDays(new Date(p.plannedEnd), new Date(p.plannedStart)));
+      }
+    }
+    return sum;
+  }, 0);
+
+  const remainingDays = Math.max(0, totalLifecycleDays - completedDays);
+  const completionPercentage = totalLifecycleDays > 0 ? Math.round((completedDays / totalLifecycleDays) * 100) : 0;
+
   return (
     <div
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDropPreset}
       className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6"
     >
+      {/* Project Lifecycle & Milestone Execution Tracking Banner */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#533afd] flex items-center justify-center shrink-0 border border-indigo-100">
+            <Calendar className="w-4 h-4" />
+          </div>
+          <div>
+            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+              Overall Schedule
+            </span>
+            <span className="text-xs font-bold text-[#0d253d]">
+              {startStr} → {endStr}
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-purple-50 text-[#533afd] flex items-center justify-center shrink-0 border border-purple-100">
+            <Clock className="w-4 h-4" />
+          </div>
+          <div>
+            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+              Total Lifecycle
+            </span>
+            <span className="text-xs font-bold text-[#0d253d]">
+              {totalLifecycleDays} Days Total
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+            <CheckCircle2 className="w-4 h-4" />
+          </div>
+          <div>
+            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+              Completed Days
+            </span>
+            <span className="text-xs font-bold text-[#0d253d]">
+              {completedDays} Days ({completionPercentage}%)
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
+            <Flag className="w-4 h-4" />
+          </div>
+          <div>
+            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+              Time Remaining
+            </span>
+            <span className="text-xs font-bold text-[#0d253d]">
+              {remainingDays} Days Remaining
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* Header & Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-2 border-t border-[#e3e8ee]">
         <div>
           <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#533afd]" />
@@ -629,6 +723,7 @@ export function WbsPhaseManager({
             const milestones = phase.milestones || [];
             const completedCount = milestones.filter((m) => m.status === "COMPLETED" || m.status === "APPROVED").length;
             const progressPercent = milestones.length > 0 ? Math.round((completedCount / milestones.length) * 100) : 0;
+            const isPhaseCompleted = phase.status === "COMPLETED" || phase.status === "APPROVED";
             const respRole = getResponsibleRoleLabel(phase.nextResponsibleRole || (phase.status === "PENDING" ? "CONTRACTOR" : "NODAL_OFFICER"));
 
             const plannedStartStr = phase.plannedStart ? format(new Date(phase.plannedStart), "MMM dd, yyyy") : "N/A";
@@ -776,16 +871,28 @@ export function WbsPhaseManager({
 
                   {/* Right Actions & Sub-stage Rollup Progress */}
                   <div className="flex items-center gap-4 shrink-0 justify-between md:justify-end">
-                    {/* Sub-Stage Progress Rollup Bar */}
+                    {/* Sub-Stage / Phase Progress Rollup Bar */}
                     <div className="w-36 space-y-1">
                       <div className="flex justify-between text-[10px] text-[#64748d]">
-                        <span>Sub-Stages</span>
-                        <span className="font-semibold">{completedCount}/{milestones.length} ({progressPercent}%)</span>
+                        <span>{milestones.length > 0 ? "Sub-Stages" : "Phase"}</span>
+                        <span className="font-semibold">
+                          {milestones.length > 0
+                            ? `${completedCount}/${milestones.length} (${progressPercent}%)`
+                            : `${isPhaseCompleted ? 1 : 0}/1 (${isPhaseCompleted ? 100 : 0}%)`}
+                        </span>
                       </div>
                       <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-[#533afd] transition-all duration-300"
-                          style={{ width: `${progressPercent}%` }}
+                          style={{
+                            width: `${
+                              milestones.length > 0
+                                ? progressPercent
+                                : isPhaseCompleted
+                                ? 100
+                                : 0
+                            }%`,
+                          }}
                         />
                       </div>
                     </div>

@@ -226,6 +226,10 @@ model Phase {
   pathOverride         String?       @default("AUTO")
   nextResponsibleRole  String?       @default("CONTRACTOR")
 
+  customLdPercentage   Float?
+  ldCalculationBasis   String?       @default("TOTAL_CONTRACT_VALUE")
+  phaseValue           Float?
+
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -284,6 +288,16 @@ model DelayAnalytics {
   ldAmount            Float               @default(0.0)
   extensionDaysGranted Int                @default(0)
   approvedByNodal     Boolean             @default(false)
+
+  requestedBy         String?             @default("CONTRACTOR")
+  requestStatus       String?             @default("PENDING")
+  ldCalculationBasis  String?             @default("TOTAL_CONTRACT_VALUE")
+  phaseValue          Float?
+  contractorExplanation String?
+  contractorDocumentUrl String?
+  contractorRespondedAt DateTime?
+  adminDecisionRemarks  String?
+  isForceMajeure      Boolean             @default(false)
 
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt

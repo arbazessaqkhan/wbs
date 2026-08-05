@@ -28,6 +28,7 @@ import {
   BarChart3,
   CheckSquare,
   Activity,
+  MessageSquare,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -39,7 +40,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const { data: session } = useSession();
 
   const [activeTab, setActiveTab] = useState<
-    "pert" | "gantt" | "nodal_review" | "phases" | "payments" | "documents" | "delay" | "actions"
+    "pert" | "gantt" | "nodal_review" | "phases" | "payments" | "documents" | "delay" | "actions" | "communications"
   >("phases");
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
   const [userId, setUserId] = useState<string | undefined>(undefined);
@@ -124,6 +125,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
     (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
     0
   );
+  const totalStagesCount = (project.phases || []).reduce(
+    (sum: number, p: any) => sum + (p.milestones?.length || 0),
+    0
+  );
 
   return (
     <div className="space-y-8">
@@ -189,22 +194,26 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       </div>
 
       {/* Contract & Financial Overview Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        <div className="bg-[#ffffff] border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
           <span className="text-[10px] text-[#64748d] uppercase font-bold">Total Contract Value</span>
           <p className="text-lg font-bold font-tabular text-[#0d253d] mt-0.5">
             ₹{project.contractValue.toLocaleString("en-IN")}
           </p>
         </div>
-        <div className="bg-white border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
+        <div className="bg-[#ffffff] border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
           <span className="text-[10px] text-[#64748d] uppercase font-bold">Max LD Percentage Cap</span>
           <p className="text-lg font-bold font-tabular text-[#ea2261] mt-0.5">{project.maxLdPercentage}%</p>
         </div>
-        <div className="bg-white border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
+        <div className="bg-[#ffffff] border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
           <span className="text-[10px] text-[#64748d] uppercase font-bold">Total Phases Tracked</span>
           <p className="text-lg font-bold font-tabular text-[#533afd] mt-0.5">{project.phases?.length || 0}</p>
         </div>
-        <div className="bg-white border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
+        <div className="bg-[#ffffff] border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
+          <span className="text-[10px] text-[#64748d] uppercase font-bold">Total Stages Tracked</span>
+          <p className="text-lg font-bold font-tabular text-emerald-600 mt-0.5">{totalStagesCount}</p>
+        </div>
+        <div className="bg-[#ffffff] border border-[#e3e8ee] p-4 rounded-xl shadow-xs">
           <span className="text-[10px] text-[#64748d] uppercase font-bold">Active Role Portal Mode</span>
           <p className="text-sm font-bold text-[#533afd] mt-0.5">{userRole.replace("_", " ")}</p>
         </div>
@@ -229,6 +238,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           { id: "documents", label: "Document Vault", icon: FileText, roles: ["ALL"] },
           { id: "payments", label: "Payments", icon: IndianRupee, roles: ["ALL"] },
           { id: "delay", label: "LD & Time Extension", icon: AlertTriangle, roles: ["ADMIN", "NODAL_OFFICER"] },
+          { id: "communications", label: "Logs & Communications", icon: MessageSquare, roles: ["ALL"] },
           { id: "actions", label: "Role Actions", icon: Play, roles: ["CONTRACTOR", "SITE_ENGINEER", "FINANCE_OFFICER"] },
         ]
           .filter((tab) => tab.roles.includes("ALL") || tab.roles.includes(userRole))
@@ -309,6 +319,66 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           userRole={userRole}
           onSuccess={() => refetch()}
         />
+      )}
+
+      {activeTab === "communications" && (
+        <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
+            <div>
+              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-[#533afd]" />
+                Official Project Communication & Audit Logs ({project.communications?.length || 0})
+              </h3>
+              <p className="text-xs text-[#64748d]">
+                Complete audit trail of all correspondence, contractual remarks, and WBS decision history for this project.
+              </p>
+            </div>
+          </div>
+
+          {!project.communications || project.communications.length === 0 ? (
+            <div className="p-12 text-center text-xs text-[#64748d] bg-[#f6f9fc] rounded-xl border border-dashed border-[#e3e8ee]">
+              No official correspondence or audit remarks logged yet for this project.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {project.communications.map((c: any) => {
+                const role = c.sender?.role || "SYSTEM";
+                const isAgreementLog = c.subject?.includes("[WBS Agreement]") || c.subject?.includes("Agreement");
+
+                return (
+                  <div key={c.id} className="p-4 border border-[#e3e8ee] rounded-xl bg-[#f8fafc] space-y-2 shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-xs text-[#0d253d]">{c.subject}</span>
+                        {isAgreementLog ? (
+                          <span className="text-[9px] font-extrabold bg-blue-100 text-blue-900 border border-blue-200 px-2 py-0.5 rounded-full uppercase">
+                            WBS Agreement Log
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-full uppercase">
+                            Contract Remark
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-[#64748d] font-mono">
+                        {c.createdAt ? format(new Date(c.createdAt), "MMM dd, yyyy 'at' hh:mm a") : "N/A"}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[#1e293b] font-sans leading-relaxed bg-white p-3 rounded-lg border border-slate-200 whitespace-pre-wrap">
+                      {c.message}
+                    </p>
+
+                    <div className="text-[10px] text-[#64748d] flex items-center justify-between pt-1">
+                      <span>Sender: <strong className="text-[#0d253d]">{c.sender?.name || role}</strong> ({role})</span>
+                      <span className="font-mono">Ref ID: {c.id.slice(0, 8)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {activeTab === "actions" && (

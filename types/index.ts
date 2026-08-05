@@ -93,6 +93,9 @@ export interface PhaseDTO {
   gateApproved: boolean;
   pathOverride?: string | null;
   remarks?: string | null;
+  customLdPercentage?: number | null;
+  ldCalculationBasis?: string | null;
+  phaseValue?: number | null;
   milestones?: MilestoneDTO[];
   documents?: DocumentDTO[];
   delayAnalytics?: DelayAnalyticsDTO[];
@@ -117,6 +120,7 @@ export interface MilestoneDTO {
 
 export interface DelayAnalyticsDTO {
   id: string;
+  projectId?: string | null;
   phaseId?: string | null;
   milestoneId?: string | null;
   plannedDate: Date | string;
@@ -124,10 +128,23 @@ export interface DelayAnalyticsDTO {
   delayDays: number;
   classification: string;
   reason: string;
+  scope?: string;
+  ldPercentage?: number;
   ldApplied: boolean;
   ldAmount: number;
   extensionDaysGranted: number;
   approvedByNodal: boolean;
+  requestedBy?: string | null;
+  requestStatus?: string | null;
+  ldCalculationBasis?: string | null;
+  phaseValue?: number | null;
+  contractorExplanation?: string | null;
+  contractorDocumentUrl?: string | null;
+  contractorRespondedAt?: Date | string | null;
+  adminDecisionRemarks?: string | null;
+  isForceMajeure?: boolean;
+  createdAt?: Date | string;
+  phase?: PhaseDTO;
 }
 
 export interface DocumentDTO {
