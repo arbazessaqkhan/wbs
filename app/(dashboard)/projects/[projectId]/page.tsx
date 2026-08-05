@@ -9,11 +9,9 @@ import { PhaseTimeline } from "@/components/phases/phase-timeline";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { DelayAnalyticsPanel } from "@/components/delay/delay-analytics-panel";
 import { DocumentVersionTable } from "@/components/documents/document-version-table";
-import { CloudUploadDropzone } from "@/components/documents/cloud-upload-dropzone";
 import { PaymentEligibilityCard } from "@/components/payments/payment-eligibility-card";
 import { WbsProposalForm } from "@/components/projects/wbs-proposal-form";
 import { ProgressUpdateModal } from "@/components/phases/progress-update-modal";
-import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
 import { SiteInspectionModal } from "@/components/site/site-inspection-modal";
 import { useSession } from "@/lib/auth-client";
 import { can } from "@/lib/rbac";
@@ -28,7 +26,6 @@ import {
   Play,
   Loader2,
   BarChart3,
-  UploadCloud,
   CheckSquare,
   Activity,
 } from "lucide-react";
@@ -42,11 +39,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const { data: session } = useSession();
 
   const [activeTab, setActiveTab] = useState<
-    "pert" | "gantt" | "nodal_review" | "phases" | "payments" | "documents" | "cloud_upload" | "delay" | "actions"
+    "pert" | "gantt" | "nodal_review" | "phases" | "payments" | "documents" | "delay" | "actions"
   >("phases");
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
   const [userId, setUserId] = useState<string | undefined>(undefined);
-  const [showUploadModal, setShowUploadModal] = useState(false);
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -230,7 +226,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           { id: "phases", label: "Phase Progress", icon: Activity, roles: ["ALL"] },
           { id: "pert", label: "PERT & Gantt Schedule (CPM)", icon: ShieldCheck, roles: ["ALL"] },
           { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare, roles: ["CONTRACTOR", "ADMIN", "NODAL_OFFICER"] },
-          { id: "cloud_upload", label: "Cloud Document Upload", icon: UploadCloud, roles: ["ADMIN", "NODAL_OFFICER", "CONTRACTOR"] },
           { id: "documents", label: "Document Vault", icon: FileText, roles: ["ALL"] },
           { id: "payments", label: "Payments", icon: IndianRupee, roles: ["ALL"] },
           { id: "delay", label: "LD & Time Extension", icon: AlertTriangle, roles: ["ADMIN", "NODAL_OFFICER"] },
@@ -289,10 +284,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
       {activeTab === "nodal_review" && <NodalWbsReviewCard project={project} userRole={userRole} onSuccess={refetch} />}
 
-      {activeTab === "cloud_upload" && (
-        <CloudUploadDropzone projectId={project.id} userRole={userRole} onSuccess={refetch} />
-      )}
-
       {activeTab === "documents" && (
         <DocumentVersionTable documents={project.documents || []} userRole={userRole} userId={userId} onRefresh={refetch} />
       )}
@@ -334,24 +325,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
               userRole={userRole}
               onSuccess={refetch}
             />
-          )}
-
-          {userRole === "CONTRACTOR" && canUploadDoc && (
-            <div>
-              <button
-                onClick={() => setShowUploadModal(true)}
-                className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2"
-              >
-                <UploadCloud className="w-4 h-4" /> Open Cloud Document Batch Uploader
-              </button>
-              <DocumentUploadModal
-                isOpen={showUploadModal}
-                onClose={() => setShowUploadModal(false)}
-                projectId={project.id}
-                userRole={userRole}
-                onSuccess={refetch}
-              />
-            </div>
           )}
 
           {/* Site Engineer Specific Actions */}
