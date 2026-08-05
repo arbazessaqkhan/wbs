@@ -120,6 +120,79 @@ export async function PATCH(
       return NextResponse.json(updated);
     }
 
+    // === DOCUMENT REVIEW & APPROVAL WORKFLOW (NODAL OFFICER / ADMIN) ===
+    if (action === "approve" || action === "request-revision" || action === "reject") {
+      if (!canLock) {
+        return NextResponse.json(
+          { error: "Only Nodal Officer or System Admin can review and approve documents." },
+          { status: 403 }
+        );
+      }
+
+      const notes = body.reviewNotes || body.feedback || "";
+      let newStatus = "APPROVED";
+      let statusTitle = "Approved";
+
+      if (action === "request-revision") {
+        newStatus = "REVISION_REQUESTED";
+        statusTitle = "Revision Requested";
+      } else if (action === "reject") {
+        newStatus = "REJECTED";
+        statusTitle = "Rejected";
+      }
+
+      const updated = await db.document.update({
+        where: { id: documentId },
+        data: {
+          status: newStatus,
+          reviewNotes: notes,
+          approvedById: action === "approve" ? user.id : undefined,
+        },
+        include: {
+          uploadedBy: { select: { id: true, name: true, role: true } },
+          approvedBy: { select: { id: true, name: true, role: true } },
+        },
+      });
+
+      // Send in-app notification to the uploader
+      try {
+        if (document.uploadedById) {
+          await db.notification.create({
+            data: {
+              userId: document.uploadedById,
+              projectId: document.projectId,
+              title: `Document ${statusTitle}: ${document.title}`,
+              message: notes ? `Notes: ${notes}` : `Your document '${document.title}' has been marked as ${statusTitle.toLowerCase()}.`,
+            },
+          });
+        }
+      } catch (e) {
+        console.error("Failed to send document review notification:", e);
+      }
+
+      // Log permanent communication entry for audit log history
+      try {
+        await db.communication.create({
+          data: {
+            projectId: document.projectId,
+            senderId: user.id,
+            recipientRole: updated.uploadedBy?.role || "CONTRACTOR",
+            subject: `[Document Review] ${statusTitle}: ${document.title}`,
+            message: notes
+              ? `Document: ${document.title} (v${document.version})\nReview Decision: ${statusTitle}\nTechnical Remarks: ${notes}`
+              : `Document: ${document.title} (v${document.version})\nReview Decision: ${statusTitle}`,
+          },
+        });
+      } catch (e) {
+        console.error("Failed to log document review communication:", e);
+      }
+
+      return NextResponse.json({
+        message: `Document successfully marked as ${statusTitle}`,
+        document: updated,
+      });
+    }
+
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch (error: any) {
     console.error("Document Action Error:", error);

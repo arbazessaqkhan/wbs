@@ -290,13 +290,16 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                 <span className="w-20 text-center">Duration</span>
               </div>
 
-              {/* Right Timeline Date Columns Header */}
+              {/* Right Timeline Columns Header */}
               <div className="flex-1 grid grid-cols-5 relative py-3 px-2 text-center text-[11px] font-mono text-[#64748d]">
-                {dateColumns.slice(0, 5).map((colDate, idx) => (
-                  <div key={idx} className="border-r border-slate-200/60 last:border-r-0 px-1 truncate">
-                    {format(colDate, "MMM dd")}
-                  </div>
-                ))}
+                {dateColumns.slice(0, 5).map((colDate, idx) => {
+                  const dayOffset = Math.round((colDate.getTime() - minStart) / (1000 * 60 * 60 * 24));
+                  return (
+                    <div key={idx} className="border-r border-slate-200/60 last:border-r-0 px-1 truncate font-semibold">
+                      Day {dayOffset}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -471,12 +474,12 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                             <div
                               className={`absolute h-7 ${barBg} rounded-lg text-white font-bold text-[11px] flex items-center px-2 shadow-xs transition-all cursor-pointer z-10 hover:z-40 hover:scale-[1.02] group`}
                               style={{
-                                left: `${Math.max(0, Math.min(95, leftPercent))}%`,
-                                width: `${widthPercent}%`,
-                                minWidth: "70px",
+                                left: `${Math.max(0, Math.min(75, leftPercent))}%`,
+                                width: `${Math.max(widthPercent, 18)}%`,
+                                minWidth: "150px",
                               }}
                             >
-                              <div className="flex items-center gap-1 min-w-0 overflow-hidden w-full px-0.5">
+                              <div className="flex items-center gap-1.5 min-w-0 overflow-hidden w-full px-0.5 whitespace-nowrap">
                                 <span className="w-4 h-4 rounded-full bg-white/25 text-white text-[9px] flex items-center justify-center shrink-0 font-black">
                                   {phase.sequenceOrder}
                                 </span>
@@ -485,12 +488,12 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                                 </span>
 
                                 {phase.isGatePhase && (
-                                  <span className="text-[8px] bg-amber-400 text-amber-950 font-black px-1 rounded shrink-0">
+                                  <span className="text-[8px] bg-amber-400 text-amber-950 font-black px-1.5 py-0.2 rounded shrink-0">
                                     GATE
                                   </span>
                                 )}
 
-                                <span className="font-mono text-[9px] bg-white/25 px-1 py-0.2 rounded-full shrink-0 ml-auto font-bold">
+                                <span className="font-mono text-[9px] bg-white/25 px-1.5 py-0.2 rounded-full shrink-0 ml-auto font-bold">
                                   {durationDays}d
                                 </span>
                               </div>

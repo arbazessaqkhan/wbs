@@ -151,11 +151,20 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
 
         <div className="flex items-center gap-3">
-          {canLock && !project.baselineLocked && bothPartiesAgreed && (
+          {canLock && !project.baselineLocked && (
             <button
               onClick={handleLockBaseline}
-              disabled={lockBaselineMutation.isPending}
-              className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+              disabled={lockBaselineMutation.isPending || !bothPartiesAgreed}
+              title={
+                !bothPartiesAgreed
+                  ? "Both Contractor and Nodal Officer must sign and agree to the WBS schedule before baseline can be locked."
+                  : "Approve WBS schedule and lock baseline"
+              }
+              className={`text-xs font-semibold px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 ${
+                bothPartiesAgreed
+                  ? "bg-[#533afd] hover:bg-[#4434d4] text-white cursor-pointer"
+                  : "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-75"
+              }`}
             >
               <Lock className="w-4 h-4" />
               {lockBaselineMutation.isPending ? "Locking Baseline..." : "Approve WBS & Lock Baseline"}
@@ -349,6 +358,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           {userRole === "SITE_ENGINEER" && canVerifySite && (
             <SiteInspectionModal
               projectId={project.id}
+              phases={project.phases || []}
               milestones={(project.phases || []).flatMap((p) => p.milestones || [])}
               onSuccess={refetch}
             />

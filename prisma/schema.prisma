@@ -220,6 +220,7 @@ model Phase {
 
   status               String        @default("PENDING")
   remarks              String?
+  designBy             String?       @default("CONTRACTOR")
   isGatePhase          Boolean       @default(false)
   gateApproved         Boolean       @default(false)
   pathOverride         String?       @default("AUTO")
