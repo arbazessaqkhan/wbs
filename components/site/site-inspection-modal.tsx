@@ -126,6 +126,7 @@ export function SiteInspectionModal({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            verifiedBySiteEng: verified,
             remarks: `[Site Verification] ${verified ? "PASSED" : "DEFECT FOUND"}: ${remarks.trim()}`,
           }),
         });
@@ -209,28 +210,40 @@ export function SiteInspectionModal({
             {phases.length > 0 ? (
               phases.map((p) => {
                 const phaseMilestones = p.milestones || [];
+                const isSiteVerified = phaseMilestones.length > 0
+                  ? phaseMilestones.every((m) => m.verifiedBySiteEng)
+                  : Boolean(p.remarks?.includes("PASSED"));
+                const isNodalApproved = p.status === "APPROVED";
                 return (
                   <optgroup key={p.id} label={`PHASE ${p.sequenceOrder}: ${p.title.toUpperCase()}`}>
                     {/* Phase-level option */}
                     <option value={`phase:${p.id}`}>
-                      📍 Phase {p.sequenceOrder}: {p.title} (Overall Phase Execution Check)
+                      📍 Phase {p.sequenceOrder}: {p.title} (Site Verified: {isSiteVerified ? "YES" : "NO"} · Nodal Approved: {isNodalApproved ? "YES" : "NO"})
                     </option>
 
                     {/* Milestone sub-stage options */}
-                    {phaseMilestones.map((m) => (
-                      <option key={m.id} value={`milestone:${m.id}`}>
-                        &nbsp;&nbsp;&nbsp;&nbsp;└ Sub-stage: {m.title} (Status: {m.status} · Verified: {m.verifiedBySiteEng ? "YES" : "NO"})
-                      </option>
-                    ))}
+                    {phaseMilestones.map((m) => {
+                      const isSubStageVerified = Boolean(m.verifiedBySiteEng);
+                      const isSubStageApproved = m.status === "APPROVED";
+                      return (
+                        <option key={m.id} value={`milestone:${m.id}`}>
+                          &nbsp;&nbsp;&nbsp;&nbsp;└ Sub-stage: {m.title} (Site Verified: {isSubStageVerified ? "YES" : "NO"} · Nodal Approved: {isSubStageApproved ? "YES" : "NO"})
+                        </option>
+                      );
+                    })}
                   </optgroup>
                 );
               })
             ) : milestones.length > 0 ? (
-              milestones.map((m) => (
-                <option key={m.id} value={`milestone:${m.id}`}>
-                  {m.title} (Status: {m.status} · Verified: {m.verifiedBySiteEng ? "YES" : "NO"})
-                </option>
-              ))
+              milestones.map((m) => {
+                const isSubStageVerified = Boolean(m.verifiedBySiteEng);
+                const isSubStageApproved = m.status === "APPROVED";
+                return (
+                  <option key={m.id} value={`milestone:${m.id}`}>
+                    {m.title} (Site Verified: {isSubStageVerified ? "YES" : "NO"} · Nodal Approved: {isSubStageApproved ? "YES" : "NO"})
+                  </option>
+                );
+              })
             ) : (
               <option value="">No phases or milestones available</option>
             )}

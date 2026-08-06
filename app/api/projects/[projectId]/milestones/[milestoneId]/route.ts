@@ -54,22 +54,23 @@ export async function PATCH(
     if (body.plannedDate) updateData.plannedDate = new Date(body.plannedDate);
     if (body.status) updateData.status = body.status;
     if (body.actualDate) updateData.actualDate = new Date(body.actualDate);
+    if (body.amount !== undefined) updateData.amount = body.amount !== null ? parseFloat(body.amount) : null;
     
-    // Site Engineer verification fields
+    // Site Engineer verification fields (field inspection logging - does not mutate phase/stage approval status)
     if (body.verifiedBySiteEng !== undefined) {
       updateData.verifiedBySiteEng = body.verifiedBySiteEng;
-      updateData.siteEngVerifiedAt = body.verifiedBySiteEng ? new Date() : null;
+      updateData.siteEngVerifiedAt = new Date();
     }
     if (body.siteEngRemarks !== undefined) {
       updateData.siteEngRemarks = body.siteEngRemarks;
     }
 
-    // Direct Approval override by Nodal Officer / System Admin (with or without Site Engineer)
-    if (body.directApprovalWithoutSiteEng && isNodalOrAdmin) {
+    // Auto-verify Site Check when milestone is APPROVED by Nodal Officer / Admin
+    if (body.status === "APPROVED") {
       updateData.verifiedBySiteEng = true;
-      updateData.siteEngVerifiedAt = new Date();
-      updateData.siteEngRemarks = body.siteEngRemarks || "Direct approval override by Nodal Officer / System Admin";
-      updateData.status = "APPROVED";
+      if (!updateData.siteEngVerifiedAt) {
+        updateData.siteEngVerifiedAt = new Date();
+      }
     }
 
     const milestone = await db.milestone.update({
@@ -87,8 +88,8 @@ export async function PATCH(
           where: { id: p.id },
           data: {
             milestoneApproved: true,
-            siteVerified: Boolean(milestone.verifiedBySiteEng),
-            status: milestone.verifiedBySiteEng ? "ELIGIBLE" : "PENDING_APPROVAL",
+            siteVerified: Boolean(milestone.verifiedBySiteEng || body.status === "APPROVED"),
+            status: (milestone.verifiedBySiteEng || body.status === "APPROVED") ? "ELIGIBLE" : "PENDING_APPROVAL",
           },
         });
       }
@@ -100,11 +101,14 @@ export async function PATCH(
       const allDone = allPhaseMilestones.every(
         (m) => m.status === "COMPLETED" || m.status === "APPROVED"
       );
+      const allApproved = allPhaseMilestones.every((m) => m.status === "APPROVED");
+
       if (allDone && allPhaseMilestones.length > 0) {
         await db.phase.update({
           where: { id: milestone.phaseId },
           data: {
-            status: "COMPLETED",
+            status: allApproved ? "APPROVED" : "COMPLETED",
+            gateApproved: allApproved ? true : undefined,
             actualEnd: new Date(),
           },
         });

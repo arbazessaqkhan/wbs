@@ -413,6 +413,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             <NodalAdminApprovalPanel
               projectId={project.id}
               phases={project.phases || []}
+              contractValue={project.contractValue || 0}
               userRole={userRole}
               onSuccess={refetch}
             />

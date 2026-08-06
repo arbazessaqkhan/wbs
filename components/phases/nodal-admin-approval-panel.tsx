@@ -11,12 +11,14 @@ import {
   Clock,
   Loader2,
   MessageSquare,
+  ShieldAlert,
 } from "lucide-react";
 import { format } from "date-fns";
 
 interface NodalAdminApprovalPanelProps {
   projectId: string;
   phases: PhaseDTO[];
+  contractValue?: number;
   userRole?: string;
   onSuccess?: () => void;
 }
@@ -24,6 +26,7 @@ interface NodalAdminApprovalPanelProps {
 export function NodalAdminApprovalPanel({
   projectId,
   phases,
+  contractValue = 0,
   userRole = "NODAL_OFFICER",
   onSuccess,
 }: NodalAdminApprovalPanelProps) {
@@ -239,7 +242,8 @@ export function NodalAdminApprovalPanel({
               const isApproved = milestone.status === "APPROVED";
               const isRejected = milestone.status === "REJECTED" || milestone.status === "PENDING_REVISION";
               const isCompleted = milestone.status === "COMPLETED";
-              const isVerifiedBySite = Boolean(milestone.verifiedBySiteEng);
+              const hasDefect = milestone.verifiedBySiteEng === false && milestone.siteEngRemarks?.includes("DEFECT");
+              const isVerifiedBySite = Boolean(milestone.verifiedBySiteEng || milestone.status === "APPROVED");
 
               const isBusy = loadingAction?.id === milestone.id;
               const isApproving = isBusy && loadingAction?.type === "APPROVE";
@@ -273,7 +277,12 @@ export function NodalAdminApprovalPanel({
 
                     <div className="flex flex-wrap items-center gap-2">
                       {/* Site Engineer Verification Status Badge */}
-                      {isVerifiedBySite ? (
+                      {hasDefect ? (
+                        <span className="text-[10px] font-extrabold bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                          <AlertTriangle className="w-3 h-3 text-rose-600" />
+                          DEFECT FOUND (Site Check Failed)
+                        </span>
+                      ) : isVerifiedBySite ? (
                         <span className="text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                           <UserCheck className="w-3 h-3 text-emerald-600" />
                           Verified on Site {milestone.siteEngVerifiedAt ? `(${format(new Date(milestone.siteEngVerifiedAt), "MMM dd")})` : ""}
@@ -366,11 +375,15 @@ export function NodalAdminApprovalPanel({
             const completedCount = milestones.filter(
               (m) => m.status === "COMPLETED" || m.status === "APPROVED"
             ).length;
-            const allSubStagesDone = milestones.length === 0 || completedCount === milestones.length;
 
             const isBusy = loadingAction?.id === phase.id;
             const isApproving = isBusy && loadingAction?.type === "APPROVE";
             const isRejecting = isBusy && loadingAction?.type === "REJECT";
+
+            const hasPhaseDefect = Boolean(phase.remarks?.includes("DEFECT FOUND"));
+            const isPhaseSiteVerified = milestones.length > 0
+              ? milestones.every((m) => m.verifiedBySiteEng)
+              : Boolean(phase.remarks?.includes("PASSED"));
 
             return (
               <div
@@ -411,13 +424,31 @@ export function NodalAdminApprovalPanel({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="text-right">
                       <span className="text-[9px] text-[#64748d] uppercase font-bold block">Sub-Stages Rollup</span>
                       <span className="text-xs font-mono font-bold text-[#0d253d]">
                         {milestones.length > 0 ? `${completedCount}/${milestones.length}` : "Standalone"}
                       </span>
                     </div>
+
+                    {/* Site Engineer Verification Status Badge for Main Phase */}
+                    {hasPhaseDefect ? (
+                      <span className="text-[10px] font-extrabold bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 text-rose-600" />
+                        DEFECT FOUND (Site Check Failed)
+                      </span>
+                    ) : isPhaseSiteVerified ? (
+                      <span className="text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                        <UserCheck className="w-3 h-3 text-emerald-600" />
+                        Verified on Site
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-amber-700" />
+                        Pending Site Eng Inspection
+                      </span>
+                    )}
 
                     <span
                       className={`text-[10px] font-extrabold px-3 py-0.5 rounded-full uppercase ${
@@ -438,6 +469,73 @@ export function NodalAdminApprovalPanel({
                     </span>
                   </div>
                 </div>
+
+                {/* Per-Phase Liquidated Damages (LD) Policy & Auto Penalty Banner */}
+                {(() => {
+                  const phaseLdRecord = (phase.delayAnalytics || []).find(
+                    (r: any) => (r.ldPercentage || 0) > 0 || (r.ldAmount || 0) > 0
+                  );
+
+                  const ldRatePct = phaseLdRecord?.ldPercentage ?? phase.customLdPercentage ?? 0;
+                  const basisStr = (phaseLdRecord?.ldCalculationBasis || phase.ldCalculationBasis) === "PHASE_VALUE" ? "Phase Value" : "Total Contract Value";
+                  const baseAmount = (phaseLdRecord?.ldCalculationBasis || phase.ldCalculationBasis) === "PHASE_VALUE" && (phaseLdRecord?.phaseValue || phase.phaseValue)
+                    ? (phaseLdRecord?.phaseValue || phase.phaseValue || 0)
+                    : (contractValue || 0);
+
+                  const perWeekRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * ldRatePct) / 100 : 0;
+
+                  const plannedEndMs = phase.plannedEnd ? new Date(phase.plannedEnd).getTime() : 0;
+                  const actualOrToday = phase.actualEnd ? new Date(phase.actualEnd).getTime() : new Date().getTime();
+                  const delayDays = plannedEndMs && actualOrToday > plannedEndMs ? Math.ceil((actualOrToday - plannedEndMs) / (1000 * 60 * 60 * 24)) : 0;
+                  const delayWeeks = Math.ceil(delayDays / 7);
+
+                  const phaseImposedLd = phaseLdRecord?.ldAmount && phaseLdRecord.ldAmount > 0
+                    ? phaseLdRecord.ldAmount
+                    : delayWeeks * perWeekRate;
+
+                  if (ldRatePct === 0 && !phaseLdRecord) {
+                    return (
+                      <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex items-center justify-between font-sans">
+                        <div className="flex items-center gap-2">
+                          <ShieldAlert className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span><strong className="text-slate-800">LD Rate Policy:</strong> No custom Liquidated Damages imposed by Nodal/Admin for this phase yet.</span>
+                        </div>
+                        <span className="text-[10px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded font-mono">
+                          No LD Imposed
+                        </span>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="p-2.5 bg-amber-50/60 border border-amber-200 rounded-lg text-[11px] text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
+                        <div>
+                          <span className="font-bold text-amber-900">Imposed LD Rate Policy:</span>{" "}
+                          <span className="font-mono font-semibold">{ldRatePct}% / week ({basisStr}: ₹{baseAmount.toLocaleString("en-IN")})</span>
+                          {perWeekRate > 0 && (
+                            <span className="text-[10px] text-amber-800 ml-1.5 font-mono">
+                              (₹{perWeekRate.toLocaleString("en-IN")}/week penalty)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        {delayDays > 0 && phaseImposedLd > 0 ? (
+                          <span className="text-[10px] bg-rose-100 text-rose-900 font-extrabold px-2.5 py-0.5 rounded border border-rose-300 font-mono">
+                            Delayed: {delayDays}d ({delayWeeks} wk{delayWeeks > 1 ? "s" : ""}) → Phase Imposed LD: ₹{phaseImposedLd.toLocaleString("en-IN")}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] bg-emerald-100 text-emerald-900 font-extrabold px-2.5 py-0.5 rounded border border-emerald-300 font-mono">
+                            On Schedule (₹0 LD Imposed)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Phase Disapproval / Approval Remarks Display */}
                 {phase.remarks && (
@@ -472,17 +570,9 @@ export function NodalAdminApprovalPanel({
 
                       <button
                         onClick={() => handleApprovePhase(phase.id)}
-                        disabled={isBusy || !allSubStagesDone}
-                        title={
-                          !allSubStagesDone
-                            ? "All sub-stage steps under this phase must be completed before approving phase."
-                            : "Approve Phase Execution & Release Mandatory Gate"
-                        }
-                        className={`text-xs font-bold px-6 py-2 rounded-full transition-all shadow-xs flex items-center gap-2 ${
-                          !allSubStagesDone
-                            ? "bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300"
-                            : "bg-[#533afd] text-white hover:bg-[#4434d4] cursor-pointer"
-                        }`}
+                        disabled={isBusy}
+                        title="Approve Phase Execution & Release Mandatory Gate"
+                        className="bg-[#533afd] text-white hover:bg-[#4434d4] cursor-pointer text-xs font-bold px-6 py-2 rounded-full transition-all shadow-xs flex items-center gap-2 disabled:opacity-50"
                       >
                         {isApproving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
                         Approve Main Phase & Release Gate

@@ -267,10 +267,9 @@ export default function MilestonesPage() {
                         : 0;
 
                     const isPhaseVerified =
-                      phase.gateApproved ||
-                      (milestones.length > 0
+                      milestones.length > 0
                         ? milestones.every((m) => m.verifiedBySiteEng)
-                        : isPhaseCompleted);
+                        : Boolean(phase.remarks?.includes("PASSED"));
 
                     const plannedStartStr = phase.plannedStart
                       ? format(new Date(phase.plannedStart), "MMM dd, yyyy")
@@ -333,6 +332,75 @@ export default function MilestonesPage() {
                           </div>
                         </div>
 
+                        {/* Per-Phase Liquidated Damages (LD) Policy & Weekly Exposure Banner */}
+                        {(() => {
+                          const phaseLdRecord = (phase.delayAnalytics || []).find(
+                            (r: any) => (r.ldPercentage || 0) > 0 || (r.ldAmount || 0) > 0
+                          );
+
+                          const ldRatePct = phaseLdRecord?.ldPercentage ?? phase.customLdPercentage ?? 0;
+                          const basisStr = (phaseLdRecord?.ldCalculationBasis || phase.ldCalculationBasis) === "PHASE_VALUE" ? "Phase Value" : "Total Contract Value";
+                          const currentProj = projects.find((p) => p.id === selectedProjectId);
+                          const projContractVal = currentProj?.contractValue || 0;
+                          const baseAmount = (phaseLdRecord?.ldCalculationBasis || phase.ldCalculationBasis) === "PHASE_VALUE" && (phaseLdRecord?.phaseValue || phase.phaseValue)
+                            ? (phaseLdRecord?.phaseValue || phase.phaseValue || 0)
+                            : projContractVal;
+
+                          const perWeekRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * ldRatePct) / 100 : 0;
+
+                          const plannedEndMs = phase.plannedEnd ? new Date(phase.plannedEnd).getTime() : 0;
+                          const actualOrToday = phase.actualEnd ? new Date(phase.actualEnd).getTime() : new Date().getTime();
+                          const delayDays = plannedEndMs && actualOrToday > plannedEndMs ? Math.ceil((actualOrToday - plannedEndMs) / (1000 * 60 * 60 * 24)) : 0;
+                          const delayWeeks = Math.ceil(delayDays / 7);
+
+                          const phaseImposedLd = phaseLdRecord?.ldAmount && phaseLdRecord.ldAmount > 0
+                            ? phaseLdRecord.ldAmount
+                            : delayWeeks * perWeekRate;
+
+                          if (ldRatePct === 0 && !phaseLdRecord) {
+                            return (
+                              <div className="mx-3.5 my-1.5 p-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex items-center justify-between font-sans">
+                                <div className="flex items-center gap-2">
+                                  <ShieldAlert className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  <span><strong className="text-slate-800">LD Rate Policy:</strong> No custom Liquidated Damages imposed by Nodal/Admin for this phase yet.</span>
+                                </div>
+                                <span className="text-[10px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded font-mono">
+                                  No LD Imposed
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div className="mx-3.5 my-1.5 p-2.5 bg-amber-50/70 border border-amber-200 rounded-lg text-[11px] text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
+                                <div>
+                                  <span className="font-bold text-amber-900">Imposed LD Rate Policy:</span>{" "}
+                                  <span className="font-mono font-semibold">{ldRatePct}% / week ({basisStr}: ₹{baseAmount.toLocaleString("en-IN")})</span>
+                                  {perWeekRate > 0 && (
+                                    <span className="text-[10px] text-amber-800 ml-1.5 font-mono">
+                                      (₹{perWeekRate.toLocaleString("en-IN")}/week penalty)
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-3">
+                                {delayDays > 0 && phaseImposedLd > 0 ? (
+                                  <span className="text-[10px] bg-rose-100 text-rose-900 font-extrabold px-2.5 py-0.5 rounded border border-rose-300 font-mono">
+                                    Delayed: {delayDays}d ({delayWeeks} wk{delayWeeks > 1 ? "s" : ""}) → Phase Imposed LD: ₹{phaseImposedLd.toLocaleString("en-IN")}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] bg-emerald-100 text-emerald-900 font-extrabold px-2.5 py-0.5 rounded border border-emerald-300 font-mono">
+                                    On Schedule (₹0 LD Imposed)
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         {/* Sub-stages Nested Table */}
                         {milestones.length > 0 && (
                           <div className="p-3 bg-white">
@@ -364,15 +432,20 @@ export default function MilestonesPage() {
                                         {m.plannedDate ? format(new Date(m.plannedDate), "MMM dd, yyyy") : "N/A"}
                                       </td>
                                       <td className="p-2.5">
-                                        <span
-                                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                            m.verifiedBySiteEng
-                                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                              : "bg-amber-50 text-amber-700 border border-amber-200"
-                                          }`}
-                                        >
-                                          {m.verifiedBySiteEng ? "Verified on Site" : "Pending Site Check"}
-                                        </span>
+                                        {(() => {
+                                          const isVerified = m.verifiedBySiteEng || m.status === "APPROVED";
+                                          return (
+                                            <span
+                                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                                isVerified
+                                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                                              }`}
+                                            >
+                                              {isVerified ? "Verified on Site" : "Pending Site Check"}
+                                            </span>
+                                          );
+                                        })()}
                                       </td>
                                       <td className="p-2.5">
                                         <PhaseStatusBadge status={m.status} />

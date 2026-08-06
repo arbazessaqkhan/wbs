@@ -149,10 +149,33 @@ export async function PATCH(
     if (body.isGatePhase !== undefined) updateData.isGatePhase = body.isGatePhase;
     if (body.pathOverride !== undefined) updateData.pathOverride = body.pathOverride;
 
+    if (body.customLdPercentage !== undefined) updateData.customLdPercentage = body.customLdPercentage !== null ? parseFloat(body.customLdPercentage) : null;
+    if (body.ldCalculationBasis !== undefined) updateData.ldCalculationBasis = body.ldCalculationBasis;
+    if (body.phaseValue !== undefined) updateData.phaseValue = body.phaseValue !== null ? parseFloat(body.phaseValue) : null;
+
+    if (body.status === "APPROVED") {
+      updateData.status = "APPROVED";
+      updateData.gateApproved = true;
+      if (!updateData.actualEnd) updateData.actualEnd = new Date();
+    } else if (body.status === "REJECTED" || body.status === "PENDING_REVISION") {
+      updateData.status = "PENDING_REVISION";
+      updateData.gateApproved = false;
+    }
+
     const updatedPhase = await db.phase.update({
       where: { id: phaseId },
       data: updateData,
     });
+
+    if (body.verifiedBySiteEng !== undefined) {
+      await db.milestone.updateMany({
+        where: { phaseId },
+        data: {
+          verifiedBySiteEng: body.verifiedBySiteEng,
+          siteEngVerifiedAt: body.verifiedBySiteEng ? new Date() : null,
+        },
+      });
+    }
 
     // Auto-align final completion phase (last phase in sequence) if any preceding phase was extended past it
     if (updateData.plannedEnd) {
