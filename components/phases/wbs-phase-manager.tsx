@@ -522,18 +522,29 @@ export function WbsPhaseManager({
     }
   };
 
-  const getResponsibleRoleLabel = (role?: string | null) => {
+  const getResponsibleRoleLabel = (status?: string | null, role?: string | null) => {
+    if (status === "APPROVED") {
+      return { label: "Approved & Finalized", color: "bg-emerald-50 text-emerald-800 border-emerald-300 font-bold" };
+    }
+    if (status === "COMPLETED") {
+      return { label: "Awaiting Nodal Officer Approval", color: "bg-amber-50 text-amber-900 border-amber-300 font-bold" };
+    }
+    if (status === "REJECTED" || status === "PENDING_REVISION") {
+      return { label: "Awaiting Contractor Revision", color: "bg-rose-50 text-rose-800 border-rose-300 font-bold" };
+    }
     switch (role) {
-      case "CONTRACTOR":
-        return { label: "Awaiting Contractor Action", color: "bg-blue-50 text-blue-700 border-blue-200" };
       case "NODAL_OFFICER":
-        return { label: "Awaiting Nodal Officer Approval", color: "bg-[#533afd]/10 text-[#533afd] border-[#533afd]/20" };
+        return { label: "Awaiting Nodal Officer Review", color: "bg-[#533afd]/10 text-[#533afd] border-[#533afd]/20" };
       case "SITE_ENGINEER":
         return { label: "Awaiting Site Verification", color: "bg-purple-50 text-purple-700 border-purple-200" };
       case "FINANCE_OFFICER":
         return { label: "Awaiting Finance Disbursement", color: "bg-[#00c9a7]/10 text-[#00c9a7] border-[#00c9a7]/20" };
+      case "CONTRACTOR":
       default:
-        return { label: "In Progress", color: "bg-slate-100 text-slate-700 border-slate-200" };
+        if (status === "IN_PROGRESS" || status === "STARTED") {
+          return { label: "Contractor Executing", color: "bg-blue-50 text-blue-700 border-blue-200" };
+        }
+        return { label: "Awaiting Contractor Action", color: "bg-blue-50 text-blue-700 border-blue-200" };
     }
   };
 
@@ -557,17 +568,10 @@ export function WbsPhaseManager({
     ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), new Date(minStart)))
     : 0;
 
-  const completedDays = (phases || []).reduce((sum, p) => {
-    if (p.status === "COMPLETED" || p.status === "APPROVED") {
-      if (p.plannedStart && p.plannedEnd) {
-        return sum + Math.max(0, differenceInCalendarDays(new Date(p.plannedEnd), new Date(p.plannedStart)));
-      }
-    }
-    return sum;
-  }, 0);
-
-  const remainingDays = Math.max(0, totalLifecycleDays - completedDays);
-  const completionPercentage = totalLifecycleDays > 0 ? Math.round((completedDays / totalLifecycleDays) * 100) : 0;
+  const today = new Date();
+  const remainingDays = maxEnd > today.getTime()
+    ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), today))
+    : 0;
 
   return (
     <div
@@ -576,7 +580,7 @@ export function WbsPhaseManager({
       className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6"
     >
       {/* Project Lifecycle & Milestone Execution Tracking Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#533afd] flex items-center justify-center shrink-0 border border-indigo-100">
             <Calendar className="w-4 h-4" />
@@ -601,20 +605,6 @@ export function WbsPhaseManager({
             </span>
             <span className="text-xs font-bold text-[#0d253d]">
               {totalLifecycleDays} Days Total
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-[#f6f9fc] border border-[#e3e8ee] p-3 rounded-xl flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-            <CheckCircle2 className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-              Completed Days
-            </span>
-            <span className="text-xs font-bold text-[#0d253d]">
-              {completedDays} Days ({completionPercentage}%)
             </span>
           </div>
         </div>
@@ -750,7 +740,7 @@ export function WbsPhaseManager({
             const completedCount = milestones.filter((m) => m.status === "COMPLETED" || m.status === "APPROVED").length;
             const progressPercent = milestones.length > 0 ? Math.round((completedCount / milestones.length) * 100) : 0;
             const isPhaseCompleted = phase.status === "COMPLETED" || phase.status === "APPROVED";
-            const respRole = getResponsibleRoleLabel(phase.nextResponsibleRole || (phase.status === "PENDING" ? "CONTRACTOR" : "NODAL_OFFICER"));
+            const respRole = getResponsibleRoleLabel(phase.status, phase.nextResponsibleRole);
 
             const plannedStartStr = phase.plannedStart ? format(new Date(phase.plannedStart), "MMM dd, yyyy") : "N/A";
             const plannedEndStr = phase.plannedEnd ? format(new Date(phase.plannedEnd), "MMM dd, yyyy") : "N/A";

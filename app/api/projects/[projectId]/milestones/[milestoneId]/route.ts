@@ -41,9 +41,9 @@ export async function PATCH(
       }
     }
 
-    if (body.status === "APPROVED" && !isNodalOrAdmin) {
+    if ((body.status === "APPROVED" || body.status === "REJECTED" || body.status === "PENDING_REVISION") && !isNodalOrAdmin) {
       return NextResponse.json(
-        { error: "Access denied. Only Nodal Officers can approve milestones." },
+        { error: "Access denied. Only Nodal Officers or System Admins can approve or reject sub-stage steps." },
         { status: 403 }
       );
     }
@@ -62,6 +62,14 @@ export async function PATCH(
     }
     if (body.siteEngRemarks !== undefined) {
       updateData.siteEngRemarks = body.siteEngRemarks;
+    }
+
+    // Direct Approval override by Nodal Officer / System Admin (with or without Site Engineer)
+    if (body.directApprovalWithoutSiteEng && isNodalOrAdmin) {
+      updateData.verifiedBySiteEng = true;
+      updateData.siteEngVerifiedAt = new Date();
+      updateData.siteEngRemarks = body.siteEngRemarks || "Direct approval override by Nodal Officer / System Admin";
+      updateData.status = "APPROVED";
     }
 
     const milestone = await db.milestone.update({

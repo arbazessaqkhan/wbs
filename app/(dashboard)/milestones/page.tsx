@@ -5,6 +5,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useSession } from "@/lib/auth-client";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { DelayAnalyticsPanel } from "@/components/delay/delay-analytics-panel";
+import { NodalAdminApprovalPanel } from "@/components/phases/nodal-admin-approval-panel";
 import { GanttChart } from "@/components/projects/gantt-chart";
 import {
   ShieldCheck,
@@ -65,22 +66,10 @@ export default function MilestonesPage() {
     ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), new Date(minStart)))
     : 0;
 
-  const completedDays = projects.reduce((sum, proj) => {
-    return (
-      sum +
-      (proj.phases || []).reduce((pSum, p) => {
-        if (p.status === "COMPLETED" || p.status === "APPROVED") {
-          if (p.plannedStart && p.plannedEnd) {
-            return pSum + Math.max(0, differenceInCalendarDays(new Date(p.plannedEnd), new Date(p.plannedStart)));
-          }
-        }
-        return pSum;
-      }, 0)
-    );
-  }, 0);
-
-  const remainingDays = Math.max(0, totalLifecycleDays - completedDays);
-  const completionPercentage = totalLifecycleDays > 0 ? Math.round((completedDays / totalLifecycleDays) * 100) : 0;
+  const today = new Date();
+  const remainingDays = maxEnd > today.getTime()
+    ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), today))
+    : 0;
 
   const totalEotDays = projects.reduce((sum, proj) => {
     const records = [
@@ -108,45 +97,44 @@ export default function MilestonesPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-light text-[#0d253d]">
-            Project <span className="font-semibold text-[#533afd]">Milestones & Execution Control</span>
+          <h1 className="text-xl font-extrabold text-[#0d253d] tracking-tight">
+            WBS Execution & Milestone Monitoring
           </h1>
           <p className="text-xs text-[#64748d]">
-            Monitor phase & sub-stage execution schedules, LD penalties, and time extension orders
+            Monitor phase lifecycle progress, granular sub-stage steps, site verification statuses, and liquidated damages.
           </p>
         </div>
-      </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-[#e3e8ee] gap-6 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab("registry")}
-          className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all shrink-0 cursor-pointer ${
-            activeTab === "registry"
-              ? "border-[#533afd] text-[#533afd] font-semibold"
-              : "border-transparent text-[#64748d] hover:text-[#0d253d]"
-          }`}
-        >
-          <Layers className="w-4 h-4" /> Phase & Sub-Stage Milestones Registry
-        </button>
-
-        <button
-          onClick={() => setActiveTab("delay")}
-          className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all shrink-0 cursor-pointer ${
-            activeTab === "delay"
-              ? "border-[#533afd] text-[#533afd] font-semibold"
-              : "border-transparent text-[#64748d] hover:text-[#0d253d]"
-          }`}
-        >
-          <ShieldAlert className="w-4 h-4" /> LD (Liquidated Damages) & Time Extension (EOT)
-        </button>
+        {/* Top Navigation Tabs */}
+        <div className="flex items-center gap-2 bg-[#f6f9fc] border border-[#e3e8ee] p-1 rounded-xl">
+          <button
+            onClick={() => setActiveTab("registry")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              activeTab === "registry"
+                ? "bg-[#533afd] text-white shadow-2xs"
+                : "text-[#64748d] hover:text-[#0d253d]"
+            }`}
+          >
+            Phase Progress ({totalPhasesCount})
+          </button>
+          <button
+            onClick={() => setActiveTab("delay")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              activeTab === "delay"
+                ? "bg-[#533afd] text-white shadow-2xs"
+                : "text-[#64748d] hover:text-[#0d253d]"
+            }`}
+          >
+            LD & Time Extension (EOT)
+          </button>
+        </div>
       </div>
 
       {/* TAB 1: MILESTONES & PHASE REGISTRY */}
       {activeTab === "registry" && (
         <div className="space-y-8">
           {/* Project Lifecycle Summary Banner */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
               <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#533afd] flex items-center justify-center shrink-0 border border-indigo-100">
                 <Calendar className="w-4 h-4" />
@@ -171,20 +159,6 @@ export default function MilestonesPage() {
                 </span>
                 <span className="text-xs font-bold text-[#0d253d]">
                   {totalLifecycleDays} Days Total
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-                <CheckCircle2 className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-                  Completed Days
-                </span>
-                <span className="text-xs font-bold text-[#0d253d]">
-                  {completedDays} Days ({completionPercentage}%)
                 </span>
               </div>
             </div>
@@ -419,6 +393,18 @@ export default function MilestonesPage() {
           );
         })}
       </div>
+
+      {/* Nodal Officer & System Admin Execution Sign-Off & Approval Panel */}
+      {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && selectedProjectId && (
+        <div className="pt-4">
+          <NodalAdminApprovalPanel
+            projectId={selectedProjectId}
+            phases={projects.find((p) => p.id === selectedProjectId)?.phases || []}
+            userRole={userRole}
+            onSuccess={refetch}
+          />
+        </div>
+      )}
     </div>
   )}
 

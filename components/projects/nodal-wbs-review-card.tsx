@@ -256,15 +256,24 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
       {/* Dedicated Contractual Remarks & Agreement Log History Box */}
       {(() => {
         const agreementLogs = (project.communications || []).filter((log) => {
-          const text = ((log.subject || "") + " " + (log.message || "")).toLowerCase();
+          const subject = log.subject || "";
+          const text = (subject + " " + (log.message || "")).toLowerCase();
+
+          // Exclude document review logs or document upload correspondence
+          if (subject.includes("[Document Review]") || subject.includes("Document") || text.includes("doc uploaded") || text.includes("document review")) {
+            return false;
+          }
+
+          // Strictly keep WBS schedule agreement and disagreement logs
           return (
-            log.subject?.includes("[WBS Agreement]") ||
-            text.includes("agree") ||
-            text.includes("disagree") ||
-            text.includes("revision") ||
-            text.includes("sign-off") ||
-            text.includes("baseline") ||
-            text.includes("wbs")
+            subject.includes("[WBS Agreement]") ||
+            text.includes("wbs agreement") ||
+            text.includes("wbs schedule") ||
+            text.includes("wbs decision") ||
+            text.includes("baseline agreement") ||
+            text.includes("sign-off wbs") ||
+            text.includes("disagree & request revision") ||
+            text.includes("schedule revision")
           );
         });
 

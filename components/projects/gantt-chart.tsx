@@ -112,11 +112,14 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
     ? Math.max(0, differenceInCalendarDays(new Date(maxEndMs), new Date(minStartMs)))
     : phaseMetrics.reduce((sum, p) => sum + p.durationDays, 0);
 
+  const todayMs = Date.now();
+  const remainingDays = maxEndMs > todayMs
+    ? Math.max(0, differenceInCalendarDays(new Date(maxEndMs), new Date(todayMs)))
+    : 0;
   const completedDays = phaseMetrics.reduce(
     (sum, p) => (p.isCompleted ? sum + p.durationDays : sum),
     0
   );
-  const remainingDays = Math.max(0, totalLifecycleDays - completedDays);
   const completionPercentage =
     totalLifecycleDays > 0
       ? Math.round((completedDays / totalLifecycleDays) * 100)

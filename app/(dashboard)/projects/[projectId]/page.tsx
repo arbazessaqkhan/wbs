@@ -13,6 +13,7 @@ import { PaymentEligibilityCard } from "@/components/payments/payment-eligibilit
 import { WbsProposalForm } from "@/components/projects/wbs-proposal-form";
 import { ProgressUpdateModal } from "@/components/phases/progress-update-modal";
 import { SiteInspectionModal } from "@/components/site/site-inspection-modal";
+import { NodalAdminApprovalPanel } from "@/components/phases/nodal-admin-approval-panel";
 import { useSession } from "@/lib/auth-client";
 import { can } from "@/lib/rbac";
 
@@ -239,7 +240,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           { id: "payments", label: "Payments", icon: IndianRupee, roles: ["ALL"] },
           { id: "delay", label: "LD & Time Extension", icon: AlertTriangle, roles: ["ADMIN", "NODAL_OFFICER"] },
           { id: "communications", label: "Logs & Communications", icon: MessageSquare, roles: ["ALL"] },
-          { id: "actions", label: "Role Actions", icon: Play, roles: ["CONTRACTOR", "SITE_ENGINEER", "FINANCE_OFFICER"] },
+          { id: "actions", label: "Role Actions & Approvals", icon: Play, roles: ["CONTRACTOR", "SITE_ENGINEER", "FINANCE_OFFICER", "NODAL_OFFICER", "ADMIN"] },
         ]
           .filter((tab) => tab.roles.includes("ALL") || tab.roles.includes(userRole))
           .map((tab) => {
@@ -403,6 +404,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
               projectId={project.id}
               phases={project.phases || []}
               milestones={(project.phases || []).flatMap((p) => p.milestones || [])}
+              onSuccess={refetch}
+            />
+          )}
+
+          {/* Nodal Officer & System Admin Specific Review & Approval Panel */}
+          {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
+            <NodalAdminApprovalPanel
+              projectId={project.id}
+              phases={project.phases || []}
+              userRole={userRole}
               onSuccess={refetch}
             />
           )}
