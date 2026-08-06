@@ -321,7 +321,9 @@ export function ProgressUpdateModal({
                   <option value="PENDING">PENDING</option>
                   <option value="IN_PROGRESS">IN_PROGRESS</option>
                   <option value="COMPLETED">COMPLETED (Step Completed)</option>
-                  <option value="APPROVED">APPROVED (Verified & Approved)</option>
+                  {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
+                    <option value="APPROVED">APPROVED (Verified & Approved)</option>
+                  )}
                 </select>
               </div>
 

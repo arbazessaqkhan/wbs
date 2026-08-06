@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PhaseDTO, MilestoneDTO } from "@/types";
+import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { CAPITAL_WORKS_PHASES, OM_WORKS_PHASES } from "@/lib/wbs-defaults";
 import {
   Layers,
@@ -394,6 +395,34 @@ export function WbsPhaseManager({
     }
   };
 
+  // Update Phase Execution Status directly (0 sub-stages or completed sub-stages check)
+  const handleUpdatePhaseStatus = async (phaseId: string, newStatus: string, currentMilestones: MilestoneDTO[]) => {
+    if (currentMilestones.length > 0 && (newStatus === "COMPLETED" || newStatus === "APPROVED")) {
+      const incomplete = currentMilestones.filter((m) => m.status !== "COMPLETED" && m.status !== "APPROVED");
+      if (incomplete.length > 0) {
+        alert(
+          `Cannot mark phase as ${newStatus}: This phase contains ${incomplete.length} incomplete sub-stage step(s). All sub-stage steps must be marked COMPLETED first.`
+        );
+        return;
+      }
+    }
+
+    try {
+      const res = await fetch(`/api/projects/${projectId}/phases/${phaseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update phase status");
+
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      alert("Error updating phase status: " + err.message);
+    }
+  };
+
   // Open Edit Sub-Stage Modal
   const handleOpenEditSubStage = (m: MilestoneDTO) => {
     setEditingSubStage(m);
@@ -613,7 +642,7 @@ export function WbsPhaseManager({
             WBS Phase & Sub-Stage Execution Manager
           </h3>
           <p className="text-xs text-[#64748d]">
-            Reorder phases sequence, select Critical/Non-Critical paths, and manage 3-party independent schedules
+            Reorder phase sequence, select Critical/Non-Critical paths, and manage phase execution schedules
           </p>
         </div>
 
@@ -894,23 +923,28 @@ export function WbsPhaseManager({
                       </div>
                     </div>
 
-                    {/* 3-Party Proposed Timelines Button */}
-                    <button
-                      onClick={() => {
-                        setActiveTimingPhase(phase);
-                        setPropContractorStart(phase.contractorStart ? new Date(phase.contractorStart).toISOString().split("T")[0] : "");
-                        setPropContractorEnd(phase.contractorEnd ? new Date(phase.contractorEnd).toISOString().split("T")[0] : "");
-                        setPropNodalStart(phase.nodalStart ? new Date(phase.nodalStart).toISOString().split("T")[0] : "");
-                        setPropNodalEnd(phase.nodalEnd ? new Date(phase.nodalEnd).toISOString().split("T")[0] : "");
-                        setPropAdminStart(phase.adminStart ? new Date(phase.adminStart).toISOString().split("T")[0] : "");
-                        setPropAdminEnd(phase.adminEnd ? new Date(phase.adminEnd).toISOString().split("T")[0] : "");
-                      }}
-                      className="text-[10px] bg-[#533afd]/10 text-[#533afd] hover:bg-[#533afd]/20 px-3 py-1.5 rounded-full font-semibold transition-all border border-[#533afd]/20 flex items-center gap-1"
-                    >
-                      <Calendar className="w-3 h-3" /> 3-Party Timelines
-                    </button>
-
-                    {/* Delete Phase Button (Contractor, Nodal, Admin only when baseline is NOT locked) */}
+                    {/* Direct Phase Status Update Dropdown for Contractor / Nodal / Admin */}
+                    {canManagePhases ? (
+                      <select
+                        value={phase.status || "PENDING"}
+                        onChange={(e) => handleUpdatePhaseStatus(phase.id, e.target.value, milestones)}
+                        className="bg-white border border-[#a8c3de] text-[#0d253d] text-[10px] font-bold rounded-lg px-2.5 py-1 shadow-2xs cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#533afd]"
+                        title={
+                          milestones.length > 0
+                            ? "All sub-stages must be completed before marking phase completed."
+                            : "Direct phase status update"
+                        }
+                      >
+                        <option value="PENDING">PENDING</option>
+                        <option value="IN_PROGRESS">IN_PROGRESS</option>
+                        <option value="COMPLETED">COMPLETED</option>
+                        {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
+                          <option value="APPROVED">APPROVED</option>
+                        )}
+                      </select>
+                    ) : (
+                      <PhaseStatusBadge status={phase.status} />
+                    )}
                     {canManagePhases && !isBaselineLocked && (
                       <button
                         onClick={() => handleDeletePhase(phase.id, phase.title)}
@@ -1426,7 +1460,9 @@ export function WbsPhaseManager({
                     <option value="PENDING">PENDING</option>
                     <option value="IN_PROGRESS">IN_PROGRESS</option>
                     <option value="COMPLETED">COMPLETED</option>
-                    <option value="APPROVED">APPROVED</option>
+                    {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
+                      <option value="APPROVED">APPROVED</option>
+                    )}
                   </select>
                 </div>
               </div>
@@ -1452,118 +1488,7 @@ export function WbsPhaseManager({
         </div>
       )}
 
-      {/* 3-PARTY PROPOSED TIMELINES MODAL */}
-      {activeTimingPhase && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
-              <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#533afd]" /> 3-Party Independent Proposed Schedule Panel
-              </h3>
-              <button onClick={() => setActiveTimingPhase(null)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div>
-              <p className="text-xs font-bold text-[#0d253d]">{activeTimingPhase.title}</p>
-              <p className="text-[11px] text-[#64748d]">
-                Compare and submit independent proposed start/end timings for Contractor, Nodal Officer, and Admin.
-              </p>
-            </div>
-
-            <form onSubmit={handleSaveProposedTimelines} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* 1. CONTRACTOR PROPOSAL */}
-                <div className="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
-                  <span className="text-xs font-bold text-blue-900 block">1. Contractor Proposal</span>
-                  <div>
-                    <label className="text-[10px] text-blue-700 block font-medium">Proposed Start</label>
-                    <input
-                      type="date"
-                      value={propContractorStart}
-                      onChange={(e) => setPropContractorStart(e.target.value)}
-                      className="w-full bg-white border border-blue-300 rounded px-2 py-1 text-xs text-[#0d253d]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-blue-700 block font-medium">Proposed Finish</label>
-                    <input
-                      type="date"
-                      value={propContractorEnd}
-                      onChange={(e) => setPropContractorEnd(e.target.value)}
-                      className="w-full bg-white border border-blue-300 rounded px-2 py-1 text-xs text-[#0d253d]"
-                    />
-                  </div>
-                </div>
-
-                {/* 2. NODAL OFFICER PROPOSAL */}
-                <div className="p-3.5 bg-[#533afd]/5 border border-[#533afd]/30 rounded-xl space-y-2">
-                  <span className="text-xs font-bold text-[#533afd] block">2. Nodal Officer Proposal</span>
-                  <div>
-                    <label className="text-[10px] text-[#533afd] block font-medium">Proposed Start</label>
-                    <input
-                      type="date"
-                      value={propNodalStart}
-                      onChange={(e) => setPropNodalStart(e.target.value)}
-                      className="w-full bg-white border border-[#533afd]/40 rounded px-2 py-1 text-xs text-[#0d253d]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-[#533afd] block font-medium">Proposed Finish</label>
-                    <input
-                      type="date"
-                      value={propNodalEnd}
-                      onChange={(e) => setPropNodalEnd(e.target.value)}
-                      className="w-full bg-white border border-[#533afd]/40 rounded px-2 py-1 text-xs text-[#0d253d]"
-                    />
-                  </div>
-                </div>
-
-                {/* 3. ADMIN PROPOSAL / APPROVED BASELINE */}
-                <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2">
-                  <span className="text-xs font-bold text-emerald-900 block">3. Admin Approved Baseline</span>
-                  <div>
-                    <label className="text-[10px] text-emerald-700 block font-medium">Final Start</label>
-                    <input
-                      type="date"
-                      value={propAdminStart}
-                      onChange={(e) => setPropAdminStart(e.target.value)}
-                      className="w-full bg-white border border-emerald-300 rounded px-2 py-1 text-xs text-[#0d253d]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-emerald-700 block font-medium">Final Finish</label>
-                    <input
-                      type="date"
-                      value={propAdminEnd}
-                      onChange={(e) => setPropAdminEnd(e.target.value)}
-                      className="w-full bg-white border border-emerald-300 rounded px-2 py-1 text-xs text-[#0d253d]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTimingPhase(null)}
-                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={updatingTiming}
-                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
-                >
-                  {updatingTiming ? "Saving..." : "Save Proposed Timelines"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
