@@ -4,6 +4,84 @@ import { requireRole } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+async function safeCreateDelayAnalytics(dataObj: any) {
+  try {
+    const prismaPayload: any = {
+      plannedDate: dataObj.plannedDate || new Date(),
+      actualOrCurrentDate: dataObj.actualOrCurrentDate || new Date(),
+      delayDays: dataObj.delayDays || 0,
+      classification: dataObj.classification || "NO_DELAY",
+      reason: dataObj.reason || "",
+      scope: dataObj.scope || "SPECIFIC_PHASE",
+      ldPercentage: dataObj.ldPercentage || 0,
+      ldApplied: !!dataObj.ldApplied,
+      ldAmount: dataObj.ldAmount || 0,
+      extensionDaysGranted: dataObj.extensionDaysGranted || 0,
+      approvedByNodal: !!dataObj.approvedByNodal,
+      requestedBy: dataObj.requestedBy || "ADMIN",
+      requestStatus: dataObj.requestStatus || "PENDING",
+      ldCalculationBasis: dataObj.ldCalculationBasis || "TOTAL_CONTRACT_VALUE",
+      phaseValue: dataObj.phaseValue || 0,
+      contractorExplanation: dataObj.contractorExplanation || null,
+      contractorDocumentUrl: dataObj.contractorDocumentUrl || null,
+      isForceMajeure: !!dataObj.isForceMajeure,
+    };
+
+    if (dataObj.projectId) {
+      prismaPayload.project = { connect: { id: dataObj.projectId } };
+    }
+    if (dataObj.phaseId) {
+      prismaPayload.phase = { connect: { id: dataObj.phaseId } };
+    }
+
+    return await db.delayAnalytics.create({
+      data: prismaPayload,
+    });
+  } catch (err: any) {
+    console.warn("Prisma relation connect creation failed, executing SQL raw insert:", err?.message || err);
+    
+    const recordId = "delay_" + Math.random().toString(36).substring(2, 11) + Date.now().toString(36);
+    const pDate = dataObj.plannedDate ? new Date(dataObj.plannedDate).toISOString() : new Date().toISOString();
+    const aDate = dataObj.actualOrCurrentDate ? new Date(dataObj.actualOrCurrentDate).toISOString() : new Date().toISOString();
+
+    await db.$executeRawUnsafe(
+      `INSERT INTO "DelayAnalytics" (
+        "id", "projectId", "phaseId", "plannedDate", "actualOrCurrentDate", "delayDays", 
+        "classification", "reason", "scope", "ldPercentage", "ldApplied", "ldAmount", 
+        "extensionDaysGranted", "approvedByNodal", "requestedBy", "requestStatus", 
+        "ldCalculationBasis", "phaseValue", "contractorExplanation", "contractorDocumentUrl", 
+        "isForceMajeure", "createdAt", "updatedAt"
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      recordId,
+      dataObj.projectId || null,
+      dataObj.phaseId || null,
+      pDate,
+      aDate,
+      dataObj.delayDays || 0,
+      dataObj.classification || "NO_DELAY",
+      dataObj.reason || "",
+      dataObj.scope || "SPECIFIC_PHASE",
+      dataObj.ldPercentage || 0,
+      dataObj.ldApplied ? 1 : 0,
+      dataObj.ldAmount || 0,
+      dataObj.extensionDaysGranted || 0,
+      dataObj.approvedByNodal ? 1 : 0,
+      dataObj.requestedBy || "ADMIN",
+      dataObj.requestStatus || "PENDING",
+      dataObj.ldCalculationBasis || "TOTAL_CONTRACT_VALUE",
+      dataObj.phaseValue || 0,
+      dataObj.contractorExplanation || null,
+      dataObj.contractorDocumentUrl || null,
+      dataObj.isForceMajeure ? 1 : 0,
+      new Date().toISOString(),
+      new Date().toISOString()
+    );
+
+    const created = await db.delayAnalytics.findUnique({ where: { id: recordId } });
+    return created || { id: recordId, ...dataObj };
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { forbidden } = await requireRole(req, "attributeDelay");
@@ -107,26 +185,30 @@ export async function POST(req: NextRequest) {
       }
 
       const parsedExtDays = parseInt(String(extensionDays), 10);
-      const record = await db.delayAnalytics.create({
-        data: {
-          projectId,
-          phaseId: scope === "SPECIFIC_PHASE" ? phaseId || null : null,
-          plannedDate: plannedDate ? new Date(plannedDate) : new Date(),
-          actualOrCurrentDate: actualDate ? new Date(actualDate) : new Date(),
-          delayDays: parsedExtDays,
-          classification: "CONTRACTOR_REQUESTED_EOT",
-          reason: reason.trim(),
-          scope,
-          requestedBy: "CONTRACTOR",
-          requestStatus: "PENDING",
-          extensionDaysGranted: parsedExtDays,
-          approvedByNodal: false,
-          ldApplied: false,
-          ldAmount: 0,
-          contractorExplanation: reason.trim(),
-          contractorDocumentUrl: contractorDocumentUrl || null,
-        },
-      });
+      const dataObj: any = {
+        projectId,
+        plannedDate: plannedDate ? new Date(plannedDate) : new Date(),
+        actualOrCurrentDate: actualDate ? new Date(actualDate) : new Date(),
+        delayDays: parsedExtDays,
+        classification: "CONTRACTOR_REQUESTED_EOT",
+        reason: reason.trim(),
+        scope,
+        requestedBy: "CONTRACTOR",
+        requestStatus: "PENDING",
+        extensionDaysGranted: parsedExtDays,
+        approvedByNodal: false,
+        ldApplied: false,
+        ldAmount: 0,
+        contractorExplanation: reason.trim(),
+      };
+      if (scope === "SPECIFIC_PHASE" && phaseId) {
+        dataObj.phaseId = phaseId;
+      }
+      if (contractorDocumentUrl) {
+        dataObj.contractorDocumentUrl = contractorDocumentUrl;
+      }
+
+      const record = await safeCreateDelayAnalytics(dataObj);
 
       // Update extra fields via SQL fallback
       try {
@@ -138,7 +220,7 @@ export async function POST(req: NextRequest) {
           contractorDocumentUrl || null,
           record.id
         );
-      } catch (_) {}
+      } catch (_) { }
 
       // Log Communication Audit
       try {
@@ -151,7 +233,7 @@ export async function POST(req: NextRequest) {
             message: `Contractor (${user.name}) requested Time Extension of +${parsedExtDays} days.\nScope: ${scope}\nReason: ${reason.trim()}`,
           },
         });
-      } catch (_) {}
+      } catch (_) { }
 
       return NextResponse.json({ success: true, record, message: "Time Extension Request submitted successfully for review!" });
     }
@@ -185,7 +267,7 @@ export async function POST(req: NextRequest) {
             message: `Contractor Explanation:\n${contractorExplanation.trim()}\nSupporting Doc: ${contractorDocumentUrl || "None"}`,
           },
         });
-      } catch (_) {}
+      } catch (_) { }
 
       return NextResponse.json({ success: true, message: "Contractor explanation for LD submitted successfully!" });
     }
@@ -247,19 +329,28 @@ export async function POST(req: NextRequest) {
             });
           }
         } else {
-          // Project-wide shift across all phases
-          const projectPhases = await db.phase.findMany({ where: { projectId } });
-          for (const p of projectPhases) {
-            if (p.plannedEnd) {
-              const currentEnd = new Date(p.plannedEnd);
+          // Project-wide shift
+          const projectPhases = await db.phase.findMany({ where: { projectId }, orderBy: { sequenceOrder: "asc" } });
+          if (projectPhases.length > 0) {
+            const lastPhase = projectPhases[projectPhases.length - 1];
+            if (lastPhase && lastPhase.plannedEnd) {
+              const currentEnd = new Date(lastPhase.plannedEnd);
               const newEnd = new Date(currentEnd.getTime() + extDays * 24 * 60 * 60 * 1000);
               await db.phase.update({
-                where: { id: p.id },
+                where: { id: lastPhase.id },
                 data: {
                   plannedEnd: newEnd,
-                  status: p.status === "DELAYED" || p.status === "LD_APPLICABLE" ? "IN_PROGRESS" : p.status,
+                  status: lastPhase.status === "DELAYED" || lastPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : lastPhase.status,
                 },
               });
+            }
+            for (const p of projectPhases) {
+              if (p.id !== lastPhase.id && (p.status === "DELAYED" || p.status === "LD_APPLICABLE")) {
+                await db.phase.update({
+                  where: { id: p.id },
+                  data: { status: "IN_PROGRESS" },
+                });
+              }
             }
           }
         }
@@ -267,7 +358,7 @@ export async function POST(req: NextRequest) {
         try {
           const { recalculateProjectCpm } = await import("@/lib/cpm");
           await recalculateProjectCpm(projectId);
-        } catch (_) {}
+        } catch (_) { }
       }
 
       return NextResponse.json({ success: true, message: `Admin Order Processed: ${decisionStatus}` });
@@ -311,14 +402,14 @@ export async function POST(req: NextRequest) {
             where: { id: phaseId },
             data: { status: "LD_APPLICABLE" },
           });
-        } catch (_) {}
+        } catch (_) { }
       }
     } else if (actionType === "JKSPDC_DELAY_EOT" || isForceMajeureEvent || actionType === "ADMIN_DIRECT_EOT") {
       classification = isForceMajeureEvent
         ? "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT"
         : actionType === "JKSPDC_DELAY_EOT"
-        ? "JKSPDC_DEPARTMENT_DELAY_EOT"
-        : "COMPANY_ADMIN_GRANTED_EOT";
+          ? "JKSPDC_DEPARTMENT_DELAY_EOT"
+          : "COMPANY_ADMIN_GRANTED_EOT";
       grantedExtensionDays = parsedExtDays;
 
       if (scope === "SPECIFIC_PHASE" && phaseId) {
@@ -336,48 +427,93 @@ export async function POST(req: NextRequest) {
         }
       } else {
         // ENTIRE PROJECT (Force Majeure / Company Extension)
-        const projectPhases = await db.phase.findMany({ where: { projectId } });
-        for (const p of projectPhases) {
-          if (p.plannedEnd) {
-            const currentEnd = new Date(p.plannedEnd);
+        const projectPhases = await db.phase.findMany({ where: { projectId }, orderBy: { sequenceOrder: "asc" } });
+        if (projectPhases.length > 0) {
+          const lastPhase = projectPhases[projectPhases.length - 1];
+          if (lastPhase && lastPhase.plannedEnd) {
+            const currentEnd = new Date(lastPhase.plannedEnd);
             const newPlannedEnd = new Date(currentEnd.getTime() + grantedExtensionDays * 24 * 60 * 60 * 1000);
             await db.phase.update({
-              where: { id: p.id },
+              where: { id: lastPhase.id },
               data: {
                 plannedEnd: newPlannedEnd,
-                status: p.status === "DELAYED" || p.status === "LD_APPLICABLE" ? "IN_PROGRESS" : p.status,
+                status: lastPhase.status === "DELAYED" || lastPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : lastPhase.status,
               },
             });
           }
+          for (const p of projectPhases) {
+            if (p.id !== lastPhase.id && (p.status === "DELAYED" || p.status === "LD_APPLICABLE")) {
+              await db.phase.update({
+                where: { id: p.id },
+                data: { status: "IN_PROGRESS" },
+              });
+            }
+          }
         }
       }
+
+      // Auto-align final completion phase if any preceding phase end exceeds it
+      try {
+        const allPhases = await db.phase.findMany({
+          where: { projectId },
+          orderBy: { sequenceOrder: "asc" },
+        });
+        if (allPhases.length > 1) {
+          const lastPhase = allPhases[allPhases.length - 1];
+          const maxPrevEnd = Math.max(
+            ...allPhases
+              .filter((p) => p.id !== lastPhase.id && p.plannedEnd)
+              .map((p) => new Date(p.plannedEnd!).getTime())
+          );
+
+          if (lastPhase.plannedEnd) {
+            const lastEndMs = new Date(lastPhase.plannedEnd).getTime();
+            if (maxPrevEnd > lastEndMs) {
+              const lastDuration = lastPhase.plannedStart && lastPhase.plannedEnd
+                ? Math.max(7 * 24 * 60 * 60 * 1000, new Date(lastPhase.plannedEnd).getTime() - new Date(lastPhase.plannedStart).getTime())
+                : 30 * 24 * 60 * 60 * 1000;
+              const newLastStart = new Date(maxPrevEnd + 24 * 60 * 60 * 1000);
+              const newLastEnd = new Date(newLastStart.getTime() + lastDuration);
+              await db.phase.update({
+                where: { id: lastPhase.id },
+                data: {
+                  plannedStart: newLastStart,
+                  plannedEnd: newLastEnd,
+                },
+              });
+            }
+          }
+        }
+      } catch (_) {}
     }
 
     const pDate = plannedDate ? new Date(plannedDate) : new Date();
     const aDate = actualDate ? new Date(actualDate) : new Date();
 
-    const record = await db.delayAnalytics.create({
-      data: {
-        projectId,
-        phaseId: scope === "SPECIFIC_PHASE" ? phaseId || null : null,
-        plannedDate: pDate,
-        actualOrCurrentDate: aDate,
-        delayDays: grantedExtensionDays,
-        classification,
-        reason: reason.trim(),
-        scope,
-        ldPercentage: parsedLdPct,
-        ldApplied,
-        ldAmount: computedLdAmount,
-        extensionDaysGranted: grantedExtensionDays,
-        approvedByNodal: user?.role === "NODAL_OFFICER" || user?.role === "ADMIN",
-        requestedBy: requestedBy || "ADMIN",
-        requestStatus: ldApplied ? "APPROVED_WITH_LD" : "APPROVED_WITHOUT_LD",
-        ldCalculationBasis: ldCalculationBasis || "TOTAL_CONTRACT_VALUE",
-        phaseValue: parseFloat(String(phaseValue || 0)) || 0,
-        isForceMajeure: isForceMajeureEvent,
-      },
-    });
+    const dataObj: any = {
+      projectId,
+      plannedDate: pDate,
+      actualOrCurrentDate: aDate,
+      delayDays: grantedExtensionDays,
+      classification,
+      reason: reason.trim(),
+      scope,
+      ldPercentage: parsedLdPct,
+      ldApplied,
+      ldAmount: computedLdAmount,
+      extensionDaysGranted: grantedExtensionDays,
+      approvedByNodal: user?.role === "NODAL_OFFICER" || user?.role === "ADMIN",
+      requestedBy: requestedBy || "ADMIN",
+      requestStatus: ldApplied ? "APPROVED_WITH_LD" : "APPROVED_WITHOUT_LD",
+      ldCalculationBasis: ldCalculationBasis || "TOTAL_CONTRACT_VALUE",
+      phaseValue: parseFloat(String(phaseValue || 0)) || 0,
+      isForceMajeure: isForceMajeureEvent,
+    };
+    if (scope === "SPECIFIC_PHASE" && phaseId) {
+      dataObj.phaseId = phaseId;
+    }
+
+    const record = await safeCreateDelayAnalytics(dataObj);
 
     try {
       await db.$executeRawUnsafe(
@@ -391,7 +527,7 @@ export async function POST(req: NextRequest) {
         isForceMajeureEvent ? 1 : 0,
         record.id
       );
-    } catch (_) {}
+    } catch (_) { }
 
     // Communication Audit Log
     try {
@@ -404,13 +540,13 @@ export async function POST(req: NextRequest) {
           message: `Official Order (${user.name} - ${user.role}):\nClassification: ${classification}\nScope: ${scope}\nLD Imposed: ₹${computedLdAmount.toLocaleString("en-IN")}\nExtension Granted: ${grantedExtensionDays} Day(s)\nJustification: ${reason.trim()}`,
         },
       });
-    } catch (_) {}
+    } catch (_) { }
 
     // Recalculate CPM schedule
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);
-    } catch (_) {}
+    } catch (_) { }
 
     return NextResponse.json({
       success: true,

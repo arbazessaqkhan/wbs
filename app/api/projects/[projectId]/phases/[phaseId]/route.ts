@@ -154,6 +154,42 @@ export async function PATCH(
       data: updateData,
     });
 
+    // Auto-align final completion phase (last phase in sequence) if any preceding phase was extended past it
+    if (updateData.plannedEnd) {
+      try {
+        const allPhases = await db.phase.findMany({
+          where: { projectId },
+          orderBy: { sequenceOrder: "asc" },
+        });
+        if (allPhases.length > 1) {
+          const lastPhase = allPhases[allPhases.length - 1];
+          const maxPrevEnd = Math.max(
+            ...allPhases
+              .filter((p) => p.id !== lastPhase.id && p.plannedEnd)
+              .map((p) => new Date(p.plannedEnd!).getTime())
+          );
+
+          if (lastPhase.plannedEnd) {
+            const lastEndMs = new Date(lastPhase.plannedEnd).getTime();
+            if (maxPrevEnd > lastEndMs) {
+              const lastDuration = lastPhase.plannedStart && lastPhase.plannedEnd
+                ? Math.max(7 * 24 * 60 * 60 * 1000, new Date(lastPhase.plannedEnd).getTime() - new Date(lastPhase.plannedStart).getTime())
+                : 30 * 24 * 60 * 60 * 1000;
+              const newLastStart = new Date(maxPrevEnd + 24 * 60 * 60 * 1000);
+              const newLastEnd = new Date(newLastStart.getTime() + lastDuration);
+              await db.phase.update({
+                where: { id: lastPhase.id },
+                data: {
+                  plannedStart: newLastStart,
+                  plannedEnd: newLastEnd,
+                },
+              });
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);

@@ -28,8 +28,9 @@ export async function GET(req: NextRequest) {
       include: {
         phases: {
           orderBy: { sequenceOrder: "asc" },
-          include: { milestones: true },
+          include: { milestones: true, delayAnalytics: true },
         },
+        delayAnalytics: true,
         payments: true,
         documents: {
           orderBy: { createdAt: "desc" },

@@ -524,12 +524,9 @@ export function WbsPhaseManager({
   const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
   const endStr = allTimestamps.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
 
-  const totalLifecycleDays = (phases || []).reduce((sum, p) => {
-    if (p.plannedStart && p.plannedEnd) {
-      return sum + Math.max(0, differenceInCalendarDays(new Date(p.plannedEnd), new Date(p.plannedStart)));
-    }
-    return sum;
-  }, 0);
+  const totalLifecycleDays = maxEnd > minStart
+    ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), new Date(minStart)))
+    : 0;
 
   const completedDays = (phases || []).reduce((sum, p) => {
     if (p.status === "COMPLETED" || p.status === "APPROVED") {

@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { ProjectDTO } from "@/types";
-import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, FileText, Calendar, MessageSquare, Loader2, Unlock, UserCheck, Clock } from "lucide-react";
+import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, FileText, Calendar, MessageSquare, Loader2, Unlock, UserCheck, Clock, Activity, ArrowRight } from "lucide-react";
 import { format } from "date-fns";
 
 interface NodalWbsReviewCardProps {
   project: ProjectDTO;
   userRole?: string;
   onSuccess?: () => void;
+  onViewCpm?: () => void;
 }
 
-export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSuccess }: NodalWbsReviewCardProps) {
+export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSuccess, onViewCpm }: NodalWbsReviewCardProps) {
   const [feedback, setFeedback] = useState("");
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -368,12 +369,32 @@ export function NodalWbsReviewCard({ project, userRole = "NODAL_OFFICER", onSucc
             </div>
           )}
 
-          {bothPartiesAgreed && isContractor && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-medium flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                Dual sign-off established! Both Contractor and Nodal Officer have agreed to the WBS schedule baseline. Baseline is finalized and ready to be locked by Nodal Officer / Admin.
-              </span>
+          {bothPartiesAgreed && (
+            <div className="p-4 bg-gradient-to-r from-emerald-50 to-indigo-50 border border-emerald-200 rounded-2xl shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                  <CheckCircle2 className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
+                    Bi-Directional Sign-Off Established & WBS Baseline Agreed!
+                  </h4>
+                  <p className="text-[11px] text-[#64748d]">
+                    Both Contractor and Nodal Officer / Admin have signed & agreed to the baseline schedule. You can now analyze the Critical Path Method (CPM / PERT) network.
+                  </p>
+                </div>
+              </div>
+
+              {onViewCpm && (
+                <button
+                  onClick={onViewCpm}
+                  className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-bold px-5 py-2.5 rounded-full transition-all shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
+                >
+                  <Activity className="w-4 h-4" />
+                  Proceed to CPM Analysis
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
             </div>
           )}
 

@@ -5,6 +5,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useSession } from "@/lib/auth-client";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { DelayAnalyticsPanel } from "@/components/delay/delay-analytics-panel";
+import { GanttChart } from "@/components/projects/gantt-chart";
 import {
   ShieldCheck,
   Loader2,
@@ -25,6 +26,7 @@ export default function MilestonesPage() {
   const { data: session } = useSession();
   const userRole = (session?.user as any)?.role || "NODAL_OFFICER";
 
+  const [activeTab, setActiveTab] = useState<"registry" | "delay">("registry");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
 
   useEffect(() => {
@@ -59,17 +61,9 @@ export default function MilestonesPage() {
   const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
   const endStr = allTimestamps.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
 
-  const totalLifecycleDays = projects.reduce((sum, proj) => {
-    return (
-      sum +
-      (proj.phases || []).reduce((pSum, p) => {
-        if (p.plannedStart && p.plannedEnd) {
-          return pSum + Math.max(0, differenceInCalendarDays(new Date(p.plannedEnd), new Date(p.plannedStart)));
-        }
-        return pSum;
-      }, 0)
-    );
-  }, 0);
+  const totalLifecycleDays = maxEnd > minStart
+    ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), new Date(minStart)))
+    : 0;
 
   const completedDays = projects.reduce((sum, proj) => {
     return (
@@ -111,148 +105,135 @@ export default function MilestonesPage() {
   );
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-light text-[#0d253d]">
-            Project <span className="font-semibold text-[#533afd]">Milestones & Phase Registry</span>
+            Project <span className="font-semibold text-[#533afd]">Milestones & Execution Control</span>
           </h1>
           <p className="text-xs text-[#64748d]">
-            Complete breakdown of all project phases and sub-stages with live execution status tracking
+            Monitor phase & sub-stage execution schedules, LD penalties, and time extension orders
           </p>
         </div>
       </div>
 
-      {/* Project Lifecycle Summary Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-          <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#533afd] flex items-center justify-center shrink-0 border border-indigo-100">
-            <Calendar className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-              Overall Schedule
-            </span>
-            <span className="text-xs font-bold text-[#0d253d]">
-              {startStr} → {endStr}
-            </span>
-          </div>
-        </div>
+      {/* Navigation Tabs */}
+      <div className="flex border-b border-[#e3e8ee] gap-6 overflow-x-auto">
+        <button
+          onClick={() => setActiveTab("registry")}
+          className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all shrink-0 cursor-pointer ${
+            activeTab === "registry"
+              ? "border-[#533afd] text-[#533afd] font-semibold"
+              : "border-transparent text-[#64748d] hover:text-[#0d253d]"
+          }`}
+        >
+          <Layers className="w-4 h-4" /> Phase & Sub-Stage Milestones Registry
+        </button>
 
-        <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-          <div className="w-9 h-9 rounded-lg bg-purple-50 text-[#533afd] flex items-center justify-center shrink-0 border border-purple-100">
-            <Clock className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-              Total Lifecycle
-            </span>
-            <span className="text-xs font-bold text-[#0d253d]">
-              {totalLifecycleDays} Days Total
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-            <CheckCircle2 className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-              Completed Days
-            </span>
-            <span className="text-xs font-bold text-[#0d253d]">
-              {completedDays} Days ({completionPercentage}%)
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-          <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
-            <Flag className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-              Time Remaining
-            </span>
-            <span className="text-xs font-bold text-[#0d253d]">
-              {remainingDays} Days Remaining
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-          <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-            <Sparkles className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-              Additional EOT Buffer
-            </span>
-            <span className="text-xs font-bold text-blue-700">
-              +{totalEotDays || 0} Days
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-          <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
-            <AlertCircle className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
-              Total LD Imposed
-            </span>
-            <span className="text-xs font-bold text-rose-700">
-              ₹{(totalLdAmount || 0).toLocaleString("en-IN")}
-            </span>
-          </div>
-        </div>
+        <button
+          onClick={() => setActiveTab("delay")}
+          className={`pb-3 text-xs font-medium flex items-center gap-2 border-b-2 transition-all shrink-0 cursor-pointer ${
+            activeTab === "delay"
+              ? "border-[#533afd] text-[#533afd] font-semibold"
+              : "border-transparent text-[#64748d] hover:text-[#0d253d]"
+          }`}
+        >
+          <ShieldAlert className="w-4 h-4" /> LD (Liquidated Damages) & Time Extension (EOT)
+        </button>
       </div>
 
-      {/* Embedded Liquidated Damages (LD) & Time Extension (EOT) Order Management Panel */}
-      <div className="space-y-4 pt-2">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e3e8ee] pb-3">
-          <div>
-            <h2 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-              <ShieldAlert className="w-4.5 h-4.5 text-[#533afd]" />
-              Milestone LD (Liquidated Damages) & Time Extension (EOT) Management
-            </h2>
-            <p className="text-xs text-[#64748d]">
-              Configure phase-level LD %, request/approve EOT buffers, and review contractor dispute justifications
-            </p>
-          </div>
-
-          {projects.length > 0 && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#64748d]">Target Project:</span>
-              <select
-                value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs font-bold text-[#0d253d] shadow-2xs"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({p.code})
-                  </option>
-                ))}
-              </select>
+      {/* TAB 1: MILESTONES & PHASE REGISTRY */}
+      {activeTab === "registry" && (
+        <div className="space-y-8">
+          {/* Project Lifecycle Summary Banner */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
+              <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#533afd] flex items-center justify-center shrink-0 border border-indigo-100">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                  Overall Schedule
+                </span>
+                <span className="text-xs font-bold text-[#0d253d]">
+                  {startStr} → {endStr}
+                </span>
+              </div>
             </div>
-          )}
-        </div>
 
-        {selectedProjectId && (
-          <DelayAnalyticsPanel
-            projectId={selectedProjectId}
-            contractValue={projects.find((p) => p.id === selectedProjectId)?.contractValue || 0}
-            userRole={userRole}
-            onSuccess={refetch}
-          />
-        )}
-      </div>
+            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
+              <div className="w-9 h-9 rounded-lg bg-purple-50 text-[#533afd] flex items-center justify-center shrink-0 border border-purple-100">
+                <Clock className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                  Total Lifecycle
+                </span>
+                <span className="text-xs font-bold text-[#0d253d]">
+                  {totalLifecycleDays} Days Total
+                </span>
+              </div>
+            </div>
 
-      {/* Projects & Phases Breakdown Section */}
-      <div className="space-y-6">
+            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
+              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                  Completed Days
+                </span>
+                <span className="text-xs font-bold text-[#0d253d]">
+                  {completedDays} Days ({completionPercentage}%)
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
+              <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
+                <Flag className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                  Time Remaining
+                </span>
+                <span className="text-xs font-bold text-[#0d253d]">
+                  {remainingDays} Days Remaining
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
+              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                  Additional EOT Buffer
+                </span>
+                <span className="text-xs font-bold text-blue-700">
+                  +{totalEotDays || 0} Days
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
+              <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                <AlertCircle className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                  Total LD Imposed
+                </span>
+                <span className="text-xs font-bold text-rose-700">
+                  ₹{(totalLdAmount || 0).toLocaleString("en-IN")}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Projects & Phases Breakdown Section */}
+          <div className="space-y-6">
         <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
           <span className="text-xs font-bold text-[#0d253d] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#533afd]" />
@@ -280,6 +261,17 @@ export default function MilestonesPage() {
                   </span>
                 </div>
               </div>
+
+              {/* Phase & Sub-Stage Gantt Schedule */}
+              {phases.length > 0 && (
+                <div className="pt-2 pb-2">
+                  <GanttChart
+                    phases={phases}
+                    additionalEotDays={totalEotDays}
+                    totalLdAmount={totalLdAmount}
+                  />
+                </div>
+              )}
 
               {phases.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#64748d] italic">
@@ -427,6 +419,51 @@ export default function MilestonesPage() {
           );
         })}
       </div>
+    </div>
+  )}
+
+      {/* TAB 2: LD & TIME EXTENSION MANAGEMENT */}
+      {activeTab === "delay" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e3e8ee] pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
+                <ShieldAlert className="w-4.5 h-4.5 text-[#533afd]" />
+                Milestone LD (Liquidated Damages) & Time Extension (EOT) Management
+              </h2>
+              <p className="text-xs text-[#64748d]">
+                Configure phase-level LD %, request/approve EOT buffers, and review contractor dispute justifications
+              </p>
+            </div>
+
+            {projects.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[#64748d]">Target Project:</span>
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs font-bold text-[#0d253d] shadow-2xs"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title} ({p.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {selectedProjectId && (
+            <DelayAnalyticsPanel
+              projectId={selectedProjectId}
+              contractValue={projects.find((p) => p.id === selectedProjectId)?.contractValue || 0}
+              userRole={userRole}
+              onSuccess={refetch}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

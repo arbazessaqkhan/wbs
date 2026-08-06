@@ -233,8 +233,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       <div className="flex border-b border-[#e3e8ee] gap-6 overflow-x-auto">
         {[
           { id: "phases", label: "Phase Progress", icon: Activity, roles: ["ALL"] },
-          { id: "pert", label: "PERT & Gantt Schedule (CPM)", icon: ShieldCheck, roles: ["ALL"] },
           { id: "nodal_review", label: "Nodal WBS Agreement Gate", icon: CheckSquare, roles: ["CONTRACTOR", "ADMIN", "NODAL_OFFICER"] },
+          { id: "pert", label: "CPM Network Analysis", icon: Activity, roles: ["ALL"] },
           { id: "documents", label: "Document Vault", icon: FileText, roles: ["ALL"] },
           { id: "payments", label: "Payments", icon: IndianRupee, roles: ["ALL"] },
           { id: "delay", label: "LD & Time Extension", icon: AlertTriangle, roles: ["ADMIN", "NODAL_OFFICER"] },
@@ -273,26 +273,26 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         />
       )}
 
-      {activeTab === "pert" && (
-        <div className="space-y-6">
-          <GanttChart
-            phases={project.phases || []}
-            additionalEotDays={additionalEotDays}
-            totalLdAmount={totalLdAmount}
-          />
-          <PertChart
-            nodes={project.pertNodes || []}
-            projectId={project.id}
-            userRole={userRole}
-            isBaselineLocked={Boolean(project.baselineLocked)}
-            additionalEotDays={additionalEotDays}
-            totalLdAmount={totalLdAmount}
-            onRefresh={refetch}
-          />
-        </div>
+      {activeTab === "nodal_review" && (
+        <NodalWbsReviewCard
+          project={project}
+          userRole={userRole}
+          onSuccess={refetch}
+          onViewCpm={() => setActiveTab("pert")}
+        />
       )}
 
-      {activeTab === "nodal_review" && <NodalWbsReviewCard project={project} userRole={userRole} onSuccess={refetch} />}
+      {activeTab === "pert" && (
+        <PertChart
+          nodes={project.pertNodes || []}
+          projectId={project.id}
+          userRole={userRole}
+          isBaselineLocked={Boolean(project.baselineLocked)}
+          additionalEotDays={additionalEotDays}
+          totalLdAmount={totalLdAmount}
+          onRefresh={refetch}
+        />
+      )}
 
       {activeTab === "documents" && (
         <DocumentVersionTable documents={project.documents || []} userRole={userRole} userId={userId} onRefresh={refetch} />

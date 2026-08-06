@@ -94,21 +94,6 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
     };
   });
 
-  // Calculate project overall lifecycle metrics
-  const totalLifecycleDays = phaseMetrics.reduce(
-    (sum, p) => sum + p.durationDays,
-    0
-  );
-  const completedDays = phaseMetrics.reduce(
-    (sum, p) => (p.isCompleted ? sum + p.durationDays : sum),
-    0
-  );
-  const remainingDays = Math.max(0, totalLifecycleDays - completedDays);
-  const completionPercentage =
-    totalLifecycleDays > 0
-      ? Math.round((completedDays / totalLifecycleDays) * 100)
-      : 0;
-
   // Extract min and max dates across all phases & sub-stages for timeline axis
   const allTimestamps: number[] = [];
   phaseMetrics.forEach((p) => {
@@ -118,6 +103,24 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
       if (m.plannedDate) allTimestamps.push(new Date(m.plannedDate).getTime());
     });
   });
+
+  const minStartMs = allTimestamps.length > 0 ? Math.min(...allTimestamps) : Date.now();
+  const maxEndMs = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStartMs + 30 * 24 * 60 * 60 * 1000;
+
+  // Calculate project overall lifecycle metrics
+  const totalLifecycleDays = maxEndMs > minStartMs
+    ? Math.max(0, differenceInCalendarDays(new Date(maxEndMs), new Date(minStartMs)))
+    : phaseMetrics.reduce((sum, p) => sum + p.durationDays, 0);
+
+  const completedDays = phaseMetrics.reduce(
+    (sum, p) => (p.isCompleted ? sum + p.durationDays : sum),
+    0
+  );
+  const remainingDays = Math.max(0, totalLifecycleDays - completedDays);
+  const completionPercentage =
+    totalLifecycleDays > 0
+      ? Math.round((completedDays / totalLifecycleDays) * 100)
+      : 0;
 
   const nowMs = new Date().getTime();
   let minStart =
