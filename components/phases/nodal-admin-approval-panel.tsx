@@ -28,7 +28,7 @@ export function NodalAdminApprovalPanel({
   onSuccess,
 }: NodalAdminApprovalPanelProps) {
   const [activeSubTab, setActiveSubTab] = useState<"PHASES" | "SUB_STAGES">("SUB_STAGES");
-  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [loadingAction, setLoadingAction] = useState<{ id: string; type: "APPROVE" | "REJECT" } | null>(null);
   const [remarks, setRemarks] = useState<Record<string, string>>({});
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -50,7 +50,7 @@ export function NodalAdminApprovalPanel({
   );
 
   const handleApproveSubStage = async (milestoneId: string) => {
-    setLoadingId(milestoneId);
+    setLoadingAction({ id: milestoneId, type: "APPROVE" });
     setSuccessMsg(null);
     setErrorMsg(null);
 
@@ -74,7 +74,7 @@ export function NodalAdminApprovalPanel({
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to approve sub-stage step");
     } finally {
-      setLoadingId(null);
+      setLoadingAction(null);
     }
   };
 
@@ -85,7 +85,7 @@ export function NodalAdminApprovalPanel({
       return;
     }
 
-    setLoadingId(milestoneId);
+    setLoadingAction({ id: milestoneId, type: "REJECT" });
     setSuccessMsg(null);
     setErrorMsg(null);
 
@@ -107,12 +107,12 @@ export function NodalAdminApprovalPanel({
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to send disapproval request");
     } finally {
-      setLoadingId(null);
+      setLoadingAction(null);
     }
   };
 
   const handleApprovePhase = async (phaseId: string) => {
-    setLoadingId(phaseId);
+    setLoadingAction({ id: phaseId, type: "APPROVE" });
     setSuccessMsg(null);
     setErrorMsg(null);
 
@@ -137,7 +137,7 @@ export function NodalAdminApprovalPanel({
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to approve phase");
     } finally {
-      setLoadingId(null);
+      setLoadingAction(null);
     }
   };
 
@@ -148,7 +148,7 @@ export function NodalAdminApprovalPanel({
       return;
     }
 
-    setLoadingId(phaseId);
+    setLoadingAction({ id: phaseId, type: "REJECT" });
     setSuccessMsg(null);
     setErrorMsg(null);
 
@@ -170,7 +170,7 @@ export function NodalAdminApprovalPanel({
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to send phase disapproval");
     } finally {
-      setLoadingId(null);
+      setLoadingAction(null);
     }
   };
 
@@ -240,7 +240,10 @@ export function NodalAdminApprovalPanel({
               const isRejected = milestone.status === "REJECTED" || milestone.status === "PENDING_REVISION";
               const isCompleted = milestone.status === "COMPLETED";
               const isVerifiedBySite = Boolean(milestone.verifiedBySiteEng);
-              const isBusy = loadingId === milestone.id;
+
+              const isBusy = loadingAction?.id === milestone.id;
+              const isApproving = isBusy && loadingAction?.type === "APPROVE";
+              const isRejecting = isBusy && loadingAction?.type === "REJECT";
 
               return (
                 <div
@@ -330,7 +333,7 @@ export function NodalAdminApprovalPanel({
                           disabled={isBusy}
                           className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-4 py-1.5 rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
-                          {isBusy ? <Loader2 className="w-3 h-3 animate-spin text-rose-600" /> : <XCircle className="w-3 h-3 text-rose-600" />}
+                          {isRejecting ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" /> : <XCircle className="w-3.5 h-3.5 text-rose-600" />}
                           Disapprove / Request Revision
                         </button>
 
@@ -339,7 +342,7 @@ export function NodalAdminApprovalPanel({
                           disabled={isBusy}
                           className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-bold px-5 py-1.5 rounded-full transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
-                          {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                          {isApproving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                           Approve Sub-Stage Step
                         </button>
                       </div>
@@ -364,7 +367,10 @@ export function NodalAdminApprovalPanel({
               (m) => m.status === "COMPLETED" || m.status === "APPROVED"
             ).length;
             const allSubStagesDone = milestones.length === 0 || completedCount === milestones.length;
-            const isBusy = loadingId === phase.id;
+
+            const isBusy = loadingAction?.id === phase.id;
+            const isApproving = isBusy && loadingAction?.type === "APPROVE";
+            const isRejecting = isBusy && loadingAction?.type === "REJECT";
 
             return (
               <div
@@ -460,7 +466,7 @@ export function NodalAdminApprovalPanel({
                         disabled={isBusy}
                         className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-4 py-2 rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" /> : <XCircle className="w-3.5 h-3.5 text-rose-600" />}
+                        {isRejecting ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" /> : <XCircle className="w-3.5 h-3.5 text-rose-600" />}
                         Disapprove / Request Revision Phase
                       </button>
 
@@ -478,7 +484,7 @@ export function NodalAdminApprovalPanel({
                             : "bg-[#533afd] text-white hover:bg-[#4434d4] cursor-pointer"
                         }`}
                       >
-                        {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                        {isApproving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
                         Approve Main Phase & Release Gate
                       </button>
                     </div>

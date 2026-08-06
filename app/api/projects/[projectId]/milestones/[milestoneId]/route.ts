@@ -32,7 +32,7 @@ export async function PATCH(
       }
     }
 
-    if (body.verifiedBySiteEng !== undefined || body.siteEngRemarks) {
+    if (body.verifiedBySiteEng !== undefined) {
       if (!isSiteEng && !isNodalOrAdmin) {
         return NextResponse.json(
           { error: "Access denied. Only Site Engineers can perform physical site verification." },

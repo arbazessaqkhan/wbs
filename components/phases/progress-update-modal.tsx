@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PhaseDTO, MilestoneDTO } from "@/types";
 import { can } from "@/lib/rbac";
-import { Clock, Play, CheckCircle2, Layers, AlertCircle, CheckSquare, ShieldAlert } from "lucide-react";
+import { Clock, Play, CheckCircle2, Layers, AlertCircle, CheckSquare, ShieldAlert, MessageSquare } from "lucide-react";
 
 interface ProgressUpdateModalProps {
   projectId: string;
@@ -36,6 +36,7 @@ export function ProgressUpdateModal({
   );
   const [selectedMilestoneId, setSelectedMilestoneId] = useState(allSubStages[0]?.milestone.id || "");
   const [subStageStatus, setSubStageStatus] = useState("COMPLETED");
+  const [subStageRemarks, setSubStageRemarks] = useState("");
 
   const selectedPhase = phases.find((p) => p.id === selectedPhaseId);
   const phaseMilestones = selectedPhase?.milestones || [];
@@ -44,6 +45,8 @@ export function ProgressUpdateModal({
   ).length;
   const hasIncompleteSubStages =
     phaseMilestones.length > 0 && completedMilestonesCount < phaseMilestones.length;
+
+  const selectedSubStageObj = allSubStages.find((s) => s.milestone.id === selectedMilestoneId);
 
   const handlePhaseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +76,7 @@ export function ProgressUpdateModal({
       const data = await res.json();
       if (res.ok) {
         alert("✅ Phase execution progress updated successfully!");
+        setRemarks("");
         if (onSuccess) onSuccess();
       } else {
         alert("Error: " + (data.error || "Failed to update phase progress."));
@@ -90,18 +94,25 @@ export function ProgressUpdateModal({
 
     setLoading(true);
     try {
+      const currentNotes = selectedSubStageObj?.milestone.siteEngRemarks || "";
+      const newRemarks = subStageRemarks.trim()
+        ? `[Contractor Resubmission]: ${subStageRemarks.trim()}${currentNotes ? ` | Prior Notes: ${currentNotes}` : ""}`
+        : currentNotes;
+
       const res = await fetch(`/api/projects/${projectId}/milestones/${selectedMilestoneId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: subStageStatus,
+          siteEngRemarks: newRemarks || undefined,
           actualDate: subStageStatus === "COMPLETED" || subStageStatus === "APPROVED" ? new Date().toISOString() : undefined,
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        alert("✅ Sub-stage step status updated successfully!");
+        alert("✅ Sub-stage step status updated & resubmitted successfully!");
+        setSubStageRemarks("");
         if (onSuccess) onSuccess();
       } else {
         alert("Error: " + (data.error || "Failed to update sub-stage step."));
@@ -119,9 +130,9 @@ export function ProgressUpdateModal({
         <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider">
           Contractor Execution Action
         </span>
-        <h3 className="text-sm font-semibold text-[#0d253d]">Update Execution Progress & Sub-Stage Status</h3>
+        <h3 className="text-sm font-semibold text-[#0d253d]">Update Execution Progress & Resubmit Disapproved Steps</h3>
         <p className="text-xs text-[#64748d]">
-          Record actual execution status for main project phases and granular sub-stage steps
+          Record actual execution status for main project phases and granular sub-stage steps. Resubmit items returned for revision.
         </p>
       </div>
 
@@ -169,9 +180,22 @@ export function ProgressUpdateModal({
             </select>
           </div>
 
+          {/* Phase Disapproval / Revision Box */}
+          {selectedPhase && (selectedPhase.status === "REJECTED" || selectedPhase.status === "PENDING_REVISION" || selectedPhase.remarks) && (
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-1.5">
+              <div className="flex items-center gap-1.5 font-bold text-rose-800">
+                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                Nodal Officer / Admin Phase Remarks & Revision Feedback:
+              </div>
+              <p className="font-mono bg-white p-2.5 rounded-lg border border-rose-200 text-[11px] text-[#334155]">
+                {selectedPhase.remarks || "Phase returned for revision by Nodal Officer."}
+              </p>
+            </div>
+          )}
+
           {/* Sub-stages status summary box if sub-stages exist */}
           {phaseMilestones.length > 0 && (
-            <div className="p-3 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl space-y-2">
+            <div className="p-3.5 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-[#0d253d] flex items-center gap-1.5">
                   <CheckSquare className="w-3.5 h-3.5 text-[#533afd]" />
@@ -188,26 +212,33 @@ export function ProgressUpdateModal({
                 </span>
               </div>
 
-              <div className="space-y-1 pt-1">
+              <div className="space-y-1.5 pt-1">
                 {phaseMilestones.map((m) => {
                   const mDone = m.status === "COMPLETED" || m.status === "APPROVED";
+                  const mRejected = m.status === "REJECTED" || m.status === "PENDING_REVISION";
                   return (
                     <div
                       key={m.id}
-                      className="flex items-center justify-between text-[11px] p-1.5 bg-white border border-slate-100 rounded-lg"
+                      className={`flex items-center justify-between text-[11px] p-2 bg-white border rounded-lg ${
+                        mRejected ? "border-rose-300 bg-rose-50/30" : "border-slate-200"
+                      }`}
                     >
                       <span className="flex items-center gap-1.5 text-[#0d253d] font-medium">
                         {mDone ? (
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ) : mRejected ? (
+                          <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                         ) : (
                           <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                         )}
                         {m.title}
                       </span>
                       <span
-                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                        className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border ${
                           mDone
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : mRejected
+                            ? "bg-rose-100 text-rose-800 border-rose-300 font-extrabold"
                             : "bg-amber-50 text-amber-700 border-amber-200"
                         }`}
                       >
@@ -219,9 +250,9 @@ export function ProgressUpdateModal({
               </div>
 
               {hasIncompleteSubStages && (
-                <p className="text-[10px] text-amber-700 flex items-center gap-1 font-medium pt-1">
-                  <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
-                  All sub-stage steps must be marked COMPLETED before this main phase can be completed.
+                <p className="text-[10px] text-amber-800 flex items-center gap-1 font-medium pt-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  All sub-stage steps must be marked COMPLETED before this main phase can be completed. Switch to the "Update Sub-Stage Step Status" tab above to update or resubmit individual sub-stages.
                 </p>
               )}
             </div>
@@ -263,7 +294,7 @@ export function ProgressUpdateModal({
 
           <div>
             <label className="block text-xs font-medium text-[#64748d] mb-1">
-              Execution Remarks / Field Notes
+              Execution Remarks / Field Resubmission Notes
             </label>
             <textarea
               rows={2}
@@ -278,10 +309,10 @@ export function ProgressUpdateModal({
             <button
               type="submit"
               disabled={loading}
-              className="bg-[#533afd] text-white text-xs font-semibold px-6 py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2"
+              className="bg-[#533afd] text-white text-xs font-semibold px-6 py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Play className="w-3.5 h-3.5" />
-              {loading ? "Updating..." : "Submit Phase Progress Update"}
+              {loading ? "Submitting..." : "Submit Phase Progress Update"}
             </button>
           </div>
         </form>
@@ -297,10 +328,16 @@ export function ProgressUpdateModal({
           ) : (
             <>
               <div>
-                <label className="block text-xs font-medium text-[#64748d] mb-1">Select Sub-Stage Step</label>
+                <label className="block text-xs font-medium text-[#64748d] mb-1">Select Sub-Stage Step to Update / Resubmit</label>
                 <select
                   value={selectedMilestoneId}
-                  onChange={(e) => setSelectedMilestoneId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedMilestoneId(e.target.value);
+                    const sub = allSubStages.find((s) => s.milestone.id === e.target.value);
+                    if (sub) {
+                      setSubStageStatus(sub.milestone.status === "APPROVED" ? "APPROVED" : "COMPLETED");
+                    }
+                  }}
                   className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-semibold"
                 >
                   {allSubStages.map(({ phase, milestone }) => (
@@ -311,6 +348,22 @@ export function ProgressUpdateModal({
                 </select>
               </div>
 
+              {/* Sub-stage Disapproval / Revision Notes Banner */}
+              {selectedSubStageObj && (selectedSubStageObj.milestone.status === "REJECTED" || selectedSubStageObj.milestone.status === "PENDING_REVISION" || selectedSubStageObj.milestone.siteEngRemarks) && (
+                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-bold text-rose-800">
+                    <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                    Nodal Officer / Admin Disapproval Remarks & Revision Instructions:
+                  </div>
+                  <p className="font-mono bg-white p-2.5 rounded-lg border border-rose-200 text-[11px] text-[#334155]">
+                    {selectedSubStageObj.milestone.siteEngRemarks || "Returned for revision by Nodal Officer."}
+                  </p>
+                  <p className="text-[10px] text-rose-700 italic font-medium">
+                    💡 Please perform the requested revisions, then set status to "COMPLETED" below and click "Resubmit Sub-Stage Step for Approval".
+                  </p>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-[#64748d] mb-1">Set Sub-Stage Status</label>
                 <select
@@ -318,23 +371,35 @@ export function ProgressUpdateModal({
                   onChange={(e) => setSubStageStatus(e.target.value)}
                   className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-semibold"
                 >
-                  <option value="PENDING">PENDING</option>
-                  <option value="IN_PROGRESS">IN_PROGRESS</option>
-                  <option value="COMPLETED">COMPLETED (Step Completed)</option>
+                  <option value="IN_PROGRESS">IN_PROGRESS (Under Revision)</option>
+                  <option value="COMPLETED">COMPLETED (Resubmit for Nodal Officer Approval)</option>
                   {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
                     <option value="APPROVED">APPROVED (Verified & Approved)</option>
                   )}
                 </select>
               </div>
 
+              <div>
+                <label className="block text-xs font-medium text-[#64748d] mb-1">
+                  Contractor Resubmission Remarks / Revision Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={subStageRemarks}
+                  onChange={(e) => setSubStageRemarks(e.target.value)}
+                  placeholder="Explain corrections made or site updates for Nodal Officer review..."
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                />
+              </div>
+
               <div className="flex justify-end pt-2">
                 <button
                   type="submit"
                   disabled={loading}
-                  className="bg-[#533afd] text-white text-xs font-semibold px-6 py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2"
+                  className="bg-[#533afd] text-white text-xs font-bold px-6 py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs"
                 >
                   <CheckSquare className="w-3.5 h-3.5" />
-                  {loading ? "Updating..." : "Update Sub-Stage Step Status"}
+                  {loading ? "Submitting..." : "Resubmit Sub-Stage Step for Approval"}
                 </button>
               </div>
             </>
@@ -344,4 +409,3 @@ export function ProgressUpdateModal({
     </div>
   );
 }
-
