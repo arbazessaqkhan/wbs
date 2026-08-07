@@ -19,6 +19,7 @@ import {
   Layers,
   ChevronRight,
   ShieldAlert,
+  Building2,
 } from "lucide-react";
 import { format, differenceInCalendarDays } from "date-fns";
 
@@ -71,21 +72,30 @@ export default function MilestonesPage() {
     ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), today))
     : 0;
 
-  const totalEotDays = projects.reduce((sum, proj) => {
-    const records = [
-      ...(proj.delayAnalytics || []),
-      ...(proj.phases || []).flatMap((p: any) => p.delayAnalytics || []),
-    ];
-    return sum + records.reduce((rSum: number, r: any) => rSum + (r.extensionDaysGranted || 0), 0);
-  }, 0);
+  const allUniqueDelayRecords = (() => {
+    const map = new Map<string, any>();
+    projects.forEach((proj) => {
+      (proj.delayAnalytics || []).forEach((r: any) => {
+        if (r.id) map.set(r.id, r);
+      });
+      (proj.phases || []).forEach((p: any) => {
+        (p.delayAnalytics || []).forEach((r: any) => {
+          if (r.id) map.set(r.id, r);
+        });
+      });
+    });
+    return Array.from(map.values());
+  })();
 
-  const totalLdAmount = projects.reduce((sum, proj) => {
-    const records = [
-      ...(proj.delayAnalytics || []),
-      ...(proj.phases || []).flatMap((p: any) => p.delayAnalytics || []),
-    ];
-    return sum + records.reduce((rSum: number, r: any) => rSum + (r.ldAmount || 0), 0);
-  }, 0);
+  const totalEotDays = allUniqueDelayRecords.reduce(
+    (sum, r) => sum + (r.extensionDaysGranted || 0),
+    0
+  );
+
+  const totalLdAmount = allUniqueDelayRecords.reduce(
+    (sum, r) => (r.ldApplied ? sum + (r.ldAmount || 0) : sum),
+    0
+  );
 
   const totalPhasesCount = projects.reduce((sum, p) => sum + (p.phases?.length || 0), 0);
   const totalSubStagesCount = projects.reduce(
@@ -253,6 +263,39 @@ export default function MilestonesPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {/* Top-Level Project-Wide LD Policy Banner (If Active) */}
+                  {(() => {
+                    const activeProjectLdRec = (proj.delayAnalytics || []).find(
+                      (r: any) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId) && (r.ldPercentage || 0) > 0 && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
+                    );
+                    if (!activeProjectLdRec) return null;
+                    const projectWeeklyCost = ((proj.contractValue || 0) * activeProjectLdRec.ldPercentage) / 100;
+
+                    return (
+                      <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                        <div className="flex items-center gap-2">
+                          <Building2 className="w-4 h-4 text-purple-700 shrink-0" />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-purple-950 uppercase tracking-wider text-[9px] bg-purple-200 text-purple-900 px-2 py-0.5 rounded border border-purple-300">
+                                Project-Wide LD Policy Active
+                              </span>
+                              <strong className="text-purple-900 font-mono">{activeProjectLdRec.ldPercentage}% / week</strong>
+                            </div>
+                            <span className="text-[11px] text-purple-800">
+                              Applied on Total Contract Value (₹{(proj.contractValue || 0).toLocaleString("en-IN")}) upon project deadline completion.
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
+                          <span className="text-purple-900 font-bold">Weekly Exposure: ₹{projectWeeklyCost.toLocaleString("en-IN")}/wk</span>
+                          <span className="bg-purple-700 text-white font-extrabold px-2.5 py-0.5 rounded text-[10px]">
+                            {activeProjectLdRec.ldAmount > 0 ? `Total Imposed: ₹${activeProjectLdRec.ldAmount.toLocaleString("en-IN")}` : "Status: On Schedule (₹0 Imposed)"}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {phases.map((phase) => {
                     const milestones = phase.milestones || [];
                     const completedCount = milestones.filter(
@@ -334,35 +377,43 @@ export default function MilestonesPage() {
 
                         {/* Per-Phase Liquidated Damages (LD) Policy & Weekly Exposure Banner */}
                         {(() => {
-                          const phaseLdRecord = (phase.delayAnalytics || []).find(
-                            (r: any) => (r.ldPercentage || 0) > 0 || (r.ldAmount || 0) > 0
+                          const activePhaseLdRecord = (phase.delayAnalytics || []).find(
+                            (r: any) =>
+                              (r.ldApplied || r.requestStatus === "APPROVED_WITH_LD") &&
+                              r.requestStatus !== "WAIVED" &&
+                              r.requestStatus !== "REJECTED" &&
+                              ((r.ldPercentage || 0) > 0 || (r.ldAmount || 0) > 0)
                           );
 
-                          const ldRatePct = phaseLdRecord?.ldPercentage ?? phase.customLdPercentage ?? 0;
-                          const basisStr = (phaseLdRecord?.ldCalculationBasis || phase.ldCalculationBasis) === "PHASE_VALUE" ? "Phase Value" : "Total Contract Value";
-                          const currentProj = projects.find((p) => p.id === selectedProjectId);
-                          const projContractVal = currentProj?.contractValue || 0;
-                          const baseAmount = (phaseLdRecord?.ldCalculationBasis || phase.ldCalculationBasis) === "PHASE_VALUE" && (phaseLdRecord?.phaseValue || phase.phaseValue)
-                            ? (phaseLdRecord?.phaseValue || phase.phaseValue || 0)
-                            : projContractVal;
+                          const isLdExplicitlyDisabled = phase.customLdPercentage === 0;
 
+                          const ldRatePct = isLdExplicitlyDisabled
+                            ? 0
+                            : typeof phase.customLdPercentage === "number" && phase.customLdPercentage > 0
+                            ? phase.customLdPercentage
+                            : activePhaseLdRecord?.ldPercentage ?? 0;
+
+                          const basisKey = phase.ldCalculationBasis || activePhaseLdRecord?.ldCalculationBasis || "TOTAL_CONTRACT_VALUE";
+                          const isPhaseBasis = basisKey === "PHASE_VALUE" || basisKey === "MILESTONE_VALUE";
+                          const basisStr = isPhaseBasis ? "Phase Milestone Allocation" : "Total Contract Value";
+                          
+                          const projContractVal = proj.contractValue || 0;
+                          const calculatedPhaseVal = phase.phaseValue || activePhaseLdRecord?.phaseValue || (phase.milestones ? phase.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0) : 0);
+                          
+                          const baseAmount = isPhaseBasis && calculatedPhaseVal > 0 ? calculatedPhaseVal : projContractVal;
                           const perWeekRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * ldRatePct) / 100 : 0;
+                          const isProjectWideScope = activePhaseLdRecord?.scope === "ENTIRE_PROJECT";
 
-                          const plannedEndMs = phase.plannedEnd ? new Date(phase.plannedEnd).getTime() : 0;
-                          const actualOrToday = phase.actualEnd ? new Date(phase.actualEnd).getTime() : new Date().getTime();
-                          const delayDays = plannedEndMs && actualOrToday > plannedEndMs ? Math.ceil((actualOrToday - plannedEndMs) / (1000 * 60 * 60 * 24)) : 0;
-                          const delayWeeks = Math.ceil(delayDays / 7);
+                          const totalImposedAmount = activePhaseLdRecord?.ldAmount && activePhaseLdRecord.ldAmount > 0
+                            ? activePhaseLdRecord.ldAmount
+                            : 0;
 
-                          const phaseImposedLd = phaseLdRecord?.ldAmount && phaseLdRecord.ldAmount > 0
-                            ? phaseLdRecord.ldAmount
-                            : delayWeeks * perWeekRate;
-
-                          if (ldRatePct === 0 && !phaseLdRecord) {
+                          if (ldRatePct === 0) {
                             return (
                               <div className="mx-3.5 my-1.5 p-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex items-center justify-between font-sans">
                                 <div className="flex items-center gap-2">
                                   <ShieldAlert className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span><strong className="text-slate-800">LD Rate Policy:</strong> No custom Liquidated Damages imposed by Nodal/Admin for this phase yet.</span>
+                                  <span><strong className="text-slate-800">LD Policy:</strong> No Liquidated Damages imposed for this phase.</span>
                                 </div>
                                 <span className="text-[10px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded font-mono">
                                   No LD Imposed
@@ -372,30 +423,35 @@ export default function MilestonesPage() {
                           }
 
                           return (
-                            <div className="mx-3.5 my-1.5 p-2.5 bg-amber-50/70 border border-amber-200 rounded-lg text-[11px] text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
-                                <div>
-                                  <span className="font-bold text-amber-900">Imposed LD Rate Policy:</span>{" "}
-                                  <span className="font-mono font-semibold">{ldRatePct}% / week ({basisStr}: ₹{baseAmount.toLocaleString("en-IN")})</span>
-                                  {perWeekRate > 0 && (
-                                    <span className="text-[10px] text-amber-800 ml-1.5 font-mono">
-                                      (₹{perWeekRate.toLocaleString("en-IN")}/week penalty)
+                            <div className="mx-3.5 my-1.5 p-2.5 bg-rose-50/80 border border-rose-200 rounded-lg text-[11px] text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                              <div className="flex items-start sm:items-center gap-2">
+                                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
+                                <div className="space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded border ${
+                                      isProjectWideScope 
+                                        ? "bg-purple-100 text-purple-900 border-purple-300"
+                                        : "bg-indigo-100 text-indigo-900 border-indigo-300"
+                                    }`}>
+                                      {isProjectWideScope ? "Project-Wide LD" : `Phase-Wise LD (#${phase.sequenceOrder})`}
                                     </span>
-                                  )}
+                                    <span className="font-bold text-rose-900">
+                                      Rate: {ldRatePct}% / week
+                                    </span>
+                                    <span className="text-rose-700 font-medium">
+                                      on {basisStr} (₹{baseAmount.toLocaleString("en-IN")})
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-rose-800 font-mono flex items-center gap-3">
+                                    <span>Weekly Cost: <strong>₹{perWeekRate.toLocaleString("en-IN")}/week</strong></span>
+                                  </div>
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-3">
-                                {delayDays > 0 && phaseImposedLd > 0 ? (
-                                  <span className="text-[10px] bg-rose-100 text-rose-900 font-extrabold px-2.5 py-0.5 rounded border border-rose-300 font-mono">
-                                    Delayed: {delayDays}d ({delayWeeks} wk{delayWeeks > 1 ? "s" : ""}) → Phase Imposed LD: ₹{phaseImposedLd.toLocaleString("en-IN")}
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] bg-emerald-100 text-emerald-900 font-extrabold px-2.5 py-0.5 rounded border border-emerald-300 font-mono">
-                                    On Schedule (₹0 LD Imposed)
-                                  </span>
-                                )}
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-[11px] bg-rose-600 text-white font-extrabold px-3 py-1 rounded-md shadow-2xs font-mono">
+                                  Total Imposed LD: ₹{totalImposedAmount.toLocaleString("en-IN")}
+                                </span>
                               </div>
                             </div>
                           );

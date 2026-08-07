@@ -114,12 +114,18 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       project.wbsStatus === "AGREED_AND_LOCKED"
   );
   const bothPartiesAgreed = contractorHasSigned && nodalHasApproved;
-  const allDelayRecords = [
-    ...(project.delayAnalytics || []),
-    ...(project.phases || []).flatMap((p: any) => p.delayAnalytics || []),
-  ];
+  const delayRecordsMap = new Map<string, any>();
+  (project.delayAnalytics || []).forEach((r: any) => {
+    if (r.id) delayRecordsMap.set(r.id, r);
+  });
+  (project.phases || []).forEach((p: any) => {
+    (p.delayAnalytics || []).forEach((r: any) => {
+      if (r.id) delayRecordsMap.set(r.id, r);
+    });
+  });
+  const allDelayRecords = Array.from(delayRecordsMap.values());
   const totalLdAmount = allDelayRecords.reduce(
-    (sum: number, r: any) => sum + (r.ldAmount || 0),
+    (sum: number, r: any) => (r.ldApplied ? sum + (r.ldAmount || 0) : sum),
     0
   );
   const additionalEotDays = allDelayRecords.reduce(

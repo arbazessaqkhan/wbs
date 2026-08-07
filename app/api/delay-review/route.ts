@@ -380,29 +380,59 @@ export async function POST(req: NextRequest) {
 
     if (actionType === "LD_IMPOSITION") {
       classification = "CONTRACTOR_DELAY_LD_IMPOSED";
-      ldApplied = true;
 
       let baseValue = project.contractValue || 0;
-      if (scope === "SPECIFIC_PHASE" && phaseId && ldCalculationBasis === "PHASE_VALUE") {
-        const targetPhase = await db.phase.findUnique({ where: { id: phaseId }, select: { phaseValue: true } });
-        if (targetPhase?.phaseValue && targetPhase.phaseValue > 0) {
+      let targetPlannedEnd: Date | null = null;
+
+      if (scope === "SPECIFIC_PHASE" && phaseId) {
+        const targetPhase = await db.phase.findUnique({ where: { id: phaseId }, select: { phaseValue: true, plannedEnd: true } });
+        if (targetPhase?.phaseValue && targetPhase.phaseValue > 0 && ldCalculationBasis === "PHASE_VALUE") {
           baseValue = targetPhase.phaseValue;
+        }
+        if (targetPhase?.plannedEnd) {
+          targetPlannedEnd = new Date(targetPhase.plannedEnd);
+        }
+      } else {
+        // ENTIRE_PROJECT scope: calculate based on total project contractValue and last phase plannedEnd
+        const projectPhases = await db.phase.findMany({
+          where: { projectId },
+          orderBy: { sequenceOrder: "asc" },
+          select: { plannedEnd: true }
+        });
+        const lastPhase = projectPhases.length > 0 ? projectPhases[projectPhases.length - 1] : null;
+        if (lastPhase?.plannedEnd) {
+          targetPlannedEnd = new Date(lastPhase.plannedEnd);
         }
       }
 
-      if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
-        computedLdAmount = parseFloat(String(customLdAmount));
-      } else if (parsedLdPct > 0) {
-        computedLdAmount = (baseValue * parsedLdPct) / 100;
-      }
+      const now = new Date();
+      const isPastTargetDate = targetPlannedEnd ? now.getTime() > targetPlannedEnd.getTime() : false;
 
-      if (phaseId && scope === "SPECIFIC_PHASE") {
-        try {
-          await db.phase.update({
-            where: { id: phaseId },
-            data: { status: "LD_APPLICABLE" },
-          });
-        } catch (_) { }
+      if (isPastTargetDate) {
+        const diffMs = now.getTime() - (targetPlannedEnd ? targetPlannedEnd.getTime() : now.getTime());
+        const delayDays = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+        const delayWeeks = Math.max(1, Math.ceil(delayDays / 7));
+
+        if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
+          computedLdAmount = parseFloat(String(customLdAmount));
+        } else if (parsedLdPct > 0) {
+          const perWeekRate = (baseValue * parsedLdPct) / 100;
+          computedLdAmount = delayWeeks * perWeekRate;
+        }
+        ldApplied = true;
+
+        if (phaseId && scope === "SPECIFIC_PHASE") {
+          try {
+            await db.phase.update({
+              where: { id: phaseId },
+              data: { status: "LD_APPLICABLE" },
+            });
+          } catch (_) { }
+        }
+      } else {
+        // Target date not yet exceeded: configure policy rate exposure, applied amount = 0, but ldApplied = true (active policy!)
+        computedLdAmount = 0;
+        ldApplied = true;
       }
     } else if (actionType === "JKSPDC_DELAY_EOT" || isForceMajeureEvent || actionType === "ADMIN_DIRECT_EOT") {
       classification = isForceMajeureEvent
@@ -504,7 +534,7 @@ export async function POST(req: NextRequest) {
       extensionDaysGranted: grantedExtensionDays,
       approvedByNodal: user?.role === "NODAL_OFFICER" || user?.role === "ADMIN",
       requestedBy: requestedBy || "ADMIN",
-      requestStatus: ldApplied ? "APPROVED_WITH_LD" : "APPROVED_WITHOUT_LD",
+      requestStatus: actionType === "LD_IMPOSITION" ? "APPROVED_WITH_LD" : ldApplied ? "APPROVED_WITH_LD" : "APPROVED_WITHOUT_LD",
       ldCalculationBasis: ldCalculationBasis || "TOTAL_CONTRACT_VALUE",
       phaseValue: parseFloat(String(phaseValue || 0)) || 0,
       isForceMajeure: isForceMajeureEvent,

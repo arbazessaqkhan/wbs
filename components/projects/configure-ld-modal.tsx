@@ -39,13 +39,17 @@ export function ConfigureLdModal({
     if (phase) {
       setLdPercentage(phase.customLdPercentage ? String(phase.customLdPercentage) : "0.5");
       setLdCalculationBasis(phase.ldCalculationBasis || "TOTAL_CONTRACT_VALUE");
-      setPhaseValue(phase.phaseValue ? String(phase.phaseValue) : "");
 
       const initialM: Record<string, string> = {};
+      let mSum = 0;
       (phase.milestones || []).forEach((m: any) => {
         initialM[m.id] = m.amount ? String(m.amount) : "";
+        if (m.amount) mSum += m.amount;
       });
       setMilestoneAmounts(initialM);
+
+      const valStr = phase.phaseValue ? String(phase.phaseValue) : mSum > 0 ? String(mSum) : "";
+      setPhaseValue(valStr);
     }
   }, [phase]);
 
@@ -58,12 +62,12 @@ export function ConfigureLdModal({
     return sum + (parseFloat(val || "0") || 0);
   }, 0);
 
+  const effectivePhaseValue = currentPhaseVal > 0 ? currentPhaseVal : totalMilestonesSum;
+
   // Compute calculated weekly penalty preview
   const effectiveBase =
-    ldCalculationBasis === "PHASE_VALUE" && currentPhaseVal > 0
-      ? currentPhaseVal
-      : ldCalculationBasis === "MILESTONE_VALUE" && totalMilestonesSum > 0
-      ? totalMilestonesSum
+    (ldCalculationBasis === "PHASE_VALUE" || ldCalculationBasis === "MILESTONE_VALUE") && effectivePhaseValue > 0
+      ? effectivePhaseValue
       : contractValue;
 
   const pctNum = parseFloat(ldPercentage || "0") || 0;
@@ -74,14 +78,16 @@ export function ConfigureLdModal({
     setLoading(true);
 
     try {
-      // 1. Update Phase LD settings & Phase Value
+      // 1. Update Phase LD settings & Phase Value (auto-fill from sub-stages sum if phaseValue is 0)
+      const finalPhaseValue = effectivePhaseValue > 0 ? effectivePhaseValue : null;
+
       const phaseRes = await fetch(`/api/projects/${projectId}/phases/${phase.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customLdPercentage: parseFloat(ldPercentage) || 0,
           ldCalculationBasis,
-          phaseValue: currentPhaseVal > 0 ? currentPhaseVal : null,
+          phaseValue: finalPhaseValue,
         }),
       });
 
@@ -166,22 +172,22 @@ export function ConfigureLdModal({
             <label className="text-[11px] font-bold text-[#0d253d] uppercase tracking-wider block">
               1. Select LD Calculation Basis
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setLdCalculationBasis("TOTAL_CONTRACT_VALUE")}
-                className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                   ldCalculationBasis === "TOTAL_CONTRACT_VALUE"
                     ? "bg-rose-50 border-rose-500 ring-2 ring-rose-500/20 text-rose-950"
                     : "bg-slate-50 border-[#e3e8ee] hover:bg-white text-slate-700"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <Building2 className="w-3.5 h-3.5 text-rose-600" />
-                  {ldCalculationBasis === "TOTAL_CONTRACT_VALUE" && <Check className="w-3.5 h-3.5 text-rose-600" />}
+                  <Building2 className="w-4 h-4 text-rose-600" />
+                  {ldCalculationBasis === "TOTAL_CONTRACT_VALUE" && <Check className="w-4 h-4 text-rose-600" />}
                 </div>
-                <div className="mt-1.5">
-                  <div className="text-[11px] font-bold">Total Contract Value</div>
+                <div className="mt-2">
+                  <div className="text-xs font-bold">Total Contract Value</div>
                   <div className="text-[10px] text-slate-500 font-mono">₹{contractValue.toLocaleString("en-IN")}</div>
                 </div>
               </button>
@@ -189,41 +195,22 @@ export function ConfigureLdModal({
               <button
                 type="button"
                 onClick={() => setLdCalculationBasis("PHASE_VALUE")}
-                className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  ldCalculationBasis === "PHASE_VALUE"
+                className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                  ldCalculationBasis === "PHASE_VALUE" || ldCalculationBasis === "MILESTONE_VALUE"
                     ? "bg-rose-50 border-rose-500 ring-2 ring-rose-500/20 text-rose-950"
                     : "bg-slate-50 border-[#e3e8ee] hover:bg-white text-slate-700"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <Layers className="w-3.5 h-3.5 text-rose-600" />
-                  {ldCalculationBasis === "PHASE_VALUE" && <Check className="w-3.5 h-3.5 text-rose-600" />}
+                  <Layers className="w-4 h-4 text-rose-600" />
+                  {(ldCalculationBasis === "PHASE_VALUE" || ldCalculationBasis === "MILESTONE_VALUE") && (
+                    <Check className="w-4 h-4 text-rose-600" />
+                  )}
                 </div>
-                <div className="mt-1.5">
-                  <div className="text-[11px] font-bold">Phase Cost Allocation</div>
+                <div className="mt-2">
+                  <div className="text-xs font-bold">Phase Milestone Allocation</div>
                   <div className="text-[10px] text-slate-500 font-mono">
-                    {currentPhaseVal > 0 ? `₹${currentPhaseVal.toLocaleString("en-IN")}` : "Set Phase Value"}
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setLdCalculationBasis("MILESTONE_VALUE")}
-                className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  ldCalculationBasis === "MILESTONE_VALUE"
-                    ? "bg-rose-50 border-rose-500 ring-2 ring-rose-500/20 text-rose-950"
-                    : "bg-slate-50 border-[#e3e8ee] hover:bg-white text-slate-700"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <DollarSign className="w-3.5 h-3.5 text-rose-600" />
-                  {ldCalculationBasis === "MILESTONE_VALUE" && <Check className="w-3.5 h-3.5 text-rose-600" />}
-                </div>
-                <div className="mt-1.5">
-                  <div className="text-[11px] font-bold">Sub-Stage Milestone</div>
-                  <div className="text-[10px] text-slate-500 font-mono">
-                    {totalMilestonesSum > 0 ? `₹${totalMilestonesSum.toLocaleString("en-IN")}` : "Set Step Values"}
+                    {effectivePhaseValue > 0 ? `₹${effectivePhaseValue.toLocaleString("en-IN")}` : "Set Phase Value"}
                   </div>
                 </div>
               </button>
@@ -237,18 +224,23 @@ export function ConfigureLdModal({
                 2. Imposed LD Rate (% per week delay)
               </label>
               <div className="flex items-center gap-1">
-                {["0.1", "0.5", "1.0", "2.5"].map((pct) => (
+                {[
+                  { label: "0% (No LD)", val: "0" },
+                  { label: "0.5%", val: "0.5" },
+                  { label: "1.0%", val: "1.0" },
+                  { label: "2.5%", val: "2.5" },
+                ].map((item) => (
                   <button
-                    key={pct}
+                    key={item.val}
                     type="button"
-                    onClick={() => setLdPercentage(pct)}
+                    onClick={() => setLdPercentage(item.val)}
                     className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                      ldPercentage === pct
+                      ldPercentage === item.val
                         ? "bg-[#533afd] text-white"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                     }`}
                   >
-                    {pct}%
+                    {item.label}
                   </button>
                 ))}
               </div>
@@ -262,7 +254,7 @@ export function ConfigureLdModal({
                 max="10"
                 value={ldPercentage}
                 onChange={(e) => setLdPercentage(e.target.value)}
-                placeholder="e.g. 0.5"
+                placeholder="e.g. 0 or 0.5"
                 className="w-full bg-[#f8fafc] border border-[#a8c3de] rounded-xl px-3 py-2 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
               />
               <span className="absolute right-3 top-2 text-[11px] text-slate-400 font-mono font-bold">% / week</span>
@@ -281,42 +273,28 @@ export function ConfigureLdModal({
               </span>
             </div>
 
-            {/* Phase Payment Allocation */}
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-700 block">
-                Phase Cost Allocation (₹)
-              </label>
-              <div className="flex items-center gap-2.5">
-                <div className="relative flex-1">
-                  <span className="absolute left-3 top-2 text-xs text-slate-400 font-mono">₹</span>
-                  <input
-                    type="number"
-                    value={phaseValue}
-                    onChange={(e) => setPhaseValue(e.target.value)}
-                    placeholder="Enter allocated phase cost (e.g. 25000)"
-                    className="w-full bg-white border border-[#a8c3de] rounded-xl pl-7 pr-3 py-1.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
-                  />
-                </div>
-                {currentPhaseVal > 0 && (
-                  <span className="text-[11px] font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-1 rounded-lg">
-                    {phasePctOfContract}% of Contract
-                  </span>
-                )}
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="font-semibold text-slate-700">Target Phase Allocation Value (₹):</span>
+              <div className="relative w-40">
+                <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-mono">₹</span>
+                <input
+                  type="number"
+                  value={phaseValue}
+                  onChange={(e) => setPhaseValue(e.target.value)}
+                  placeholder="Phase Value ₹"
+                  className="w-full bg-white border border-[#a8c3de] rounded-lg pl-6 pr-2 py-1.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
+                />
               </div>
             </div>
 
-            {/* Sub-stage Milestone Payment Allocations */}
-            {(phase.milestones || []).length > 0 && (
-              <div className="space-y-1.5 pt-1.5 border-t border-slate-200">
-                <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block">
-                  Sub-Stage Milestone Payment Allocations (₹)
-                </label>
-
-                <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-                  {(phase.milestones || []).map((m: any) => (
-                    <div key={m.id} className="flex items-center justify-between gap-2.5 bg-white p-2 rounded-lg border border-slate-200">
-                      <span className="text-[11px] font-semibold text-slate-800 truncate flex-1">
-                        └ {m.title}
+            {phase.milestones && phase.milestones.length > 0 && (
+              <div className="pt-2 border-t border-[#e3e8ee] space-y-2">
+                <span className="text-[10px] font-extrabold uppercase text-[#64748d]">Sub-Stage Milestone Allocation:</span>
+                <div className="space-y-1.5">
+                  {phase.milestones.map((m: any) => (
+                    <div key={m.id} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-700 truncate font-medium max-w-[200px]" title={m.title}>
+                        {m.title}
                       </span>
                       <div className="relative w-32">
                         <span className="absolute left-2 top-1 text-[10px] text-slate-400 font-mono">₹</span>
@@ -333,12 +311,6 @@ export function ConfigureLdModal({
                     </div>
                   ))}
                 </div>
-
-                {totalMilestonesSum > 0 && (
-                  <div className="text-right text-[10px] font-mono font-bold text-slate-600 pt-0.5">
-                    Sub-Stages Total: ₹{totalMilestonesSum.toLocaleString("en-IN")}
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -348,14 +320,16 @@ export function ConfigureLdModal({
             <div>
               <span className="font-bold block text-rose-900 text-[11px]">Per-Week Penalty Exposure:</span>
               <span className="text-[10px] text-rose-800">
-                {pctNum}% / week on {ldCalculationBasis} (₹{effectiveBase.toLocaleString("en-IN")})
+                {pctNum > 0 ? `${pctNum}% / week on ${ldCalculationBasis} (₹${effectiveBase.toLocaleString("en-IN")})` : "No LD Imposed (0% Penalty)"}
               </span>
             </div>
             <div className="text-right">
               <span className="text-xs font-extrabold text-rose-700 block">
-                ₹{computedWeeklyPenalty.toLocaleString("en-IN")} / week
+                {pctNum > 0 ? `₹${computedWeeklyPenalty.toLocaleString("en-IN")} / week` : "₹0 / week"}
               </span>
-              <span className="text-[9px] text-rose-600">Auto-applies if delayed past end date</span>
+              <span className="text-[9px] text-rose-600">
+                {pctNum > 0 ? "Auto-applies if delayed past end date" : "Phase marked without LD imposition"}
+              </span>
             </div>
           </div>
 
@@ -374,31 +348,44 @@ export function ConfigureLdModal({
           </div>
 
           {/* Modal Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#e3e8ee] shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#e3e8ee] shrink-0">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              onClick={() => {
+                setLdPercentage("0");
+              }}
+              className="px-3 py-2 bg-slate-200 hover:bg-rose-100 hover:text-rose-800 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer border border-slate-300"
+              title="Set LD percentage to 0% (No LD Imposed)"
             >
-              Cancel
+              Turn Off LD (Set No LD)
             </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-5 py-2 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Save LD Policy & Payments</span>
-                </>
-              )}
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading}
+                className="px-5 py-2 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Save LD Policy & Payments</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>

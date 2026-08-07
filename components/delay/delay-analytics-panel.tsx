@@ -62,6 +62,7 @@ export function DelayAnalyticsPanel({
 
   const [ldCalculationBasis, setLdCalculationBasis] = useState<"TOTAL_CONTRACT_VALUE" | "PHASE_VALUE">("TOTAL_CONTRACT_VALUE");
   const [phaseValue, setPhaseValue] = useState<string>("");
+  const [customProjectLdRate, setCustomProjectLdRate] = useState<string>("0.5");
 
   // Contractor EOT Request fields
   const [contractorDocUrl, setContractorDocUrl] = useState<string>("");
@@ -178,6 +179,48 @@ export function DelayAnalyticsPanel({
     }
   };
 
+  const handleTurnOffLd = async (phaseId: string) => {
+    if (!confirm("Are you sure you want to turn off Liquidated Damages (LD) for this phase?")) return;
+    setLoading(true);
+    try {
+      const phaseRes = await fetch(`/api/projects/${projectId}/phases/${phaseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customLdPercentage: 0 }),
+      });
+      if (!phaseRes.ok) {
+        const err = await phaseRes.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to update phase");
+      }
+
+      const activeRecord = auditRecords.find(
+        (r) => (r.phaseId === phaseId || r.phase?.id === phaseId) && r.ldApplied && r.requestStatus !== "WAIVED"
+      );
+      if (activeRecord) {
+        await fetch("/api/delay-review", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId,
+            actionType: "ADMIN_DECISION_ON_EOT_OR_LD",
+            recordId: activeRecord.id,
+            requestStatus: "WAIVED",
+            adminDecisionRemarks: "LD turned off by administrator",
+          }),
+        });
+      }
+
+      setSuccessMsg("Liquidated Damages (LD) turned off for this phase.");
+      fetchPhases();
+      fetchAuditRecords();
+      if (onSuccess) onSuccess();
+    } catch (err: any) {
+      alert("Error turning off LD: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleAdminDecision = async (recordId: string, decisionStatus: string, adminRemarks: string) => {
     setLoading(true);
     try {
@@ -262,6 +305,163 @@ export function DelayAnalyticsPanel({
           </span>
         </div>
       </div>
+
+      {/* 1. PROJECT-WIDE LD POLICY (1-CLICK OVERALL PROJECT LD CONTROL FOR ADMIN / NODAL OFFICER) */}
+      {isNodalOrAdmin && (() => {
+        const activeProjectLdRec = (auditRecords || []).find(
+          (r: any) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId) && (r.ldPercentage || 0) > 0 && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
+        );
+        const lastPhase = phases && phases.length > 0 ? phases[phases.length - 1] : null;
+        const projectEndDateStr = lastPhase?.plannedEnd ? format(new Date(lastPhase.plannedEnd), "MMM dd, yyyy") : "N/A";
+        const projectLdRate = activeProjectLdRec?.ldPercentage || 0;
+        const projectWeeklyCost = projectLdRate > 0 && contractValue > 0 ? (contractValue * projectLdRate) / 100 : 0;
+
+        const handleProjectLdPreset = async (pct: number) => {
+          if (!confirm(`Apply ${pct}% / week Project-Wide LD on Total Contract Value (₹${contractValue.toLocaleString("en-IN")})?`)) return;
+          setLoading(true);
+          try {
+            await fetch("/api/delay-review", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                projectId,
+                actionType: "LD_IMPOSITION",
+                scope: "ENTIRE_PROJECT",
+                ldPercentage: pct,
+                ldAmount: 0,
+                reason: `1-Click Imposed ${pct}% Project-Wide LD on Total Contract Value (₹${contractValue.toLocaleString("en-IN")})`,
+                ldCalculationBasis: "TOTAL_CONTRACT_VALUE",
+                requestedBy: userRole,
+              }),
+            });
+            setSuccessMsg(`✅ ${pct}% Project-Wide LD successfully imposed on Total Contract Value.`);
+            fetchAuditRecords();
+            if (onSuccess) onSuccess();
+          } catch (err: any) {
+            alert("Error: " + err.message);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        const handleTurnOffProjectLd = async () => {
+          if (!confirm("Are you sure you want to turn off Project-Wide LD?")) return;
+          const activeProjectLdRecs = (auditRecords || []).filter(
+            (r: any) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId) && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
+          );
+          if (activeProjectLdRecs.length === 0) return;
+
+          setLoading(true);
+          try {
+            await Promise.all(
+              activeProjectLdRecs.map((rec: any) =>
+                fetch("/api/delay-review", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    projectId,
+                    actionType: "ADMIN_DECISION_ON_EOT_OR_LD",
+                    recordId: rec.id,
+                    requestStatus: "WAIVED",
+                    adminDecisionRemarks: "Project-Wide LD turned off by administrator",
+                  }),
+                })
+              )
+            );
+            setSuccessMsg("Liquidated Damages (LD) turned off for entire project.");
+            fetchAuditRecords();
+            if (onSuccess) onSuccess();
+          } catch (err: any) {
+            alert("Error turning off Project LD: " + err.message);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        return (
+          <div className="p-4 bg-purple-50/70 border border-purple-200 rounded-xl space-y-3 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-200/80 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-purple-700 shrink-0" />
+                <div>
+                  <h4 className="text-xs font-bold text-purple-950 uppercase tracking-wider">
+                    Project-Wide LD Imposition Policy
+                  </h4>
+                  <p className="text-[11px] text-purple-800">
+                    Configure weekly LD rate on Total Contract Value (₹{contractValue.toLocaleString("en-IN")}) when overall project completion date ({projectEndDateStr}) is exceeded.
+                  </p>
+                </div>
+              </div>
+              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border self-start sm:self-auto font-mono ${
+                projectLdRate > 0
+                  ? "bg-purple-600 text-white border-purple-700"
+                  : "bg-purple-100 text-purple-900 border-purple-300"
+              }`}>
+                {projectLdRate > 0 ? `Active: ${projectLdRate}% / wk (₹${projectWeeklyCost.toLocaleString("en-IN")}/wk)` : "No Project-Wide LD Configured"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="text-[11px] font-bold text-purple-950">Imposed LD % / week:</label>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    max="100"
+                    value={customProjectLdRate}
+                    onChange={(e) => setCustomProjectLdRate(e.target.value)}
+                    placeholder="e.g. 0.5"
+                    className="w-24 px-2.5 py-1 bg-white border border-purple-300 rounded-lg text-xs font-bold text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-500 font-mono shadow-2xs"
+                  />
+                  <span className="text-xs font-bold text-purple-900">% / week</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = parseFloat(customProjectLdRate);
+                    if (!isNaN(val) && val >= 0) handleProjectLdPreset(val);
+                    else alert("Please enter a valid percentage rate.");
+                  }}
+                  disabled={loading}
+                  className="px-3.5 py-1 bg-purple-700 hover:bg-purple-800 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                >
+                  Impose Project LD
+                </button>
+
+                <div className="flex items-center gap-1 ml-2 flex-wrap">
+                  <span className="text-[10px] font-semibold text-purple-700">Quick Presets:</span>
+                  {[0.25, 0.5, 0.75, 1.0, 1.5, 2.0].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setCustomProjectLdRate(String(preset));
+                      }}
+                      className="px-2 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-900 text-[10px] font-mono font-bold rounded border border-purple-200 transition-colors cursor-pointer"
+                    >
+                      {preset}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {projectLdRate > 0 && (
+                <button
+                  type="button"
+                  onClick={handleTurnOffProjectLd}
+                  disabled={loading}
+                  className="px-3 py-1 bg-slate-200 text-slate-800 hover:bg-slate-300 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Turn Off Project LD
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 1. PENDING CONTRACTOR REQUESTS & DISPUTES REVIEW CARD (FOR ADMIN / NODAL OFFICERS) */}
       {isNodalOrAdmin && auditRecords.some((r) => r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW") && (
@@ -377,39 +577,52 @@ export function DelayAnalyticsPanel({
                 <tbody className="divide-y divide-[#e3e8ee]">
                   {phases.map((p) => {
                     const isOverdue = p.plannedEnd && new Date(p.plannedEnd) < new Date() && p.status !== "COMPLETED" && p.status !== "APPROVED";
-                    const displayLdPct = p.customLdPercentage || 0;
-                    const basis = p.ldCalculationBasis || "TOTAL_CONTRACT_VALUE";
-                    const val = basis === "PHASE_VALUE" && p.phaseValue ? p.phaseValue : contractValue;
-                    const computedLdVal = (val * displayLdPct) / 100;
+                    const activeLdRec = (auditRecords || []).find(
+                      (r: any) => (r.phaseId === p.id || r.phase?.id === p.id) && (r.ldPercentage || 0) > 0 && r.ldApplied && r.requestStatus !== "WAIVED"
+                    );
+                    const displayLdPct = activeLdRec?.ldPercentage ?? p.customLdPercentage ?? 0;
+                    const basis = activeLdRec?.ldCalculationBasis || p.ldCalculationBasis || "TOTAL_CONTRACT_VALUE";
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50 transition-colors">
                         <td className="p-2.5 font-bold text-[#0d253d]">#{p.sequenceOrder}</td>
                         <td className="p-2.5 font-semibold text-[#0d253d]">{p.title}</td>
-                        <td className="p-2.5 font-mono text-slate-700">
-                          {p.phaseValue ? `₹${p.phaseValue.toLocaleString("en-IN")}` : "—"}
+                        <td className="p-2.5 font-mono text-slate-700 font-bold">
+                          {p.phaseValue
+                            ? `₹${p.phaseValue.toLocaleString("en-IN")}`
+                            : p.milestones && p.milestones.length > 0 && p.milestones.some((m: any) => m.amount)
+                            ? `₹${p.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0).toLocaleString("en-IN")}`
+                            : "—"}
                         </td>
                         <td className="p-2.5 font-mono text-[#64748d]">
                           {p.plannedEnd ? format(new Date(p.plannedEnd), "MMM dd, yyyy") : "N/A"}
                         </td>
                         <td className="p-2.5">
-                          {isOverdue ? (
-                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200">
-                              DELAYED / LD APPLICABLE
+                          {isOverdue || p.status === "LD_APPLICABLE" || p.status === "DELAYED" ? (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-mono">
+                              BEHIND SCHEDULE
                             </span>
                           ) : (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {p.status}
+                              {(p.status || "PENDING").replace(/_/g, " ")}
                             </span>
                           )}
                         </td>
-                        <td className="p-2.5 font-mono font-bold text-rose-700">
-                          {displayLdPct > 0 ? `${displayLdPct}%` : "Default"}
+                        <td className="p-2.5">
+                          {displayLdPct > 0 ? (
+                            <span className="text-[11px] font-mono font-extrabold px-2.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
+                              {displayLdPct}% / wk
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                              No LD Imposed
+                            </span>
+                          )}
                         </td>
                         <td className="p-2.5 font-semibold text-[#64748d]">
-                          {basis === "PHASE_VALUE" ? (
+                          {basis === "PHASE_VALUE" || basis === "MILESTONE_VALUE" ? (
                             <span className="text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold border border-indigo-200">
-                              Phase Value (₹{(p.phaseValue || 0).toLocaleString("en-IN")})
+                              Phase Milestone Allocation (₹{(p.phaseValue || 0).toLocaleString("en-IN")})
                             </span>
                           ) : (
                             <span className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-semibold">
@@ -419,12 +632,23 @@ export function DelayAnalyticsPanel({
                         </td>
                         <td className="p-2.5 text-right">
                           {isNodalOrAdmin && (
-                            <button
-                              onClick={() => setConfiguringPhase(p)}
-                              className="px-2.5 py-1 bg-[#533afd] text-white rounded text-[10px] font-bold hover:bg-[#4434d4] transition-all cursor-pointer shadow-xs"
-                            >
-                              Configure / Impose Phase LD
-                            </button>
+                            <div className="flex items-center gap-1.5 justify-end">
+                              <button
+                                onClick={() => setConfiguringPhase(p)}
+                                className="px-2.5 py-1 bg-[#533afd] text-white rounded text-[10px] font-bold hover:bg-[#4434d4] transition-all cursor-pointer shadow-xs"
+                              >
+                                {displayLdPct > 0 ? "Edit / Impose LD" : "Configure / Impose LD"}
+                              </button>
+                              {displayLdPct > 0 && (
+                                <button
+                                  onClick={() => handleTurnOffLd(p.id)}
+                                  className="px-2 py-1 bg-slate-200 text-slate-700 hover:bg-rose-100 hover:text-rose-800 rounded text-[10px] font-bold transition-all cursor-pointer border border-slate-300"
+                                  title="Turn off / Remove LD for this phase"
+                                >
+                                  Turn Off LD
+                                </button>
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -793,64 +1017,72 @@ export function DelayAnalyticsPanel({
                 <thead className="bg-[#f8fafc] text-[#64748d] font-bold border-b border-[#e3e8ee]">
                   <tr>
                     <th className="p-2.5">Date</th>
-                    <th className="p-2.5">Scope</th>
-                    <th className="p-2.5">Classification</th>
-                    <th className="p-2.5">LD %</th>
-                    <th className="p-2.5">LD Amount</th>
+                    <th className="p-2.5">Imposition Scope</th>
+                    <th className="p-2.5">Rate (% / wk)</th>
+                    <th className="p-2.5">Weekly Cost</th>
+                    <th className="p-2.5">Basis</th>
+                    <th className="p-2.5">Applied Total LD</th>
                     <th className="p-2.5">Extension (EOT)</th>
-                    <th className="p-2.5">Reason & Contractor Response</th>
-                    <th className="p-2.5 text-right">Review / Actions</th>
+                    <th className="p-2.5">Reason / Justification</th>
+                    <th className="p-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e3e8ee]">
-                  {auditRecords.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="p-2.5 font-mono text-[11px] text-[#64748d]">
-                        {format(new Date(r.createdAt), "MMM dd, yyyy")}
-                      </td>
-                      <td className="p-2.5 font-semibold text-[#0d253d]">
-                        {r.scope === "ENTIRE_PROJECT" ? (
-                          <span className="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
-                            Entire Project
-                          </span>
-                        ) : (
-                          <span className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-semibold">
-                            {r.phase?.title ? `Phase #${r.phase.sequenceOrder}` : "Phase Specific"}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-2.5">
-                        <span
-                          className={`text-[9px] font-extrabold px-2 py-0.5 rounded border uppercase ${
-                            r.ldApplied
-                              ? "bg-rose-50 text-rose-700 border-rose-200"
-                              : r.classification?.includes("FORCE_MAJEURE")
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-blue-50 text-blue-700 border-blue-200"
-                          }`}
-                        >
-                          {r.classification?.replace(/_/g, " ")}
-                        </span>
-                      </td>
-                      <td className="p-2.5 font-mono font-bold text-rose-700">
-                        {r.ldPercentage > 0 ? `${r.ldPercentage}%` : "—"}
-                      </td>
-                      <td className="p-2.5 font-mono font-bold text-rose-700">
-                        {r.ldAmount > 0 ? `₹${r.ldAmount.toLocaleString("en-IN")}` : "—"}
-                      </td>
-                      <td className="p-2.5 font-mono font-bold text-emerald-700">
-                        {r.extensionDaysGranted > 0 ? `+${r.extensionDaysGranted} Days` : "—"}
-                      </td>
-                      <td className="p-2.5 text-[11px] text-[#64748d] max-w-[240px]">
-                        <div className="truncate font-semibold text-slate-800" title={r.reason}>
-                          {r.reason}
-                        </div>
-                        {r.contractorExplanation && (
-                          <div className="text-[10px] text-blue-700 italic truncate" title={r.contractorExplanation}>
-                            Response: "{r.contractorExplanation}"
+                  {auditRecords.map((r) => {
+                    const isPhaseScope = r.scope === "SPECIFIC_PHASE" || Boolean(r.phaseId);
+                    const basisStr = r.ldCalculationBasis === "PHASE_VALUE" || r.ldCalculationBasis === "MILESTONE_VALUE" ? "Phase Milestone Allocation" : "Total Contract Value";
+                    const baseValue = r.ldCalculationBasis === "PHASE_VALUE" && r.phaseValue > 0
+                      ? r.phaseValue
+                      : (r.project?.contractValue || contractValue || 0);
+                    const weeklyCost = baseValue > 0 && r.ldPercentage > 0 ? (baseValue * r.ldPercentage) / 100 : 0;
+
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="p-2.5 font-mono text-[11px] text-[#64748d]">
+                          {format(new Date(r.createdAt), "MMM dd, yyyy")}
+                        </td>
+                        <td className="p-2.5 font-semibold text-[#0d253d]">
+                          {!isPhaseScope ? (
+                            <span className="text-[10px] bg-purple-100 text-purple-900 px-2 py-0.5 rounded font-extrabold border border-purple-200">
+                              Entire Project
+                            </span>
+                          ) : (
+                            <span className="text-[10px] bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded font-extrabold border border-indigo-200">
+                              {r.phase?.title ? `Phase: ${r.phase.title}` : "Specific Phase"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2.5 font-mono font-extrabold text-rose-700">
+                          {r.ldPercentage > 0 ? `${r.ldPercentage}% / wk` : "—"}
+                        </td>
+                        <td className="p-2.5 font-mono font-bold text-rose-800">
+                          {weeklyCost > 0 ? `₹${weeklyCost.toLocaleString("en-IN")}/wk` : "—"}
+                        </td>
+                        <td className="p-2.5 text-[10px] font-semibold text-slate-700">
+                          {basisStr}
+                        </td>
+                        <td className="p-2.5 font-mono font-extrabold">
+                          {r.ldAmount > 0 ? (
+                            <span className="text-rose-700 font-bold">₹{r.ldAmount.toLocaleString("en-IN")}</span>
+                          ) : r.requestStatus === "WAIVED" ? (
+                            <span className="text-slate-400 font-normal italic">Waived / Off</span>
+                          ) : (
+                            <span className="text-emerald-700 font-bold text-[10px]">₹0 (On Schedule)</span>
+                          )}
+                        </td>
+                        <td className="p-2.5 font-mono font-bold text-emerald-700">
+                          {r.extensionDaysGranted > 0 ? `+${r.extensionDaysGranted} Days` : "—"}
+                        </td>
+                        <td className="p-2.5 text-[11px] text-[#64748d] max-w-[220px]">
+                          <div className="truncate font-semibold text-slate-800" title={r.reason}>
+                            {r.reason}
                           </div>
-                        )}
-                      </td>
+                          {r.contractorExplanation && (
+                            <div className="text-[10px] text-blue-700 italic truncate" title={r.contractorExplanation}>
+                              Response: "{r.contractorExplanation}"
+                            </div>
+                          )}
+                        </td>
                       <td className="p-2.5 text-right">
                         {isNodalOrAdmin && (r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW") && (
                           <div className="flex items-center gap-1 justify-end flex-wrap">
@@ -891,9 +1123,10 @@ export function DelayAnalyticsPanel({
                         )}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  );
+                })}
+              </tbody>
+            </table>
             </div>
           </div>
         </div>

@@ -12,6 +12,7 @@ export function PhaseStatusBadge({ status }: { status: string }) {
         return "bg-amber-50 text-amber-700 border-amber-200";
       case "DELAYED":
       case "LD_APPLICABLE":
+        return "bg-amber-50 text-amber-800 border-amber-300 font-bold";
       case "REJECTED":
         return "bg-rose-50 text-rose-700 border-rose-200";
       case "EXTENDED":
@@ -21,13 +22,18 @@ export function PhaseStatusBadge({ status }: { status: string }) {
     }
   };
 
+  const formatStatusText = (st: string) => {
+    if (st === "LD_APPLICABLE") return "BEHIND SCHEDULE";
+    return (st || "PENDING").replace(/_/g, " ");
+  };
+
   return (
     <span
       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${getBadgeStyle(
         status || "PENDING"
       )}`}
     >
-      {(status || "PENDING").replace("_", " ")}
+      {formatStatusText(status)}
     </span>
   );
 }
