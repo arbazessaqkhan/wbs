@@ -36,8 +36,8 @@ export function Sidebar({ userRole = "CONTRACTOR" }: SidebarProps) {
   );
 
   return (
-    <aside className="w-64 bg-[#1c1e54] text-white flex flex-col min-h-screen border-r border-[#273951]">
-      <div className="p-6 border-b border-[#273951] flex items-center justify-between">
+    <aside className="w-64 h-screen sticky top-0 bg-[#1c1e54] text-white flex flex-col border-r border-[#273951] shrink-0 z-30">
+      <div className="p-6 border-b border-[#273951] flex items-center justify-between shrink-0">
         <Link href="/dashboard" className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-full bg-[#533afd] flex items-center justify-center font-bold text-white text-sm">
             JK
@@ -49,7 +49,7 @@ export function Sidebar({ userRole = "CONTRACTOR" }: SidebarProps) {
         </Link>
       </div>
 
-      <nav className="flex-1 px-4 py-6 space-y-1">
+      <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
         {filteredNav.map((item) => {
           const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
           const Icon = item.icon;
@@ -70,7 +70,7 @@ export function Sidebar({ userRole = "CONTRACTOR" }: SidebarProps) {
         })}
       </nav>
 
-      <div className="p-4 border-t border-[#273951] bg-[#0d253d]/50">
+      <div className="p-4 border-t border-[#273951] bg-[#0d253d]/80 shrink-0">
         <div className="flex items-center gap-3 px-2">
           <div className="w-8 h-8 rounded-full bg-[#533afd]/30 border border-[#533afd] flex items-center justify-center text-xs font-semibold text-white">
             {userRole.substring(0, 2)}
