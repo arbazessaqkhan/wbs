@@ -87,10 +87,17 @@ export default function MilestonesPage() {
     return Array.from(map.values());
   })();
 
-  const totalEotDays = allUniqueDelayRecords.reduce(
-    (sum, r) => sum + (r.extensionDaysGranted || 0),
+  const projectWideEotDays = allUniqueDelayRecords.reduce(
+    (sum, r) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId ? sum + (r.extensionDaysGranted || 0) : sum),
     0
   );
+
+  const phaseWiseEotDays = allUniqueDelayRecords.reduce(
+    (sum, r) => (r.scope === "SPECIFIC_PHASE" || Boolean(r.phaseId) ? sum + (r.extensionDaysGranted || 0) : sum),
+    0
+  );
+
+  const totalEotDays = projectWideEotDays + phaseWiseEotDays;
 
   const totalLdAmount = allUniqueDelayRecords.reduce(
     (sum, r) => (r.ldApplied ? sum + (r.ldAmount || 0) : sum),
@@ -195,9 +202,14 @@ export default function MilestonesPage() {
                 <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
                   Additional EOT Buffer
                 </span>
-                <span className="text-xs font-bold text-blue-700">
-                  +{totalEotDays || 0} Days
-                </span>
+                <div className="flex flex-col">
+                  <span className="text-xs font-bold text-blue-700 font-mono">
+                    +{totalEotDays || 0} Days Total
+                  </span>
+                  <span className="text-[9px] text-[#64748d] font-mono">
+                    Proj: +{projectWideEotDays}d · Phase: +{phaseWiseEotDays}d
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -321,6 +333,11 @@ export default function MilestonesPage() {
                       ? format(new Date(phase.plannedEnd), "MMM dd, yyyy")
                       : "N/A";
 
+                    const thisPhaseEotDays = (phase.delayAnalytics || []).reduce(
+                      (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
+                      0
+                    );
+
                     return (
                       <div
                         key={phase.id}
@@ -370,6 +387,12 @@ export default function MilestonesPage() {
                             >
                               {isPhaseVerified ? "Verified on Site" : "Pending Site Check"}
                             </span>
+
+                            {thisPhaseEotDays > 0 && (
+                              <span className="text-[10px] font-bold font-mono px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                                +{thisPhaseEotDays} Days EOT
+                              </span>
+                            )}
 
                             <PhaseStatusBadge status={phase.status} />
                           </div>

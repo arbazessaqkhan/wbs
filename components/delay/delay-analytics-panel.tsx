@@ -809,8 +809,8 @@ export function DelayAnalyticsPanel({
                 <label className="block text-xs font-medium text-[#64748d] mb-1">Contractual Schedule Impact</label>
                 <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 font-medium">
                   {scope === "ENTIRE_PROJECT"
-                    ? `Extends completion date of ALL project phases by +${extensionDays || 0} days.`
-                    : `Extends completion date of selected WBS phase by +${extensionDays || 0} days.`}
+                    ? `Extends overall contract completion deadline by +${extensionDays || 0} days.`
+                    : `Extends completion date of selected WBS phase by +${extensionDays || 0} days and shifts downstream dependent phases.`}
                 </div>
               </div>
             </div>

@@ -443,20 +443,57 @@ export async function POST(req: NextRequest) {
       grantedExtensionDays = parsedExtDays;
 
       if (scope === "SPECIFIC_PHASE" && phaseId) {
-        const targetPhase = await db.phase.findUnique({ where: { id: phaseId } });
-        if (targetPhase && targetPhase.plannedEnd) {
-          const currentEnd = new Date(targetPhase.plannedEnd);
-          const newPlannedEnd = new Date(currentEnd.getTime() + grantedExtensionDays * 24 * 60 * 60 * 1000);
-          await db.phase.update({
-            where: { id: phaseId },
-            data: {
-              plannedEnd: newPlannedEnd,
-              status: targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status,
-            },
-          });
+        const allPhases = await db.phase.findMany({
+          where: { projectId },
+          orderBy: { sequenceOrder: "asc" },
+        });
+
+        const targetIndex = allPhases.findIndex((p) => p.id === phaseId);
+        if (targetIndex !== -1) {
+          const targetPhase = allPhases[targetIndex];
+          if (targetPhase.plannedEnd) {
+            const currentEnd = new Date(targetPhase.plannedEnd);
+            const newPlannedEnd = new Date(currentEnd.getTime() + grantedExtensionDays * 24 * 60 * 60 * 1000);
+
+            // 1. Extend target phase plannedEnd
+            await db.phase.update({
+              where: { id: phaseId },
+              data: {
+                plannedEnd: newPlannedEnd,
+                status: targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status,
+              },
+            });
+
+            // 2. Cascade shift downstream phases only if overlap occurs (when next phase plannedStart < newPlannedEnd)
+            let prevEndMs = newPlannedEnd.getTime();
+            for (let i = targetIndex + 1; i < allPhases.length; i++) {
+              const nextP = allPhases[i];
+              if (nextP.plannedStart && nextP.plannedEnd) {
+                const nextStartMs = new Date(nextP.plannedStart).getTime();
+                const nextEndMs = new Date(nextP.plannedEnd).getTime();
+
+                if (nextStartMs < prevEndMs) {
+                  // Predecessor finishes after next phase start: shift next phase start and end
+                  const durationMs = Math.max(24 * 60 * 60 * 1000, nextEndMs - nextStartMs);
+                  const newNextStart = new Date(prevEndMs + 24 * 60 * 60 * 1000);
+                  const newNextEnd = new Date(newNextStart.getTime() + durationMs);
+
+                  await db.phase.update({
+                    where: { id: nextP.id },
+                    data: {
+                      plannedStart: newNextStart,
+                      plannedEnd: newNextEnd,
+                      status: nextP.status === "DELAYED" || nextP.status === "LD_APPLICABLE" ? "IN_PROGRESS" : nextP.status,
+                    },
+                  });
+                  prevEndMs = newNextEnd.getTime();
+                }
+              }
+            }
+          }
         }
       } else {
-        // ENTIRE PROJECT (Force Majeure / Company Extension)
+        // ENTIRE PROJECT: shift overall project completion date (last phase end date)
         const projectPhases = await db.phase.findMany({ where: { projectId }, orderBy: { sequenceOrder: "asc" } });
         if (projectPhases.length > 0) {
           const lastPhase = projectPhases[projectPhases.length - 1];
@@ -470,14 +507,6 @@ export async function POST(req: NextRequest) {
                 status: lastPhase.status === "DELAYED" || lastPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : lastPhase.status,
               },
             });
-          }
-          for (const p of projectPhases) {
-            if (p.id !== lastPhase.id && (p.status === "DELAYED" || p.status === "LD_APPLICABLE")) {
-              await db.phase.update({
-                where: { id: p.id },
-                data: { status: "IN_PROGRESS" },
-              });
-            }
           }
         }
       }
