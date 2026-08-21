@@ -559,19 +559,20 @@ export function WbsPhaseManager({
   });
 
   const nowMs = new Date().getTime();
-  const minStart = allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
-  const maxEnd = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStart + 30 * 24 * 60 * 60 * 1000;
-  const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
-  const endStr = allTimestamps.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
+  const hasPhases = allTimestamps.length > 0;
+  const minStart = hasPhases ? Math.min(...allTimestamps) : nowMs;
+  const maxEnd = hasPhases ? Math.max(...allTimestamps) : nowMs; // no fallback 30d
+  const startStr = hasPhases ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
+  const endStr = hasPhases ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
 
-  const totalLifecycleDays = maxEnd > minStart
+  const totalLifecycleDays = hasPhases && maxEnd > minStart
     ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), new Date(minStart)))
-    : 0;
+    : null; // null = N/A when no phases
 
   const today = new Date();
-  const remainingDays = maxEnd > today.getTime()
+  const remainingDays = hasPhases && maxEnd > today.getTime()
     ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), today))
-    : 0;
+    : hasPhases ? 0 : null; // null = N/A when no phases
 
   return (
     <div
@@ -604,7 +605,7 @@ export function WbsPhaseManager({
               Total Lifecycle
             </span>
             <span className="text-xs font-bold text-[#0d253d]">
-              {totalLifecycleDays} Days Total
+              {totalLifecycleDays !== null ? `${totalLifecycleDays} Days Total` : "N/A"}
             </span>
           </div>
         </div>
@@ -618,7 +619,7 @@ export function WbsPhaseManager({
               Time Remaining
             </span>
             <span className="text-xs font-bold text-[#0d253d]">
-              {remainingDays} Days Remaining
+              {remainingDays !== null ? `${remainingDays} Days Remaining` : "N/A"}
             </span>
           </div>
         </div>

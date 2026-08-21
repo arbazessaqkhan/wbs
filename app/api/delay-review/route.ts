@@ -168,7 +168,7 @@ export async function POST(req: NextRequest) {
 
     const project = await db.project.findUnique({
       where: { id: projectId },
-      select: { id: true, contractValue: true, title: true },
+      select: { id: true, contractValue: true, title: true, maxLdPercentage: true },
     });
 
     if (!project) {
@@ -238,16 +238,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, record, message: "Time Extension Request submitted successfully for review!" });
     }
 
-    // 2. CONTRACTOR SUBMITS EXPLANATION FOR IMPOSED LD
+    // 2. CONTRACTOR SUBMITS CLARIFICATION / EXPLANATION / NOTE
     if (actionType === "CONTRACTOR_LD_EXPLANATION") {
       if (!recordId) {
-        return NextResponse.json({ error: "Record ID is required for LD response" }, { status: 400 });
+        return NextResponse.json({ error: "Record ID is required for clarification response" }, { status: 400 });
       }
       if (!contractorExplanation || !contractorExplanation.trim()) {
-        return NextResponse.json({ error: "Justification / explanation for delay is required" }, { status: 400 });
+        return NextResponse.json({ error: "Justification / clarification note is required" }, { status: 400 });
       }
 
-      await db.delayAnalytics.update({
+      const updated = await db.delayAnalytics.update({
         where: { id: recordId },
         data: {
           contractorExplanation: contractorExplanation.trim(),
@@ -257,19 +257,42 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      // Send Communication Log
       try {
         await db.communication.create({
           data: {
             projectId,
             senderId: user.id,
             recipientRole: "NODAL_OFFICER",
-            subject: `[Contractor LD Explanation] Response Submitted for LD Record`,
-            message: `Contractor Explanation:\n${contractorExplanation.trim()}\nSupporting Doc: ${contractorDocumentUrl || "None"}`,
+            subject: `[Contractor Clarification] Response Submitted for LD / EOT Record`,
+            message: `Contractor (${user.name}) Clarification Note:\n${contractorExplanation.trim()}\nSupporting Doc: ${contractorDocumentUrl || "None"}`,
           },
         });
       } catch (_) { }
 
-      return NextResponse.json({ success: true, message: "Contractor explanation for LD submitted successfully!" });
+      // Send in-app Notification to all Nodal Officers and Admins
+      try {
+        const nodalAdminUsers = await db.user.findMany({
+          where: {
+            role: { in: ["ADMIN", "NODAL_OFFICER"] },
+            isActive: true,
+          },
+          select: { id: true },
+        });
+
+        for (const targetUser of nodalAdminUsers) {
+          await db.notification.create({
+            data: {
+              userId: targetUser.id,
+              projectId,
+              title: `Contractor Clarification Note Received`,
+              message: `Contractor (${user.name}) submitted clarification on LD / Extension order: "${contractorExplanation.trim().slice(0, 100)}..."`,
+            },
+          });
+        }
+      } catch (_) { }
+
+      return NextResponse.json({ success: true, message: "Clarification note and document attachment submitted successfully for review!" });
     }
 
     // 3. ADMIN REVIEW CONTRACTOR REQUEST (APPROVE / REJECT / WAIVE LD)
@@ -377,71 +400,109 @@ export async function POST(req: NextRequest) {
     const parsedLdPct = parseFloat(String(ldPercentage || 0)) || 0;
     const parsedExtDays = parseInt(String(extensionDays || 0), 10) || 0;
     const isForceMajeureEvent = actionType === "FORCE_MAJEURE_EOT" || actionType === "COMPANY_EMPLOYER_EXTENSION";
+    const isJkspdcWithLd = actionType === "JKSPDC_DELAY_EOT_WITH_LD" || (actionType === "JKSPDC_DELAY_EOT" && body.applyLd === true);
+    const isJkspdcWithoutLd = actionType === "JKSPDC_DELAY_EOT_WITHOUT_LD" || (actionType === "JKSPDC_DELAY_EOT" && body.applyLd !== true);
 
+    // Determine base value for LD calculation (Phase Value vs Project Contract Value)
+    let baseValue = project.contractValue || 0;
+    let targetPhaseObj: any = null;
+
+    if (scope === "SPECIFIC_PHASE" && phaseId) {
+      targetPhaseObj = await db.phase.findUnique({
+        where: { id: phaseId },
+        select: { id: true, phaseValue: true, plannedEnd: true, status: true },
+      });
+      if (ldCalculationBasis === "PHASE_VALUE" || ldCalculationBasis === "MILESTONE_VALUE") {
+        if (targetPhaseObj?.phaseValue && targetPhaseObj.phaseValue > 0) {
+          baseValue = targetPhaseObj.phaseValue;
+        } else if (phaseValue && parseFloat(String(phaseValue)) > 0) {
+          baseValue = parseFloat(String(phaseValue));
+        }
+      }
+    }
+
+    const maxCapAmount = (baseValue * (project.maxLdPercentage || 10.0)) / 100;
+
+    // === CASE A: LD IMPOSITION ONLY (No Extension) ===
     if (actionType === "LD_IMPOSITION") {
       classification = "CONTRACTOR_DELAY_LD_IMPOSED";
+      ldApplied = true;
 
-      let baseValue = project.contractValue || 0;
       let targetPlannedEnd: Date | null = null;
-
-      if (scope === "SPECIFIC_PHASE" && phaseId) {
-        const targetPhase = await db.phase.findUnique({ where: { id: phaseId }, select: { phaseValue: true, plannedEnd: true } });
-        if (targetPhase?.phaseValue && targetPhase.phaseValue > 0 && ldCalculationBasis === "PHASE_VALUE") {
-          baseValue = targetPhase.phaseValue;
-        }
-        if (targetPhase?.plannedEnd) {
-          targetPlannedEnd = new Date(targetPhase.plannedEnd);
-        }
+      if (targetPhaseObj?.plannedEnd) {
+        targetPlannedEnd = new Date(targetPhaseObj.plannedEnd);
       } else {
-        // ENTIRE_PROJECT scope: calculate based on total project contractValue and last phase plannedEnd
         const projectPhases = await db.phase.findMany({
           where: { projectId },
           orderBy: { sequenceOrder: "asc" },
-          select: { plannedEnd: true }
+          select: { plannedEnd: true },
         });
         const lastPhase = projectPhases.length > 0 ? projectPhases[projectPhases.length - 1] : null;
-        if (lastPhase?.plannedEnd) {
-          targetPlannedEnd = new Date(lastPhase.plannedEnd);
-        }
+        if (lastPhase?.plannedEnd) targetPlannedEnd = new Date(lastPhase.plannedEnd);
       }
 
       const now = new Date();
       const isPastTargetDate = targetPlannedEnd ? now.getTime() > targetPlannedEnd.getTime() : false;
+      const delayDays = isPastTargetDate && targetPlannedEnd
+        ? Math.max(1, Math.ceil((now.getTime() - targetPlannedEnd.getTime()) / (1000 * 60 * 60 * 24)))
+        : 7;
+      const delayWeeks = Math.max(1, Math.ceil(delayDays / 7));
 
-      if (isPastTargetDate) {
-        const diffMs = now.getTime() - (targetPlannedEnd ? targetPlannedEnd.getTime() : now.getTime());
-        const delayDays = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-        const delayWeeks = Math.max(1, Math.ceil(delayDays / 7));
-
-        if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
-          computedLdAmount = parseFloat(String(customLdAmount));
-        } else if (parsedLdPct > 0) {
-          const perWeekRate = (baseValue * parsedLdPct) / 100;
-          computedLdAmount = delayWeeks * perWeekRate;
-        }
-        ldApplied = true;
-
-        if (phaseId && scope === "SPECIFIC_PHASE") {
-          try {
-            await db.phase.update({
-              where: { id: phaseId },
-              data: { status: "LD_APPLICABLE" },
-            });
-          } catch (_) { }
-        }
-      } else {
-        // Target date not yet exceeded: configure policy rate exposure, applied amount = 0, but ldApplied = true (active policy!)
-        computedLdAmount = 0;
-        ldApplied = true;
+      if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
+        computedLdAmount = parseFloat(String(customLdAmount));
+      } else if (parsedLdPct > 0) {
+        const perWeekRate = (baseValue * parsedLdPct) / 100;
+        computedLdAmount = delayWeeks * perWeekRate;
       }
-    } else if (actionType === "JKSPDC_DELAY_EOT" || isForceMajeureEvent || actionType === "ADMIN_DIRECT_EOT") {
-      classification = isForceMajeureEvent
-        ? "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT"
-        : actionType === "JKSPDC_DELAY_EOT"
-          ? "JKSPDC_DEPARTMENT_DELAY_EOT"
-          : "COMPANY_ADMIN_GRANTED_EOT";
-      grantedExtensionDays = parsedExtDays;
+      computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
+      computedLdAmount = Math.round(computedLdAmount * 100) / 100;
 
+      if (phaseId && scope === "SPECIFIC_PHASE") {
+        try {
+          await db.phase.update({
+            where: { id: phaseId },
+            data: { status: "LD_APPLICABLE" },
+          });
+        } catch (_) { }
+      }
+    } 
+    // === CASE B: JKSPDC EXTENSION WITH LD (Extension Granted + LD Imposed) ===
+    else if (isJkspdcWithLd) {
+      classification = "JKSPDC_EXTENSION_WITH_LD";
+      grantedExtensionDays = parsedExtDays;
+      ldApplied = true;
+
+      const delayWeeks = Math.max(1, Math.ceil(grantedExtensionDays / 7));
+      if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
+        computedLdAmount = parseFloat(String(customLdAmount));
+      } else if (parsedLdPct > 0) {
+        const perWeekRate = (baseValue * parsedLdPct) / 100;
+        computedLdAmount = delayWeeks * perWeekRate;
+      } else {
+        // Default 0.5% per week if not specified
+        const perWeekRate = (baseValue * 0.5) / 100;
+        computedLdAmount = delayWeeks * perWeekRate;
+      }
+      computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
+      computedLdAmount = Math.round(computedLdAmount * 100) / 100;
+    }
+    // === CASE C: FORCE MAJEURE (Extension ONLY, 0 LD) ===
+    else if (isForceMajeureEvent) {
+      classification = "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT";
+      grantedExtensionDays = parsedExtDays;
+      ldApplied = false;
+      computedLdAmount = 0;
+    }
+    // === CASE D: JKSPDC EXTENSION WITHOUT LD (Pure Departmental EOT, 0 LD) ===
+    else if (isJkspdcWithoutLd || actionType === "ADMIN_DIRECT_EOT") {
+      classification = "JKSPDC_DEPARTMENT_DELAY_EOT";
+      grantedExtensionDays = parsedExtDays;
+      ldApplied = false;
+      computedLdAmount = 0;
+    }
+
+    // === SHIFT SCHEDULE BASELINES FOR EXTENSIONS ===
+    if (grantedExtensionDays > 0) {
       if (scope === "SPECIFIC_PHASE" && phaseId) {
         const allPhases = await db.phase.findMany({
           where: { projectId },
@@ -460,7 +521,7 @@ export async function POST(req: NextRequest) {
               where: { id: phaseId },
               data: {
                 plannedEnd: newPlannedEnd,
-                status: targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status,
+                status: ldApplied ? "LD_APPLICABLE" : (targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status),
               },
             });
 
@@ -483,7 +544,6 @@ export async function POST(req: NextRequest) {
                     data: {
                       plannedStart: newNextStart,
                       plannedEnd: newNextEnd,
-                      status: nextP.status === "DELAYED" || nextP.status === "LD_APPLICABLE" ? "IN_PROGRESS" : nextP.status,
                     },
                   });
                   prevEndMs = newNextEnd.getTime();
@@ -504,7 +564,7 @@ export async function POST(req: NextRequest) {
               where: { id: lastPhase.id },
               data: {
                 plannedEnd: newPlannedEnd,
-                status: lastPhase.status === "DELAYED" || lastPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : lastPhase.status,
+                status: ldApplied ? "LD_APPLICABLE" : (lastPhase.status === "DELAYED" || lastPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : lastPhase.status),
               },
             });
           }
@@ -588,7 +648,7 @@ export async function POST(req: NextRequest) {
       );
     } catch (_) { }
 
-    // Communication Audit Log
+    // Communication Audit Log & Contractor In-App Notifications
     try {
       await db.communication.create({
         data: {
@@ -599,6 +659,22 @@ export async function POST(req: NextRequest) {
           message: `Official Order (${user.name} - ${user.role}):\nClassification: ${classification}\nScope: ${scope}\nLD Imposed: ₹${computedLdAmount.toLocaleString("en-IN")}\nExtension Granted: ${grantedExtensionDays} Day(s)\nJustification: ${reason.trim()}`,
         },
       });
+
+      // Send in-app notification to all active contractor users
+      const contractorUsers = await db.user.findMany({
+        where: { role: "CONTRACTOR", isActive: true },
+        select: { id: true },
+      });
+      for (const cUser of contractorUsers) {
+        await db.notification.create({
+          data: {
+            userId: cUser.id,
+            projectId,
+            title: `Formal Order Issued: ${classification.replace(/_/g, " ")}`,
+            message: `An official order was issued (${scope === "ENTIRE_PROJECT" ? "Entire Project" : "Phase WBS"}). Extension: +${grantedExtensionDays} Days, LD Penalty: ₹${computedLdAmount.toLocaleString("en-IN")}. You may view details and submit a clarification/justification if needed.`,
+          },
+        });
+      }
     } catch (_) { }
 
     // Recalculate CPM schedule

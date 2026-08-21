@@ -119,6 +119,7 @@ export async function POST(
           project: { ...updatedProject, wbsContractorAgreed: true, wbsNodalAgreed: currentNodalAgreed },
         });
       } else {
+        // Contractor disagrees → also reset Nodal/Admin approval so both sides must re-confirm
         const remarkMsg = feedback || "Contractor requested WBS schedule revisions.";
         const updatedProject = await db.project.update({
           where: { id: projectId },
@@ -128,12 +129,13 @@ export async function POST(
           },
         });
 
-        await syncDbFlags(false, currentNodalAgreed);
+        // Reset BOTH flags — nodal/admin must re-approve after contractor revises & re-signs
+        await syncDbFlags(false, false);
         await logWbsCommunication("[WBS Agreement] Contractor Requested Schedule Revision", remarkMsg);
 
         return NextResponse.json({
-          message: "Contractor schedule revision request recorded.",
-          project: { ...updatedProject, wbsContractorAgreed: false, wbsNodalAgreed: currentNodalAgreed },
+          message: "Contractor schedule revision request recorded. Nodal/Admin approval also reset.",
+          project: { ...updatedProject, wbsContractorAgreed: false, wbsNodalAgreed: false },
         });
       }
     }
@@ -196,7 +198,7 @@ export async function POST(
           });
         }
       } else {
-        // Disagree / Request Revision (sets wbsNodalAgreed: false, preserves currentContractorAgreed)
+        // Admin/N.O disagrees → also reset Contractor sign-off so contractor must revise and re-sign
         const remarkMsg = feedback || "Revisions required for WBS timeline.";
         const updatedProject = await db.project.update({
           where: { id: projectId },
@@ -207,7 +209,8 @@ export async function POST(
           },
         });
 
-        await syncDbFlags(currentContractorAgreed, false);
+        // Reset BOTH flags — contractor must re-sign after making revisions
+        await syncDbFlags(false, false);
         await logWbsCommunication("[WBS Agreement] Nodal Officer / Admin Requested Schedule Revision", remarkMsg);
 
         await db.phase.updateMany({
@@ -216,8 +219,8 @@ export async function POST(
         });
 
         return NextResponse.json({
-          message: "WBS revision request sent to contractor.",
-          project: { ...updatedProject, wbsContractorAgreed: currentContractorAgreed, wbsNodalAgreed: false },
+          message: "WBS revision request sent to contractor. Contractor sign-off also reset — contractor must revise and re-sign.",
+          project: { ...updatedProject, wbsContractorAgreed: false, wbsNodalAgreed: false },
         });
       }
     }

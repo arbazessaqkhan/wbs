@@ -173,6 +173,8 @@ export interface DocumentDTO {
   isArchived?: boolean;
   archivedAt?: Date | string | null;
   hiddenForContractor?: boolean;
+  contractorAcknowledged?: boolean;
+  contractorAcknowledgedAt?: Date | string | null;
   createdAt: Date | string;
 }
 

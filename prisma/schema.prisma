@@ -340,6 +340,8 @@ model Document {
   archivedAt          DateTime?
   hiddenForContractor Boolean     @default(false)
   recipientUserIds    String?     @default("[]")
+  contractorAcknowledged  Boolean @default(false)
+  contractorAcknowledgedAt DateTime?
 
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt

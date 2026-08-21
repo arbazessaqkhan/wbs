@@ -126,40 +126,17 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
       : 0;
 
   const nowMs = new Date().getTime();
-  let minStart =
-    allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
-  let maxEnd =
-    allTimestamps.length > 0
-      ? Math.max(...allTimestamps)
-      : minStart + 30 * 24 * 60 * 60 * 1000;
+  let minStart = allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
+  let maxEnd = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStart + 30 * 24 * 60 * 60 * 1000;
 
-  // Add 1-day padding to edges for nice visual spacing
   if (minStart === maxEnd) {
     maxEnd = minStart + 7 * 24 * 60 * 60 * 1000;
   }
   const rangeMs = maxEnd - minStart;
 
-  const startStr =
-    allTimestamps.length > 0
-      ? format(new Date(minStart), "MMM dd, yyyy")
-      : "N/A";
-  const endStr =
-    allTimestamps.length > 0
-      ? format(new Date(maxEnd), "MMM dd, yyyy")
-      : "N/A";
+  const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
+  const endStr = allTimestamps.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
 
-  // Generate 6 evenly spaced date column markers for timeline header
-  const colCount = 5;
-  const dateColumns = Array.from({ length: colCount + 1 }, (_, i) => {
-    const time = minStart + (rangeMs * i) / colCount;
-    return new Date(time);
-  });
-
-  // Check if today falls in range
-  const isTodayInRange = nowMs >= minStart && nowMs <= maxEnd;
-  const todayLeftPercent = isTodayInRange
-    ? ((nowMs - minStart) / rangeMs) * 100
-    : null;
 
   return (
     <div className="bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs space-y-6">
@@ -171,7 +148,7 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
             Phase & Sub-Stage Gantt Schedule
           </h3>
           <p className="text-xs text-[#64748d]">
-            Stacked phase timeline with expandable sub-stage step rows, date column grid & critical path
+            Proportional timing timeline showing relative phase durations, sequence overlaps & sub-stages
           </p>
         </div>
 
@@ -196,11 +173,11 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
         </div>
       </div>
 
-      {/* STACKED GANTT CHART TABLE & TIMELINE GRID */}
-      <div className="border border-[#e3e8ee] rounded-xl shadow-2xs">
+      {/* STACKED GANTT CHART TABLE & TIMELINE VIEW */}
+      <div className="border border-[#e3e8ee] rounded-xl shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <div className="min-w-[880px] flex flex-col">
-            {/* Table Header: Phase Info Left + Timeline Date Columns Right */}
+            {/* Table Header: Phase Info Left + Timeline Header Right (No Day Columns) */}
             <div className="flex border-b border-[#e3e8ee] bg-[#f8fafc] text-xs font-bold text-[#0d253d] select-none">
               {/* Left Column Headers */}
               <div className="w-[380px] shrink-0 p-3.5 flex items-center gap-3 border-r border-[#e3e8ee]">
@@ -209,16 +186,17 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                 <span className="w-20 text-center">Duration</span>
               </div>
 
-              {/* Right Timeline Columns Header */}
-              <div className="flex-1 grid grid-cols-5 relative py-3 px-2 text-center text-[11px] font-mono text-[#64748d]">
-                {dateColumns.slice(0, 5).map((colDate, idx) => {
-                  const dayOffset = Math.round((colDate.getTime() - minStart) / (1000 * 60 * 60 * 24));
-                  return (
-                    <div key={idx} className="border-r border-slate-200/60 last:border-r-0 px-1 truncate font-semibold">
-                      Day {dayOffset}
-                    </div>
-                  );
-                })}
+              {/* Right Schedule Header (Date columns removed, clean project timeline span) */}
+              <div className="flex-1 py-3 px-4 flex items-center justify-between text-xs font-bold text-[#0d253d]">
+                <span className="flex items-center gap-2">
+                  <span>Visual Schedule Timeline</span>
+                  <span className="text-[10px] font-normal text-slate-500 font-sans">
+                    (Relative Duration & Sequence Overlap)
+                  </span>
+                </span>
+                <span className="text-[11px] font-normal text-[#64748d] font-mono">
+                  {startStr} → {endStr}
+                </span>
               </div>
             </div>
 
@@ -239,8 +217,9 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                 const isHovered = hoveredPhaseId === phase.id;
                 const isExpanded = Boolean(expandedPhaseIds[phase.id]);
                 const isTopRow = idx < 2 || phase.sequenceOrder <= 2;
+                const isZeroDuration = durationDays === 0;
 
-                // Calculate horizontal bar left % and width %
+                // Calculate horizontal bar left % and width % based on actual phase timings
                 let leftPercent = 0;
                 let widthPercent = 0;
 
@@ -249,16 +228,18 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                   const endMs = endDate.getTime();
                   leftPercent = Math.max(
                     0,
-                    Math.min(100, ((startMs - minStart) / rangeMs) * 100)
+                    Math.min(95, ((startMs - minStart) / rangeMs) * 100)
                   );
                   const rightPercent = Math.max(
                     0,
                     Math.min(100, ((endMs - minStart) / rangeMs) * 100)
                   );
-                  widthPercent = Math.max(0.8, rightPercent - leftPercent);
+                  widthPercent = Math.max(1, rightPercent - leftPercent);
                 }
 
-                const isZeroDuration = durationDays === 0;
+                // Short bar threshold (when width % is narrow, we show external pill label so name & days never clip)
+                const isShortBar = widthPercent < 28;
+                const isNearRightEdge = leftPercent > 62;
 
                 // Bar color determination
                 let barBg = "bg-[#533afd]";
@@ -279,14 +260,14 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                 const pEndStr = endDate ? format(endDate, "MMM dd, yyyy") : "N/A";
 
                 const tooltipAlignClass =
-                  leftPercent > 45
+                  leftPercent > 55
                     ? "right-0 translate-x-0"
                     : leftPercent < 15
                     ? "left-0 translate-x-0"
                     : "left-1/2 -translate-x-1/2";
 
                 const arrowAlignClass =
-                  leftPercent > 45
+                  leftPercent > 55
                     ? "right-6 translate-x-0"
                     : leftPercent < 15
                     ? "left-6 translate-x-0"
@@ -298,8 +279,9 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                     <div
                       onMouseEnter={() => setHoveredPhaseId(phase.id)}
                       onMouseLeave={() => setHoveredPhaseId(null)}
-                      className={`flex items-center text-xs transition-colors ${isHovered ? "bg-indigo-50/40" : "hover:bg-slate-50/70"
-                        }`}
+                      className={`flex items-center text-xs transition-colors ${
+                        isHovered ? "bg-indigo-50/40" : "hover:bg-slate-50/70"
+                      }`}
                     >
                       {/* Left Phase Info Column */}
                       <div className="w-[380px] shrink-0 p-3 flex items-center gap-2 border-r border-[#e3e8ee]">
@@ -346,10 +328,11 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                             </span>
                             {milestones.length > 0 && (
                               <span
-                                className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border ${completedMilestonesCount === milestones.length
+                                className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border ${
+                                  completedMilestonesCount === milestones.length
                                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                     : "bg-amber-50 text-amber-800 border-amber-200"
-                                  }`}
+                                }`}
                               >
                                 {completedMilestonesCount}/{milestones.length} Sub-stages
                               </span>
@@ -368,26 +351,16 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                         </div>
                       </div>
 
-                      {/* Right Timeline Bar Column Area */}
+                      {/* Right Relative Timing Timeline Area */}
                       <div className="flex-1 h-12 relative px-2 flex items-center overflow-visible">
-                        {/* Grid background lines */}
-                        <div className="absolute inset-0 grid grid-cols-5 pointer-events-none">
-                          <div className="border-r border-slate-100 h-full" />
-                          <div className="border-r border-slate-100 h-full" />
-                          <div className="border-r border-slate-100 h-full" />
-                          <div className="border-r border-slate-100 h-full" />
+                        {/* Subtle background guide tracks */}
+                        <div className="absolute inset-0 grid grid-cols-4 pointer-events-none opacity-40">
+                          <div className="border-r border-dashed border-slate-200 h-full" />
+                          <div className="border-r border-dashed border-slate-200 h-full" />
+                          <div className="border-r border-dashed border-slate-200 h-full" />
                           <div className="h-full" />
                         </div>
 
-                        {/* Vertical Today line inside right panel */}
-                        {todayLeftPercent !== null && (
-                          <div
-                            className="absolute top-0 bottom-0 z-20 pointer-events-none border-l-2 border-dashed border-rose-500/80"
-                            style={{ left: `${todayLeftPercent}%` }}
-                          />
-                        )}
-
-                        {/* Stacked Gantt Bar */}
                         {startDate && endDate ? (
                           isZeroDuration ? (
                             /* 0-day milestone diamond indicator */
@@ -396,42 +369,35 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                               style={{ left: `${Math.max(1, Math.min(90, leftPercent))}%` }}
                             >
                               <div className="w-3.5 h-3.5 rotate-45 bg-amber-500 border-2 border-white rounded-xs shadow-xs transition-transform" />
-                              <span className="text-[9px] font-bold text-amber-900 bg-amber-50/90 px-1.5 py-0.5 rounded border border-amber-200 whitespace-nowrap shadow-2xs">
-                                {phase.title} (0d)
+                              <span className="text-[9px] font-bold text-amber-900 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 whitespace-nowrap shadow-2xs">
+                                #{phase.sequenceOrder} {phase.title} (0d)
                               </span>
                             </div>
                           ) : (
-                            /* Standard Stacked Phase Gantt Bar */
+                            /* Exact Timing-Proportional Gantt Bar (Lengths & Timings exact, details on hover) */
                             <div
-                              className={`absolute h-7 ${barBg} rounded-lg text-white font-bold text-[11px] flex items-center px-2 shadow-xs transition-all cursor-pointer z-10 hover:z-40 hover:brightness-105 group`}
+                              className={`absolute h-7 ${barBg} rounded-lg text-white font-bold text-[11px] flex items-center px-1.5 shadow-xs transition-all cursor-pointer z-10 hover:z-40 hover:brightness-110 hover:ring-2 hover:ring-indigo-400 group overflow-visible`}
                               style={{
-                                left: `${Math.max(0, Math.min(96, leftPercent))}%`,
-                                width: `${Math.max(2, Math.min(100 - Math.max(0, Math.min(96, leftPercent)), widthPercent))}%`,
+                                left: `${Math.max(0, Math.min(98.5, leftPercent))}%`,
+                                width: `${Math.max(1.5, Math.min(100 - leftPercent, widthPercent))}%`,
                               }}
                             >
-                              <div className="flex items-center gap-1.5 min-w-0 overflow-hidden w-full px-0.5 whitespace-nowrap">
-                                <span className="w-4 h-4 rounded-full bg-white/25 text-white text-[9px] flex items-center justify-center shrink-0 font-black">
-                                  {phase.sequenceOrder}
+                              <div className="flex items-center justify-center min-w-0 w-full overflow-hidden">
+                                <span className="text-[10px] font-black tracking-tight opacity-90">
+                                  #{phase.sequenceOrder}
                                 </span>
-                                <span className="truncate text-[10px] font-semibold">
-                                  {phase.title}
-                                </span>
-
-                                {phase.isGatePhase && (
-                                  <span className="text-[8px] bg-amber-400 text-amber-950 font-black px-1.5 py-0.2 rounded shrink-0">
-                                    GATE
+                                {phase.isGatePhase && widthPercent > 12 && (
+                                  <span className="text-[7px] bg-amber-400 text-amber-950 font-black px-1 py-0.2 rounded shrink-0 shadow-2xs ml-1">
+                                    G
                                   </span>
                                 )}
-
-                                <span className="font-mono text-[9px] bg-white/25 px-1.5 py-0.2 rounded-full shrink-0 ml-auto font-bold">
-                                  {durationDays}d
-                                </span>
                               </div>
 
-                              {/* Floating High-Contrast Hover Tooltip Card */}
+                              {/* Floating High-Contrast Hover Tooltip Card with All Phase Details */}
                               <div
-                                className={`absolute ${tooltipAlignClass} hidden group-hover:flex flex-col bg-[#0d253d] text-white p-3 rounded-xl shadow-2xl border border-slate-700 w-64 z-50 pointer-events-none whitespace-normal ${isTopRow ? "top-full mt-2" : "bottom-full mb-2"
-                                  }`}
+                                className={`absolute ${tooltipAlignClass} hidden group-hover:flex flex-col bg-[#0d253d] text-white p-3 rounded-xl shadow-2xl border border-slate-700 w-64 z-50 pointer-events-none whitespace-normal ${
+                                  isTopRow ? "top-full mt-2" : "bottom-full mb-2"
+                                }`}
                               >
                                 <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-1.5">
                                   <span className="font-bold text-xs text-indigo-300 truncate">
@@ -472,10 +438,11 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                                   </div>
                                 </div>
                                 <div
-                                  className={`absolute ${arrowAlignClass} border-4 border-transparent ${isTopRow
+                                  className={`absolute ${arrowAlignClass} border-4 border-transparent ${
+                                    isTopRow
                                       ? "bottom-full border-b-[#0d253d]"
                                       : "top-full border-t-[#0d253d]"
-                                    }`}
+                                  }`}
                                 />
                               </div>
                             </div>
@@ -499,7 +466,7 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                           if (mDate && rangeMs > 0) {
                             mLeftPercent = Math.max(
                               0,
-                              Math.min(100, ((mDate.getTime() - minStart) / rangeMs) * 100)
+                              Math.min(95, ((mDate.getTime() - minStart) / rangeMs) * 100)
                             );
                           }
 
@@ -523,91 +490,86 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                                     {mDate ? format(mDate, "MMM dd") : "N/A"}
                                   </span>
                                   <span
-                                    className={`text-[8px] font-extrabold px-1.5 py-0.2 rounded border ${mDone
+                                    className={`text-[8px] font-extrabold px-1.5 py-0.2 rounded border ${
+                                      mDone
                                         ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                         : "bg-amber-50 text-amber-700 border-amber-200"
-                                      }`}
+                                    }`}
                                   >
                                     {m.status}
                                   </span>
                                 </div>
                               </div>
 
-                              {/* Right Sub-stage Timeline Column Marker */}
+                              {/* Right Sub-stage Timing Pin & Label */}
                               <div className="flex-1 h-8 relative px-2 flex items-center overflow-visible">
-                                <div className="absolute inset-0 grid grid-cols-5 pointer-events-none">
-                                  <div className="border-r border-slate-100 h-full" />
-                                  <div className="border-r border-slate-100 h-full" />
-                                  <div className="border-r border-slate-100 h-full" />
-                                  <div className="border-r border-slate-100 h-full" />
+                                <div className="absolute inset-0 grid grid-cols-4 pointer-events-none opacity-40">
+                                  <div className="border-r border-dashed border-slate-200 h-full" />
+                                  <div className="border-r border-dashed border-slate-200 h-full" />
+                                  <div className="border-r border-dashed border-slate-200 h-full" />
                                   <div className="h-full" />
                                 </div>
 
-                                {mDate && (() => {
-                                  const mTooltipAlignClass =
-                                    mLeftPercent > 45
-                                      ? "right-0 translate-x-0"
-                                      : mLeftPercent < 15
-                                      ? "left-0 translate-x-0"
-                                      : "left-1/2 -translate-x-1/2";
-
-                                  const mArrowAlignClass =
-                                    mLeftPercent > 45
-                                      ? "right-4 translate-x-0"
-                                      : mLeftPercent < 15
-                                      ? "left-4 translate-x-0"
-                                      : "left-1/2 -translate-x-1/2";
-
-                                  return (
+                                {mDate && (
+                                  <div
+                                    className="absolute z-10 flex items-center cursor-pointer group hover:z-40"
+                                    style={{ left: `${mLeftPercent}%` }}
+                                  >
                                     <div
-                                      className="absolute z-10 flex items-center gap-1.5 cursor-pointer group hover:z-40"
-                                      style={{
-                                        left: `${Math.max(0.5, Math.min(85, mLeftPercent))}%`,
-                                      }}
+                                      className={`h-6 px-2 rounded-md flex items-center gap-1.5 text-[10px] font-bold shadow-2xs transition-all text-white ${
+                                        mDone ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
+                                      }`}
                                     >
-                                      <div
-                                        className={`w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs transition-transform shrink-0 ${mDone ? "bg-emerald-500" : "bg-amber-500"
-                                          }`}
-                                      />
-                                      <span
-                                        className={`text-[9px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap shadow-xs ${mDone
-                                            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                                            : "bg-amber-100 text-amber-900 border-amber-300"
-                                          }`}
-                                      >
-                                        {m.title}
+                                      <div className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                                      <span className="truncate">{m.title}</span>
+                                      <span className="font-mono text-[9px] bg-black/20 px-1 py-0.2 rounded font-normal">
+                                        {format(mDate, "MMM dd")}
                                       </span>
-
-                                      {/* Sub-Stage Hover Tooltip */}
-                                      <div
-                                        className={`absolute ${mTooltipAlignClass} hidden group-hover:flex flex-col bg-[#0d253d] text-white p-2 rounded-lg shadow-lg border border-slate-700 w-52 z-50 pointer-events-none whitespace-normal ${isTopRow ? "top-full mt-1.5" : "bottom-full mb-1.5"
-                                          }`}
-                                      >
-                                        <span className="font-bold text-[11px] text-amber-300 truncate">
-                                          Sub-Stage: {m.title}
-                                        </span>
-                                        <div className="flex justify-between text-[10px] text-slate-300 mt-1">
-                                          <span>Planned Date:</span>
-                                          <span className="font-mono text-white">
-                                            {format(mDate, "MMM dd, yyyy")}
-                                          </span>
-                                        </div>
-                                        <div className="flex justify-between text-[10px] text-slate-300 mt-0.5">
-                                          <span>Status:</span>
-                                          <span className={`font-bold ${mDone ? "text-emerald-400" : "text-amber-400"}`}>
-                                            {m.status}
-                                          </span>
-                                        </div>
-                                        <div
-                                          className={`absolute ${mArrowAlignClass} border-4 border-transparent ${isTopRow
-                                              ? "bottom-full border-b-[#0d253d]"
-                                              : "top-full border-t-[#0d253d]"
-                                            }`}
-                                        />
-                                      </div>
                                     </div>
-                                  );
-                                })()}
+
+                                    {/* Sub-Stage Hover Tooltip */}
+                                    <div
+                                      className={`absolute ${
+                                        mLeftPercent > 55
+                                          ? "right-0 translate-x-0"
+                                          : mLeftPercent < 15
+                                          ? "left-0 translate-x-0"
+                                          : "left-1/2 -translate-x-1/2"
+                                      } hidden group-hover:flex flex-col bg-[#0d253d] text-white p-2.5 rounded-lg shadow-xl border border-slate-700 w-56 z-50 pointer-events-none whitespace-normal ${
+                                        isTopRow ? "top-full mt-1.5" : "bottom-full mb-1.5"
+                                      }`}
+                                    >
+                                      <span className="font-bold text-[11px] text-amber-300 truncate">
+                                        Sub-Stage: {m.title}
+                                      </span>
+                                      <div className="flex justify-between text-[10px] text-slate-300 mt-1">
+                                        <span>Planned Date:</span>
+                                        <span className="font-mono text-white">
+                                          {format(mDate, "MMM dd, yyyy")}
+                                        </span>
+                                      </div>
+                                      <div className="flex justify-between text-[10px] text-slate-300 mt-0.5">
+                                        <span>Status:</span>
+                                        <span className={`font-bold ${mDone ? "text-emerald-400" : "text-amber-400"}`}>
+                                          {m.status}
+                                        </span>
+                                      </div>
+                                      <div
+                                        className={`absolute ${
+                                          mLeftPercent > 55
+                                            ? "right-4 translate-x-0"
+                                            : mLeftPercent < 15
+                                            ? "left-4 translate-x-0"
+                                            : "left-1/2 -translate-x-1/2"
+                                        } border-4 border-transparent ${
+                                          isTopRow
+                                            ? "bottom-full border-b-[#0d253d]"
+                                            : "top-full border-t-[#0d253d]"
+                                        }`}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );

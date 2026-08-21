@@ -92,16 +92,12 @@ export async function PATCH(
       }
 
       // If file is locked and Contractor tries to delete:
-      // Hide on contractor side only, but preserve on Nodal Officer side
+      // Return clear error preventing deletion
       if (resolvedRole === "CONTRACTOR" && document.isLocked) {
-        const updated = await db.document.update({
-          where: { id: documentId },
-          data: { hiddenForContractor: true } as any,
-        });
-        return NextResponse.json({
-          message: "Document removed from Contractor view (Locked by Nodal Officer)",
-          document: updated,
-        });
+        return NextResponse.json(
+          { error: "This document is locked by the Nodal Officer / Admin. You cannot delete it." },
+          { status: 403 }
+        );
       }
 
       const updated = await db.document.update({
