@@ -550,18 +550,28 @@ export function WbsPhaseManager({
 
   // Computed Overall Lifecycle Metrics for Tracking Banner
   const allTimestamps: number[] = [];
-  (phases || []).forEach((p) => {
+  const delayMap = new Map<string, any>();
+  (phases || []).forEach((p: any) => {
     if (p.plannedStart) allTimestamps.push(new Date(p.plannedStart).getTime());
     if (p.plannedEnd) allTimestamps.push(new Date(p.plannedEnd).getTime());
-    (p.milestones || []).forEach((m) => {
+    (p.milestones || []).forEach((m: any) => {
       if (m.plannedDate) allTimestamps.push(new Date(m.plannedDate).getTime());
     });
+    (p.delayAnalytics || []).forEach((r: any) => {
+      if (r.id) delayMap.set(r.id, r);
+    });
   });
+
+  const projectWideEotDays = Array.from(delayMap.values()).reduce(
+    (sum, r) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId ? sum + (r.extensionDaysGranted || 0) : sum),
+    0
+  );
 
   const nowMs = new Date().getTime();
   const hasPhases = allTimestamps.length > 0;
   const minStart = hasPhases ? Math.min(...allTimestamps) : nowMs;
-  const maxEnd = hasPhases ? Math.max(...allTimestamps) : nowMs; // no fallback 30d
+  const rawMaxEnd = hasPhases ? Math.max(...allTimestamps) : nowMs;
+  const maxEnd = rawMaxEnd + projectWideEotDays * 24 * 60 * 60 * 1000;
   const startStr = hasPhases ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
   const endStr = hasPhases ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
 

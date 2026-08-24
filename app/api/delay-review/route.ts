@@ -336,9 +336,9 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // If extension approved, shift phase / project baseline
-      if ((decisionStatus === "APPROVED_WITHOUT_LD" || decisionStatus === "APPROVED_WITH_LD") && extDays > 0) {
-        if (existingRecord.phaseId) {
+      // If extension approved, shift phase baseline only if SPECIFIC_PHASE scope (whole-project extensions only adjust card metrics)
+      if ((decisionStatus === "APPROVED_WITHOUT_LD" || decisionStatus === "APPROVED_WITH_LD") && extDays !== 0) {
+        if (existingRecord.phaseId && existingRecord.scope === "SPECIFIC_PHASE") {
           const targetPhase = await db.phase.findUnique({ where: { id: existingRecord.phaseId } });
           if (targetPhase && targetPhase.plannedEnd) {
             const currentEnd = new Date(targetPhase.plannedEnd);
@@ -350,31 +350,6 @@ export async function POST(req: NextRequest) {
                 status: targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status,
               },
             });
-          }
-        } else {
-          // Project-wide shift
-          const projectPhases = await db.phase.findMany({ where: { projectId }, orderBy: { sequenceOrder: "asc" } });
-          if (projectPhases.length > 0) {
-            const lastPhase = projectPhases[projectPhases.length - 1];
-            if (lastPhase && lastPhase.plannedEnd) {
-              const currentEnd = new Date(lastPhase.plannedEnd);
-              const newEnd = new Date(currentEnd.getTime() + extDays * 24 * 60 * 60 * 1000);
-              await db.phase.update({
-                where: { id: lastPhase.id },
-                data: {
-                  plannedEnd: newEnd,
-                  status: lastPhase.status === "DELAYED" || lastPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : lastPhase.status,
-                },
-              });
-            }
-            for (const p of projectPhases) {
-              if (p.id !== lastPhase.id && (p.status === "DELAYED" || p.status === "LD_APPLICABLE")) {
-                await db.phase.update({
-                  where: { id: p.id },
-                  data: { status: "IN_PROGRESS" },
-                });
-              }
-            }
           }
         }
 
@@ -397,11 +372,11 @@ export async function POST(req: NextRequest) {
     let computedLdAmount = 0;
     let grantedExtensionDays = 0;
 
-    const parsedLdPct = parseFloat(String(ldPercentage || 0)) || 0;
+    let parsedLdPct = parseFloat(String(ldPercentage || 0)) || 0;
     const parsedExtDays = parseInt(String(extensionDays || 0), 10) || 0;
-    const isForceMajeureEvent = actionType === "FORCE_MAJEURE_EOT" || actionType === "COMPANY_EMPLOYER_EXTENSION";
+    const isForceMajeureEvent = actionType === "FORCE_MAJEURE_EOT" || actionType === "COMPANY_EMPLOYER_EXTENSION" || body.noLdCauseType === "FORCE_MAJEURE";
     const isJkspdcWithLd = actionType === "JKSPDC_DELAY_EOT_WITH_LD" || (actionType === "JKSPDC_DELAY_EOT" && body.applyLd === true);
-    const isJkspdcWithoutLd = actionType === "JKSPDC_DELAY_EOT_WITHOUT_LD" || (actionType === "JKSPDC_DELAY_EOT" && body.applyLd !== true);
+    const isJkspdcWithoutLd = actionType === "JKSPDC_DEPARTMENT_DELAY_EOT" || actionType === "JKSPDC_DELAY_EOT_WITHOUT_LD" || (actionType === "JKSPDC_DELAY_EOT" && body.applyLd !== true);
 
     // Determine base value for LD calculation (Phase Value vs Project Contract Value)
     let baseValue = project.contractValue || 0;
@@ -423,41 +398,54 @@ export async function POST(req: NextRequest) {
 
     const maxCapAmount = (baseValue * (project.maxLdPercentage || 10.0)) / 100;
 
+    // === CASE C: FORCE MAJEURE (Extension ONLY, strictly 0 LD) ===
+    if (isForceMajeureEvent) {
+      classification = "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT";
+      grantedExtensionDays = parsedExtDays;
+      ldApplied = false;
+      computedLdAmount = 0;
+      parsedLdPct = 0;
+    }
     // === CASE A: LD IMPOSITION ONLY (No Extension) ===
-    if (actionType === "LD_IMPOSITION") {
+    else if (actionType === "LD_IMPOSITION") {
       classification = "CONTRACTOR_DELAY_LD_IMPOSED";
-      ldApplied = true;
+      if (parsedLdPct > 0 || (customLdAmount && parseFloat(String(customLdAmount)) > 0)) {
+        ldApplied = true;
+        let targetPlannedEnd: Date | null = null;
+        if (targetPhaseObj?.plannedEnd) {
+          targetPlannedEnd = new Date(targetPhaseObj.plannedEnd);
+        } else {
+          const projectPhases = await db.phase.findMany({
+            where: { projectId },
+            orderBy: { sequenceOrder: "asc" },
+            select: { plannedEnd: true },
+          });
+          const lastPhase = projectPhases.length > 0 ? projectPhases[projectPhases.length - 1] : null;
+          if (lastPhase?.plannedEnd) targetPlannedEnd = new Date(lastPhase.plannedEnd);
+        }
 
-      let targetPlannedEnd: Date | null = null;
-      if (targetPhaseObj?.plannedEnd) {
-        targetPlannedEnd = new Date(targetPhaseObj.plannedEnd);
+        const now = new Date();
+        const isPastTargetDate = targetPlannedEnd ? now.getTime() > targetPlannedEnd.getTime() : false;
+        const delayDays = isPastTargetDate && targetPlannedEnd
+          ? Math.max(1, Math.ceil((now.getTime() - targetPlannedEnd.getTime()) / (1000 * 60 * 60 * 24)))
+          : 7;
+        const delayWeeks = Math.max(1, Math.ceil(delayDays / 7));
+
+        if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
+          computedLdAmount = parseFloat(String(customLdAmount));
+        } else if (parsedLdPct > 0) {
+          const perWeekRate = (baseValue * parsedLdPct) / 100;
+          computedLdAmount = delayWeeks * perWeekRate;
+        }
+        computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
+        computedLdAmount = Math.round(computedLdAmount * 100) / 100;
       } else {
-        const projectPhases = await db.phase.findMany({
-          where: { projectId },
-          orderBy: { sequenceOrder: "asc" },
-          select: { plannedEnd: true },
-        });
-        const lastPhase = projectPhases.length > 0 ? projectPhases[projectPhases.length - 1] : null;
-        if (lastPhase?.plannedEnd) targetPlannedEnd = new Date(lastPhase.plannedEnd);
+        // 0% LD specified -> No LD applied
+        ldApplied = false;
+        computedLdAmount = 0;
       }
 
-      const now = new Date();
-      const isPastTargetDate = targetPlannedEnd ? now.getTime() > targetPlannedEnd.getTime() : false;
-      const delayDays = isPastTargetDate && targetPlannedEnd
-        ? Math.max(1, Math.ceil((now.getTime() - targetPlannedEnd.getTime()) / (1000 * 60 * 60 * 24)))
-        : 7;
-      const delayWeeks = Math.max(1, Math.ceil(delayDays / 7));
-
-      if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
-        computedLdAmount = parseFloat(String(customLdAmount));
-      } else if (parsedLdPct > 0) {
-        const perWeekRate = (baseValue * parsedLdPct) / 100;
-        computedLdAmount = delayWeeks * perWeekRate;
-      }
-      computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
-      computedLdAmount = Math.round(computedLdAmount * 100) / 100;
-
-      if (phaseId && scope === "SPECIFIC_PHASE") {
+      if (phaseId && scope === "SPECIFIC_PHASE" && ldApplied) {
         try {
           await db.phase.update({
             where: { id: phaseId },
@@ -466,144 +454,83 @@ export async function POST(req: NextRequest) {
         } catch (_) { }
       }
     } 
-    // === CASE B: JKSPDC EXTENSION WITH LD (Extension Granted + LD Imposed) ===
-    else if (isJkspdcWithLd) {
-      classification = "JKSPDC_EXTENSION_WITH_LD";
+    // === CASE B: JKSPDC EXTENSION (With LD if pct/amount > 0, else Without LD if 0%) ===
+    else if (isJkspdcWithLd || isJkspdcWithoutLd || actionType === "ADMIN_DIRECT_EOT") {
       grantedExtensionDays = parsedExtDays;
-      ldApplied = true;
+      if (parsedLdPct > 0 || (customLdAmount && parseFloat(String(customLdAmount)) > 0)) {
+        classification = "JKSPDC_EXTENSION_WITH_LD";
+        ldApplied = true;
 
-      const delayWeeks = Math.max(1, Math.ceil(grantedExtensionDays / 7));
-      if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
-        computedLdAmount = parseFloat(String(customLdAmount));
-      } else if (parsedLdPct > 0) {
-        const perWeekRate = (baseValue * parsedLdPct) / 100;
-        computedLdAmount = delayWeeks * perWeekRate;
+        const delayWeeks = Math.max(1, Math.ceil(Math.abs(grantedExtensionDays) / 7));
+        if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
+          computedLdAmount = parseFloat(String(customLdAmount));
+        } else {
+          const perWeekRate = (baseValue * parsedLdPct) / 100;
+          computedLdAmount = delayWeeks * perWeekRate;
+        }
+        computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
+        computedLdAmount = Math.round(computedLdAmount * 100) / 100;
       } else {
-        // Default 0.5% per week if not specified
-        const perWeekRate = (baseValue * 0.5) / 100;
-        computedLdAmount = delayWeeks * perWeekRate;
+        // 0% LD specified -> Pure EOT without LD penalty
+        classification = "JKSPDC_DEPARTMENT_DELAY_EOT";
+        ldApplied = false;
+        computedLdAmount = 0;
+        parsedLdPct = 0;
       }
-      computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
-      computedLdAmount = Math.round(computedLdAmount * 100) / 100;
-    }
-    // === CASE C: FORCE MAJEURE (Extension ONLY, 0 LD) ===
-    else if (isForceMajeureEvent) {
-      classification = "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT";
-      grantedExtensionDays = parsedExtDays;
-      ldApplied = false;
-      computedLdAmount = 0;
-    }
-    // === CASE D: JKSPDC EXTENSION WITHOUT LD (Pure Departmental EOT, 0 LD) ===
-    else if (isJkspdcWithoutLd || actionType === "ADMIN_DIRECT_EOT") {
-      classification = "JKSPDC_DEPARTMENT_DELAY_EOT";
-      grantedExtensionDays = parsedExtDays;
-      ldApplied = false;
-      computedLdAmount = 0;
     }
 
-    // === SHIFT SCHEDULE BASELINES FOR EXTENSIONS ===
-    if (grantedExtensionDays > 0) {
-      if (scope === "SPECIFIC_PHASE" && phaseId) {
-        const allPhases = await db.phase.findMany({
-          where: { projectId },
-          orderBy: { sequenceOrder: "asc" },
-        });
+    // === SHIFT SCHEDULE BASELINES FOR PHASE EXTENSIONS ===
+    // Note: When extension is applied on ENTIRE_PROJECT scope, phase dates in DB are NOT changed.
+    // Whole-project extension only affects metric cards (Total Lifecycle, Additional EOT Buffer, Schedule).
+    if (grantedExtensionDays !== 0 && scope === "SPECIFIC_PHASE" && phaseId) {
+      const allPhases = await db.phase.findMany({
+        where: { projectId },
+        orderBy: { sequenceOrder: "asc" },
+      });
 
-        const targetIndex = allPhases.findIndex((p) => p.id === phaseId);
-        if (targetIndex !== -1) {
-          const targetPhase = allPhases[targetIndex];
-          if (targetPhase.plannedEnd) {
-            const currentEnd = new Date(targetPhase.plannedEnd);
-            const newPlannedEnd = new Date(currentEnd.getTime() + grantedExtensionDays * 24 * 60 * 60 * 1000);
+      const targetIndex = allPhases.findIndex((p) => p.id === phaseId);
+      if (targetIndex !== -1) {
+        const targetPhase = allPhases[targetIndex];
+        if (targetPhase.plannedEnd) {
+          const currentEnd = new Date(targetPhase.plannedEnd);
+          const newPlannedEnd = new Date(currentEnd.getTime() + grantedExtensionDays * 24 * 60 * 60 * 1000);
 
-            // 1. Extend target phase plannedEnd
-            await db.phase.update({
-              where: { id: phaseId },
-              data: {
-                plannedEnd: newPlannedEnd,
-                status: ldApplied ? "LD_APPLICABLE" : (targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status),
-              },
-            });
+          // 1. Extend or reduce target phase plannedEnd
+          await db.phase.update({
+            where: { id: phaseId },
+            data: {
+              plannedEnd: newPlannedEnd,
+              status: ldApplied ? "LD_APPLICABLE" : (targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status),
+            },
+          });
 
-            // 2. Cascade shift downstream phases only if overlap occurs (when next phase plannedStart < newPlannedEnd)
-            let prevEndMs = newPlannedEnd.getTime();
-            for (let i = targetIndex + 1; i < allPhases.length; i++) {
-              const nextP = allPhases[i];
-              if (nextP.plannedStart && nextP.plannedEnd) {
-                const nextStartMs = new Date(nextP.plannedStart).getTime();
-                const nextEndMs = new Date(nextP.plannedEnd).getTime();
+          // 2. Cascade shift downstream phases if overlap occurs
+          let prevEndMs = newPlannedEnd.getTime();
+          for (let i = targetIndex + 1; i < allPhases.length; i++) {
+            const nextP = allPhases[i];
+            if (nextP.plannedStart && nextP.plannedEnd) {
+              const nextStartMs = new Date(nextP.plannedStart).getTime();
+              const nextEndMs = new Date(nextP.plannedEnd).getTime();
 
-                if (nextStartMs < prevEndMs) {
-                  // Predecessor finishes after next phase start: shift next phase start and end
-                  const durationMs = Math.max(24 * 60 * 60 * 1000, nextEndMs - nextStartMs);
-                  const newNextStart = new Date(prevEndMs + 24 * 60 * 60 * 1000);
-                  const newNextEnd = new Date(newNextStart.getTime() + durationMs);
+              if (nextStartMs < prevEndMs) {
+                // Predecessor finishes after next phase start: shift next phase start and end
+                const durationMs = Math.max(24 * 60 * 60 * 1000, nextEndMs - nextStartMs);
+                const newNextStart = new Date(prevEndMs + 24 * 60 * 60 * 1000);
+                const newNextEnd = new Date(newNextStart.getTime() + durationMs);
 
-                  await db.phase.update({
-                    where: { id: nextP.id },
-                    data: {
-                      plannedStart: newNextStart,
-                      plannedEnd: newNextEnd,
-                    },
-                  });
-                  prevEndMs = newNextEnd.getTime();
-                }
+                await db.phase.update({
+                  where: { id: nextP.id },
+                  data: {
+                    plannedStart: newNextStart,
+                    plannedEnd: newNextEnd,
+                  },
+                });
+                prevEndMs = newNextEnd.getTime();
               }
             }
           }
         }
-      } else {
-        // ENTIRE PROJECT: shift overall project completion date (last phase end date)
-        const projectPhases = await db.phase.findMany({ where: { projectId }, orderBy: { sequenceOrder: "asc" } });
-        if (projectPhases.length > 0) {
-          const lastPhase = projectPhases[projectPhases.length - 1];
-          if (lastPhase && lastPhase.plannedEnd) {
-            const currentEnd = new Date(lastPhase.plannedEnd);
-            const newPlannedEnd = new Date(currentEnd.getTime() + grantedExtensionDays * 24 * 60 * 60 * 1000);
-            await db.phase.update({
-              where: { id: lastPhase.id },
-              data: {
-                plannedEnd: newPlannedEnd,
-                status: ldApplied ? "LD_APPLICABLE" : (lastPhase.status === "DELAYED" || lastPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : lastPhase.status),
-              },
-            });
-          }
-        }
       }
-
-      // Auto-align final completion phase if any preceding phase end exceeds it
-      try {
-        const allPhases = await db.phase.findMany({
-          where: { projectId },
-          orderBy: { sequenceOrder: "asc" },
-        });
-        if (allPhases.length > 1) {
-          const lastPhase = allPhases[allPhases.length - 1];
-          const maxPrevEnd = Math.max(
-            ...allPhases
-              .filter((p) => p.id !== lastPhase.id && p.plannedEnd)
-              .map((p) => new Date(p.plannedEnd!).getTime())
-          );
-
-          if (lastPhase.plannedEnd) {
-            const lastEndMs = new Date(lastPhase.plannedEnd).getTime();
-            if (maxPrevEnd > lastEndMs) {
-              const lastDuration = lastPhase.plannedStart && lastPhase.plannedEnd
-                ? Math.max(7 * 24 * 60 * 60 * 1000, new Date(lastPhase.plannedEnd).getTime() - new Date(lastPhase.plannedStart).getTime())
-                : 30 * 24 * 60 * 60 * 1000;
-              const newLastStart = new Date(maxPrevEnd + 24 * 60 * 60 * 1000);
-              const newLastEnd = new Date(newLastStart.getTime() + lastDuration);
-              await db.phase.update({
-                where: { id: lastPhase.id },
-                data: {
-                  plannedStart: newLastStart,
-                  plannedEnd: newLastEnd,
-                },
-              });
-            }
-          }
-        }
-      } catch (_) {}
     }
 
     const pDate = plannedDate ? new Date(plannedDate) : new Date();

@@ -110,25 +110,24 @@ export function ConfigureLdModal({
 
       await Promise.all(milestonePromises);
 
-      // 3. Log official DelayAnalytics record if LD percentage is set
-      if (pctNum > 0) {
-        await fetch("/api/delay-review", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId,
-            phaseId: phase.id,
-            actionType: "LD_IMPOSITION",
-            scope: "SPECIFIC_PHASE",
-            ldPercentage: pctNum,
-            ldAmount: 0,
-            reason: reason.trim() || `Configured LD ${pctNum}% / week on ${ldCalculationBasis}`,
-            ldCalculationBasis,
-            phaseValue: currentPhaseVal,
-            requestedBy: "ADMIN",
-          }),
-        });
-      }
+      // 3. Log official DelayAnalytics record (if pctNum > 0 impose LD, else log 0% No LD)
+      await fetch("/api/delay-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          phaseId: phase.id,
+          actionType: pctNum > 0 ? "LD_IMPOSITION" : "JKSPDC_DELAY_EOT_WITHOUT_LD",
+          applyLd: pctNum > 0,
+          scope: "SPECIFIC_PHASE",
+          ldPercentage: pctNum,
+          ldAmount: 0,
+          reason: reason.trim() || (pctNum > 0 ? `Configured LD ${pctNum}% / week on ${ldCalculationBasis}` : "LD policy configured to 0% (No LD Imposed)"),
+          ldCalculationBasis,
+          phaseValue: currentPhaseVal,
+          requestedBy: "ADMIN",
+        }),
+      });
 
       alert("✅ Liquidated Damages (LD) Policy & Payment Allocations saved successfully!");
       if (onSuccess) onSuccess();
@@ -176,11 +175,10 @@ export function ConfigureLdModal({
               <button
                 type="button"
                 onClick={() => setLdCalculationBasis("TOTAL_CONTRACT_VALUE")}
-                className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  ldCalculationBasis === "TOTAL_CONTRACT_VALUE"
+                className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${ldCalculationBasis === "TOTAL_CONTRACT_VALUE"
                     ? "bg-rose-50 border-rose-500 ring-2 ring-rose-500/20 text-rose-950"
                     : "bg-slate-50 border-[#e3e8ee] hover:bg-white text-slate-700"
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <Building2 className="w-4 h-4 text-rose-600" />
@@ -195,11 +193,10 @@ export function ConfigureLdModal({
               <button
                 type="button"
                 onClick={() => setLdCalculationBasis("PHASE_VALUE")}
-                className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  ldCalculationBasis === "PHASE_VALUE" || ldCalculationBasis === "MILESTONE_VALUE"
+                className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${ldCalculationBasis === "PHASE_VALUE" || ldCalculationBasis === "MILESTONE_VALUE"
                     ? "bg-rose-50 border-rose-500 ring-2 ring-rose-500/20 text-rose-950"
                     : "bg-slate-50 border-[#e3e8ee] hover:bg-white text-slate-700"
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <Layers className="w-4 h-4 text-rose-600" />
@@ -234,11 +231,10 @@ export function ConfigureLdModal({
                     key={item.val}
                     type="button"
                     onClick={() => setLdPercentage(item.val)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                      ldPercentage === item.val
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all cursor-pointer ${ldPercentage === item.val
                         ? "bg-[#533afd] text-white"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </button>

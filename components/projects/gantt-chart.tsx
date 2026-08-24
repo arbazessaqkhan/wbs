@@ -96,16 +96,27 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
 
   // Extract min and max dates across all phases & sub-stages for timeline axis
   const allTimestamps: number[] = [];
+  const delayMap = new Map<string, any>();
   phaseMetrics.forEach((p) => {
     if (p.startDate) allTimestamps.push(p.startDate.getTime());
     if (p.endDate) allTimestamps.push(p.endDate.getTime());
     p.milestones.forEach((m) => {
       if (m.plannedDate) allTimestamps.push(new Date(m.plannedDate).getTime());
     });
+    ((p as any).delayAnalytics || []).forEach((r: any) => {
+      if (r.id) delayMap.set(r.id, r);
+    });
   });
 
+  const projectWideEotDays = Array.from(delayMap.values()).reduce(
+    (sum, r) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId ? sum + (r.extensionDaysGranted || 0) : sum),
+    0
+  );
+  const effectiveProjectEot = projectWideEotDays || additionalEotDays || 0;
+
   const minStartMs = allTimestamps.length > 0 ? Math.min(...allTimestamps) : Date.now();
-  const maxEndMs = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStartMs + 30 * 24 * 60 * 60 * 1000;
+  const rawMaxEndMs = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStartMs + 30 * 24 * 60 * 60 * 1000;
+  const maxEndMs = rawMaxEndMs + effectiveProjectEot * 24 * 60 * 60 * 1000;
 
   // Calculate project overall lifecycle metrics
   const totalLifecycleDays = maxEndMs > minStartMs
@@ -127,7 +138,7 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
 
   const nowMs = new Date().getTime();
   let minStart = allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
-  let maxEnd = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStart + 30 * 24 * 60 * 60 * 1000;
+  let maxEnd = maxEndMs;
 
   if (minStart === maxEnd) {
     maxEnd = minStart + 7 * 24 * 60 * 60 * 1000;

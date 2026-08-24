@@ -57,21 +57,6 @@ export default function MilestonesPage() {
     });
   });
 
-  const nowMs = new Date().getTime();
-  const minStart = allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
-  const maxEnd = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStart + 30 * 24 * 60 * 60 * 1000;
-  const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
-  const endStr = allTimestamps.length > 0 ? format(new Date(maxEnd), "MMM dd, yyyy") : "N/A";
-
-  const totalLifecycleDays = maxEnd > minStart
-    ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), new Date(minStart)))
-    : 0;
-
-  const today = new Date();
-  const remainingDays = maxEnd > today.getTime()
-    ? Math.max(0, differenceInCalendarDays(new Date(maxEnd), today))
-    : 0;
-
   const allUniqueDelayRecords = (() => {
     const map = new Map<string, any>();
     projects.forEach((proj) => {
@@ -103,6 +88,24 @@ export default function MilestonesPage() {
     (sum, r) => (r.ldApplied ? sum + (r.ldAmount || 0) : sum),
     0
   );
+
+  const nowMs = new Date().getTime();
+  const minStart = allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
+  const rawMaxEnd = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStart + 30 * 24 * 60 * 60 * 1000;
+
+  // Apply project-wide extension days to project end date for card metrics (without changing phase dates in DB)
+  const adjustedMaxEnd = rawMaxEnd + projectWideEotDays * 24 * 60 * 60 * 1000;
+  const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
+  const endStr = allTimestamps.length > 0 ? format(new Date(adjustedMaxEnd), "MMM dd, yyyy") : "N/A";
+
+  const totalLifecycleDays = adjustedMaxEnd > minStart
+    ? Math.max(0, differenceInCalendarDays(new Date(adjustedMaxEnd), new Date(minStart)))
+    : 0;
+
+  const today = new Date();
+  const remainingDays = adjustedMaxEnd > today.getTime()
+    ? Math.max(0, differenceInCalendarDays(new Date(adjustedMaxEnd), today))
+    : 0;
 
   const totalPhasesCount = projects.reduce((sum, p) => sum + (p.phases?.length || 0), 0);
   const totalSubStagesCount = projects.reduce(
@@ -275,39 +278,6 @@ export default function MilestonesPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Top-Level Project-Wide LD Policy Banner (If Active) */}
-                  {(() => {
-                    const activeProjectLdRec = (proj.delayAnalytics || []).find(
-                      (r: any) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId) && (r.ldPercentage || 0) > 0 && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
-                    );
-                    if (!activeProjectLdRec) return null;
-                    const projectWeeklyCost = ((proj.contractValue || 0) * activeProjectLdRec.ldPercentage) / 100;
-
-                    return (
-                      <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
-                        <div className="flex items-center gap-2">
-                          <Building2 className="w-4 h-4 text-purple-700 shrink-0" />
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-extrabold text-purple-950 uppercase tracking-wider text-[9px] bg-purple-200 text-purple-900 px-2 py-0.5 rounded border border-purple-300">
-                                Project-Wide LD Policy Active
-                              </span>
-                              <strong className="text-purple-900 font-mono">{activeProjectLdRec.ldPercentage}% / week</strong>
-                            </div>
-                            <span className="text-[11px] text-purple-800">
-                              Applied on Total Contract Value (₹{(proj.contractValue || 0).toLocaleString("en-IN")}) upon project deadline completion.
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
-                          <span className="text-purple-900 font-bold">Weekly Exposure: ₹{projectWeeklyCost.toLocaleString("en-IN")}/wk</span>
-                          <span className="bg-purple-700 text-white font-extrabold px-2.5 py-0.5 rounded text-[10px]">
-                            {activeProjectLdRec.ldAmount > 0 ? `Total Imposed: ₹${activeProjectLdRec.ldAmount.toLocaleString("en-IN")}` : "Status: On Schedule (₹0 Imposed)"}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })()}
                   {phases.map((phase) => {
                     const milestones = phase.milestones || [];
                     const completedCount = milestones.filter(

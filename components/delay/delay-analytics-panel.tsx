@@ -18,9 +18,8 @@ import {
   Loader2,
   Check,
   X,
+  DollarSign,
 } from "lucide-react";
-
-import { ConfigureLdModal } from "@/components/projects/configure-ld-modal";
 
 interface DelayAnalyticsPanelProps {
   projectId: string;
@@ -40,15 +39,17 @@ export function DelayAnalyticsPanel({
   const isNodalOrAdmin = userRole === "NODAL_OFFICER" || userRole === "ADMIN";
   const isContractor = userRole === "CONTRACTOR";
 
-  const [configuringPhase, setConfiguringPhase] = useState<any | null>(null);
-
   // Selected Order Classification
   const [orderCategory, setOrderCategory] = useState<
-    "FORCE_MAJEURE" | "JKSPDC_NO_LD" | "JKSPDC_WITH_LD" | "CONTRACTOR_LD_ONLY"
-  >("JKSPDC_NO_LD");
+    "NO_LD_EOT" | "JKSPDC_WITH_LD" | "CONTRACTOR_LD_ONLY"
+  >("NO_LD_EOT");
+
+  // Cause subtype for 0 LD extension
+  const [noLdCauseType, setNoLdCauseType] = useState<"FORCE_MAJEURE" | "JKSPDC_DEPARTMENT">("JKSPDC_DEPARTMENT");
 
   const [scope, setScope] = useState<"ENTIRE_PROJECT" | "SPECIFIC_PHASE">("ENTIRE_PROJECT");
   const [selectedPhaseId, setSelectedPhaseId] = useState<string>(initialPhaseId || "");
+  const [phaseTitle, setPhaseTitle] = useState<string>("");
 
   const [ldPercentage, setLdPercentage] = useState<string>("0.5");
   const [customLdAmount, setCustomLdAmount] = useState<string>("");
@@ -62,7 +63,6 @@ export function DelayAnalyticsPanel({
 
   const [ldCalculationBasis, setLdCalculationBasis] = useState<"TOTAL_CONTRACT_VALUE" | "PHASE_VALUE">("TOTAL_CONTRACT_VALUE");
   const [phaseValue, setPhaseValue] = useState<string>("");
-  const [customProjectLdRate, setCustomProjectLdRate] = useState<string>("0.5");
 
   // Contractor EOT Request fields
   const [contractorCategory, setContractorCategory] = useState<"FORCE_MAJEURE" | "JKSPDC_DELAY" | "UNFORESEEN_SITE">("JKSPDC_DELAY");
@@ -106,17 +106,19 @@ export function DelayAnalyticsPanel({
     fetchAuditRecords();
   }, [projectId]);
 
-  // When selected phase changes, auto-load its phase value
+  // When selected phase changes, auto-load its phase title, value and LD policy
   useEffect(() => {
     if (selectedPhaseId && phases.length > 0) {
       const p = phases.find((phase) => phase.id === selectedPhaseId);
       if (p) {
+        setPhaseTitle(p.title || "");
         let val = p.phaseValue || 0;
         if (!val && p.milestones && p.milestones.length > 0) {
           val = p.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0);
         }
         setPhaseValue(val > 0 ? String(val) : "");
         if (p.customLdPercentage) setLdPercentage(String(p.customLdPercentage));
+        if (p.ldCalculationBasis) setLdCalculationBasis(p.ldCalculationBasis);
       }
     }
   }, [selectedPhaseId, phases]);
@@ -136,7 +138,10 @@ export function DelayAnalyticsPanel({
   // Computed LD Amount & Capping Preview
   const computedPreview = (() => {
     const extDaysNum = parseInt(extensionDays || "0", 10) || 0;
-    const isLdApplicable = orderCategory === "JKSPDC_WITH_LD" || orderCategory === "CONTRACTOR_LD_ONLY";
+    const isLdOption = orderCategory === "JKSPDC_WITH_LD" || orderCategory === "CONTRACTOR_LD_ONLY";
+    const pctNum = parseFloat(ldPercentage || "0") || 0;
+    const hasCustomAmt = parseFloat(customLdAmount || "0") > 0;
+    const isLdApplicable = isLdOption && (pctNum > 0 || hasCustomAmt);
 
     if (!isLdApplicable) {
       return {
@@ -149,15 +154,14 @@ export function DelayAnalyticsPanel({
       };
     }
 
-    const weeks = Math.max(1, Math.ceil((extDaysNum || 7) / 7));
+    const weeks = Math.max(1, Math.ceil((Math.abs(extDaysNum) || 7) / 7));
     let rawLd = 0;
     let weeklyRate = 0;
 
-    if (customLdAmount && parseFloat(customLdAmount) > 0) {
+    if (hasCustomAmt) {
       rawLd = parseFloat(customLdAmount);
     } else {
-      const pct = parseFloat(ldPercentage || "0.5") || 0.5;
-      weeklyRate = (effectiveBaseValue * pct) / 100;
+      weeklyRate = (effectiveBaseValue * pctNum) / 100;
       rawLd = weeks * weeklyRate;
     }
 
@@ -182,38 +186,61 @@ export function DelayAnalyticsPanel({
     }
 
     const extDaysNum = parseInt(extensionDays || "0", 10);
-    if (orderCategory !== "CONTRACTOR_LD_ONLY" && (!extensionDays || extDaysNum <= 0)) {
-      alert("Please enter valid extension days granted (EOT Days > 0).");
-      return;
-    }
-
-    if (orderCategory === "CONTRACTOR_LD_ONLY" && !ldPercentage && !customLdAmount) {
-      alert("Please enter LD percentage (%) or custom LD amount (₹).");
+    if (orderCategory !== "CONTRACTOR_LD_ONLY" && (!extensionDays || extDaysNum === 0)) {
+      alert("Please enter valid extension days granted (e.g. +15 or -10 days).");
       return;
     }
 
     setLoading(true);
     setSuccessMsg(null);
 
+    const pctNum = parseFloat(ldPercentage || "0") || 0;
+    const hasCustomAmt = parseFloat(customLdAmount || "0") > 0;
+
     // Map UI orderCategory to backend actionType
-    let backendActionType = "JKSPDC_DELAY_EOT";
+    let backendActionType = "JKSPDC_DELAY_EOT_WITHOUT_LD";
     let applyLd = false;
 
-    if (orderCategory === "FORCE_MAJEURE") {
-      backendActionType = "FORCE_MAJEURE_EOT";
-      applyLd = false;
-    } else if (orderCategory === "JKSPDC_NO_LD") {
-      backendActionType = "JKSPDC_DELAY_EOT_WITHOUT_LD";
+    if (orderCategory === "NO_LD_EOT") {
+      if (noLdCauseType === "FORCE_MAJEURE") {
+        backendActionType = "FORCE_MAJEURE_EOT";
+      } else {
+        backendActionType = "JKSPDC_DELAY_EOT_WITHOUT_LD";
+      }
       applyLd = false;
     } else if (orderCategory === "JKSPDC_WITH_LD") {
-      backendActionType = "JKSPDC_DELAY_EOT_WITH_LD";
-      applyLd = true;
+      if (pctNum > 0 || hasCustomAmt) {
+        backendActionType = "JKSPDC_DELAY_EOT_WITH_LD";
+        applyLd = true;
+      } else {
+        backendActionType = "JKSPDC_DELAY_EOT_WITHOUT_LD";
+        applyLd = false;
+      }
     } else if (orderCategory === "CONTRACTOR_LD_ONLY") {
       backendActionType = "LD_IMPOSITION";
-      applyLd = true;
+      applyLd = pctNum > 0 || hasCustomAmt;
     }
 
     try {
+      // 1. If specific phase is selected, persist phase name and financial cost value directly inline
+      if (scope === "SPECIFIC_PHASE" && selectedPhaseId) {
+        try {
+          await fetch(`/api/projects/${projectId}/phases/${selectedPhaseId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: phaseTitle.trim() || undefined,
+              phaseValue: effectivePhaseVal > 0 ? effectivePhaseVal : null,
+              customLdPercentage: applyLd ? pctNum : 0,
+              ldCalculationBasis,
+            }),
+          });
+        } catch (err) {
+          console.error("Failed to update phase inline", err);
+        }
+      }
+
+      // 2. Issue Formal Delay & Extension Order
       const res = await fetch("/api/delay-review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -221,10 +248,11 @@ export function DelayAnalyticsPanel({
           projectId,
           phaseId: scope === "SPECIFIC_PHASE" ? selectedPhaseId : undefined,
           actionType: isContractor ? "CONTRACTOR_EOT_REQUEST" : backendActionType,
+          noLdCauseType: orderCategory === "NO_LD_EOT" ? noLdCauseType : undefined,
           applyLd,
           scope,
-          ldPercentage: parseFloat(ldPercentage) || 0,
-          customLdAmount: parseFloat(customLdAmount) || 0,
+          ldPercentage: applyLd ? pctNum : 0,
+          customLdAmount: applyLd && hasCustomAmt ? parseFloat(customLdAmount) : 0,
           extensionDays: orderCategory === "CONTRACTOR_LD_ONLY" ? 0 : extDaysNum,
           reason,
           ldCalculationBasis,
@@ -379,172 +407,6 @@ export function DelayAnalyticsPanel({
         </div>
       </div>
 
-      {/* 1. PROJECT-WIDE LD POLICY (1-CLICK OVERALL PROJECT LD CONTROL FOR ADMIN / NODAL OFFICER) */}
-      {isNodalOrAdmin && (() => {
-        const activeProjectLdRec = (auditRecords || []).find(
-          (r: any) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId) && (r.ldPercentage || 0) > 0 && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
-        );
-        const lastPhase = phases && phases.length > 0 ? phases[phases.length - 1] : null;
-        const projectEndDateStr = lastPhase?.plannedEnd ? format(new Date(lastPhase.plannedEnd), "MMM dd, yyyy") : "N/A";
-        const projectLdRate = activeProjectLdRec?.ldPercentage || 0;
-        const projectWeeklyCost = projectLdRate > 0 && contractValue > 0 ? (contractValue * projectLdRate) / 100 : 0;
-
-        const handleProjectLdPreset = async (pct: number) => {
-          if (!confirm(`Apply ${pct}% / week Project-Wide LD on Total Contract Value (₹${contractValue.toLocaleString("en-IN")})?`)) return;
-          setLoading(true);
-          try {
-            await fetch("/api/delay-review", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                projectId,
-                actionType: "LD_IMPOSITION",
-                scope: "ENTIRE_PROJECT",
-                ldPercentage: pct,
-                ldAmount: 0,
-                reason: `1-Click Imposed ${pct}% Project-Wide LD on Total Contract Value (₹${contractValue.toLocaleString("en-IN")})`,
-                ldCalculationBasis: "TOTAL_CONTRACT_VALUE",
-                requestedBy: userRole,
-              }),
-            });
-            setSuccessMsg(`✅ ${pct}% Project-Wide LD successfully imposed on Total Contract Value.`);
-            fetchAuditRecords();
-            if (onSuccess) onSuccess();
-          } catch (err: any) {
-            alert("Error: " + err.message);
-          } finally {
-            setLoading(false);
-          }
-        };
-
-        const handleTurnOffProjectLd = async () => {
-          if (!confirm("Are you sure you want to turn off Project-Wide LD?")) return;
-          const activeProjectLdRecs = (auditRecords || []).filter(
-            (r: any) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId) && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
-          );
-          if (activeProjectLdRecs.length === 0) return;
-
-          setLoading(true);
-          try {
-            await Promise.all(
-              activeProjectLdRecs.map((rec: any) =>
-                fetch("/api/delay-review", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    projectId,
-                    actionType: "ADMIN_DECISION_ON_EOT_OR_LD",
-                    recordId: rec.id,
-                    requestStatus: "WAIVED",
-                    adminDecisionRemarks: "Project-Wide LD turned off by administrator",
-                  }),
-                })
-              )
-            );
-            setSuccessMsg("Liquidated Damages (LD) turned off for entire project.");
-            fetchAuditRecords();
-            if (onSuccess) onSuccess();
-          } catch (err: any) {
-            alert("Error turning off Project LD: " + err.message);
-          } finally {
-            setLoading(false);
-          }
-        };
-
-        return (
-          <div className="p-4 bg-purple-50/70 border border-purple-200 rounded-xl space-y-3 shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-200/80 pb-2.5">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-purple-700 shrink-0" />
-                <div>
-                  <h4 className="text-xs font-bold text-purple-950 uppercase tracking-wider">
-                    Project-Wide LD Imposition Policy
-                  </h4>
-                  <p className="text-[11px] text-purple-800">
-                    Calculates weekly LD rate on Total Contract Value (₹{contractValue.toLocaleString("en-IN")}) when overall project completion date ({projectEndDateStr}) is exceeded.
-                  </p>
-                </div>
-              </div>
-              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border self-start sm:self-auto font-mono ${
-                projectLdRate > 0
-                  ? "bg-purple-600 text-white border-purple-700"
-                  : "bg-purple-100 text-purple-900 border-purple-300"
-              }`}>
-                {projectLdRate > 0 ? `Active: ${projectLdRate}% / wk (₹${projectWeeklyCost.toLocaleString("en-IN")}/wk)` : "No Project-Wide LD Configured"}
-              </span>
-            </div>
-
-            {/* Admin / N.O. Configuration Controls (Hidden for Contractor) */}
-            {isNodalOrAdmin ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <label className="text-[11px] font-bold text-purple-950">Imposed LD % / week:</label>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      step="0.05"
-                      min="0"
-                      max="100"
-                      value={customProjectLdRate}
-                      onChange={(e) => setCustomProjectLdRate(e.target.value)}
-                      placeholder="e.g. 0.5"
-                      className="w-24 px-2.5 py-1 bg-white border border-purple-300 rounded-lg text-xs font-bold text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-500 font-mono shadow-2xs"
-                    />
-                    <span className="text-xs font-bold text-purple-900">% / week</span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const val = parseFloat(customProjectLdRate);
-                      if (!isNaN(val) && val >= 0) handleProjectLdPreset(val);
-                      else alert("Please enter a valid percentage rate.");
-                    }}
-                    disabled={loading}
-                    className="px-3.5 py-1 bg-purple-700 hover:bg-purple-800 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-                  >
-                    Impose Project LD
-                  </button>
-
-                  <div className="flex items-center gap-1 ml-2 flex-wrap">
-                    <span className="text-[10px] font-semibold text-purple-700">Quick Presets:</span>
-                    {[0.25, 0.5, 0.75, 1.0, 1.5, 2.0].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => {
-                          setCustomProjectLdRate(String(preset));
-                        }}
-                        className="px-2 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-900 text-[10px] font-mono font-bold rounded border border-purple-200 transition-colors cursor-pointer"
-                      >
-                        {preset}%
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {projectLdRate > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleTurnOffProjectLd}
-                    disabled={loading}
-                    className="px-3 py-1 bg-slate-200 text-slate-800 hover:bg-slate-300 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Turn Off Project LD
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center justify-between text-xs text-purple-900 bg-white/70 p-2.5 rounded-lg border border-purple-200/60">
-                <span className="text-[11px] font-medium">
-                  <strong>Contractor Notice:</strong> LD parameters and policies are managed by the Nodal Officer / Admin. In case of LD imposition, you can submit a formal clarification and attach supporting evidence below.
-                </span>
-              </div>
-            )}
-          </div>
-        );
-      })()}
-
       {/* 1. PENDING CONTRACTOR REQUESTS & DISPUTES REVIEW CARD (FOR ADMIN / NODAL OFFICERS) */}
       {isNodalOrAdmin && auditRecords.some((r) => r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW") && (
         <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-xl space-y-4 shadow-sm">
@@ -628,138 +490,9 @@ export function DelayAnalyticsPanel({
         </div>
       )}
 
-      {/* 2. PHASE / MILESTONE-LEVEL LD STATUS & BREAKDOWN TABLE */}
-      {phases.length > 0 && (
-        <div className="space-y-3 pt-2">
-          <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-2">
-            <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-              <Layers className="w-4 h-4 text-[#533afd]" />
-              Phase / Milestone-Level LD Status & Calculation Breakdown ({phases.length} Phases)
-            </h4>
-            <span className="text-[10px] text-[#64748d]">
-              Configured per phase • Auto-calculates delays past completion dates
-            </span>
-          </div>
-
-          <div className="border border-[#e3e8ee] rounded-xl overflow-hidden shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#f8fafc] text-[#64748d] font-bold border-b border-[#e3e8ee]">
-                  <tr>
-                    <th className="p-2.5">Phase #</th>
-                    <th className="p-2.5">Title</th>
-                    <th className="p-2.5">Phase Value (₹)</th>
-                    <th className="p-2.5">End Date</th>
-                    <th className="p-2.5">Execution Status</th>
-                    <th className="p-2.5">Configured LD %</th>
-                    <th className="p-2.5">Calculation Basis</th>
-                    <th className="p-2.5 text-right">Actions (Admin/N.O)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e3e8ee]">
-                  {phases.map((p) => {
-                    const isOverdue = p.plannedEnd && new Date(p.plannedEnd) < new Date() && p.status !== "COMPLETED" && p.status !== "APPROVED";
-                    const activeLdRec = (auditRecords || []).find(
-                      (r: any) => (r.phaseId === p.id || r.phase?.id === p.id) && (r.ldPercentage || 0) > 0 && r.ldApplied && r.requestStatus !== "WAIVED"
-                    );
-                    const displayLdPct = activeLdRec?.ldPercentage ?? p.customLdPercentage ?? 0;
-                    const basis = activeLdRec?.ldCalculationBasis || p.ldCalculationBasis || "TOTAL_CONTRACT_VALUE";
-
-                    return (
-                      <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="p-2.5 font-bold text-[#0d253d]">#{p.sequenceOrder}</td>
-                        <td className="p-2.5 font-semibold text-[#0d253d]">{p.title}</td>
-                        <td className="p-2.5 font-mono text-slate-700 font-bold">
-                          {p.phaseValue
-                            ? `₹${p.phaseValue.toLocaleString("en-IN")}`
-                            : p.milestones && p.milestones.length > 0 && p.milestones.some((m: any) => m.amount)
-                            ? `₹${p.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0).toLocaleString("en-IN")}`
-                            : "—"}
-                        </td>
-                        <td className="p-2.5 font-mono text-[#64748d]">
-                          {p.plannedEnd ? format(new Date(p.plannedEnd), "MMM dd, yyyy") : "N/A"}
-                        </td>
-                        <td className="p-2.5">
-                          {isOverdue || p.status === "LD_APPLICABLE" || p.status === "DELAYED" ? (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-mono">
-                              BEHIND SCHEDULE
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {(p.status || "PENDING").replace(/_/g, " ")}
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-2.5">
-                          {displayLdPct > 0 ? (
-                            <span className="text-[11px] font-mono font-extrabold px-2.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
-                              {displayLdPct}% / wk
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                              No LD Imposed
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-2.5 font-semibold text-[#64748d]">
-                          {basis === "PHASE_VALUE" || basis === "MILESTONE_VALUE" ? (
-                            <span className="text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold border border-indigo-200">
-                              Phase Milestone Allocation (₹{(p.phaseValue || 0).toLocaleString("en-IN")})
-                            </span>
-                          ) : (
-                            <span className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-semibold">
-                              Total Contract Value
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-2.5 text-right">
-                          {isNodalOrAdmin && (
-                            <div className="flex items-center gap-1.5 justify-end">
-                              <button
-                                onClick={() => setConfiguringPhase(p)}
-                                className="px-2.5 py-1 bg-[#533afd] text-white rounded text-[10px] font-bold hover:bg-[#4434d4] transition-all cursor-pointer shadow-xs"
-                              >
-                                {displayLdPct > 0 ? "Edit / Impose LD" : "Configure / Impose LD"}
-                              </button>
-                              {displayLdPct > 0 && (
-                                <button
-                                  onClick={() => handleTurnOffLd(p.id)}
-                                  className="px-2 py-1 bg-slate-200 text-slate-700 hover:bg-rose-100 hover:text-rose-800 rounded text-[10px] font-bold transition-all cursor-pointer border border-slate-300"
-                                  title="Turn off / Remove LD for this phase"
-                                >
-                                  Turn Off LD
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Interactive Modal for Phase & Milestone LD & Payment Configuration */}
-          <ConfigureLdModal
-            isOpen={Boolean(configuringPhase)}
-            onClose={() => setConfiguringPhase(null)}
-            projectId={projectId}
-            phase={configuringPhase}
-            contractValue={contractValue}
-            onSuccess={() => {
-              fetchPhases();
-              fetchAuditRecords();
-              if (onSuccess) onSuccess();
-            }}
-          />
-        </div>
-      )}
-
-      {/* 3. PROACTIVE ADMIN / NODAL OFFICER EXTENSION OF TIME (EOT) & LD ORDER FORM */}
+      {/* 2. PROACTIVE ADMIN / NODAL OFFICER EXTENSION OF TIME (EOT) & LD ORDER FORM */}
       {isNodalOrAdmin && (
-        <form onSubmit={handleSubmit} className="space-y-6 pt-2 border-t border-[#e3e8ee]">
+        <form onSubmit={handleSubmit} className="space-y-6">
           {/* STEP 1: SELECT ORDER CLASSIFICATION */}
           <div className="space-y-3">
             <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider block flex items-center gap-2">
@@ -767,14 +500,14 @@ export function DelayAnalyticsPanel({
               1. Issue Formal Time Extension (EOT) & Liquidated Damages (LD) Order
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {/* Option A: Force Majeure (Extension ONLY, 0 LD) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Option 1: Extension of Time (WITHOUT LD / 0 LD Penalty) */}
               <button
                 type="button"
-                onClick={() => setOrderCategory("FORCE_MAJEURE")}
+                onClick={() => setOrderCategory("NO_LD_EOT")}
                 className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  orderCategory === "FORCE_MAJEURE"
-                    ? "bg-emerald-50/80 border-emerald-500 text-emerald-950 shadow-xs ring-1 ring-emerald-500/30"
+                  orderCategory === "NO_LD_EOT"
+                    ? "bg-emerald-50/90 border-emerald-500 text-emerald-950 shadow-xs ring-1 ring-emerald-500/30"
                     : "bg-white border-[#e3e8ee] text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -782,53 +515,26 @@ export function DelayAnalyticsPanel({
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
                       <CloudRain className="w-4 h-4 text-emerald-600 shrink-0" />
-                      Force Majeure
+                      Extension of Time (Without LD)
                     </span>
-                    {orderCategory === "FORCE_MAJEURE" && <Check className="w-4 h-4 text-emerald-600" />}
+                    {orderCategory === "NO_LD_EOT" && <Check className="w-4 h-4 text-emerald-600" />}
                   </div>
                   <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Natural calamity, floods, road blockage. <strong>Extension ONLY (0 LD Penalty)</strong>.
+                    Excusable / departmental relief. <strong>Pure Extension (0 LD Penalty)</strong>.
                   </p>
                 </div>
-                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100/70 text-emerald-800 w-fit">
-                  Pure EOT (No LD)
+                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100/80 text-emerald-800 w-fit">
+                  0 LD Penalty (Approved EOT)
                 </span>
               </button>
 
-              {/* Option B: JKSPDC Departmental Delay (Extension WITHOUT LD) */}
-              <button
-                type="button"
-                onClick={() => setOrderCategory("JKSPDC_NO_LD")}
-                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  orderCategory === "JKSPDC_NO_LD"
-                    ? "bg-blue-50/80 border-blue-500 text-blue-950 shadow-xs ring-1 ring-blue-500/30"
-                    : "bg-white border-[#e3e8ee] text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-blue-800">
-                      <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                      JKSPDC (Without LD)
-                    </span>
-                    {orderCategory === "JKSPDC_NO_LD" && <Check className="w-4 h-4 text-blue-600" />}
-                  </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Site handover/drawing clearance delays. <strong>Extension WITHOUT LD</strong>.
-                  </p>
-                </div>
-                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100/70 text-blue-800 w-fit">
-                  Departmental EOT
-                </span>
-              </button>
-
-              {/* Option C: JKSPDC Extension WITH LD */}
+              {/* Option 2: JKSPDC Extension WITH LD */}
               <button
                 type="button"
                 onClick={() => setOrderCategory("JKSPDC_WITH_LD")}
                 className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                   orderCategory === "JKSPDC_WITH_LD"
-                    ? "bg-amber-50/80 border-amber-500 text-amber-950 shadow-xs ring-1 ring-amber-500/30"
+                    ? "bg-amber-50/90 border-amber-500 text-amber-950 shadow-xs ring-1 ring-amber-500/30"
                     : "bg-white border-[#e3e8ee] text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -836,7 +542,7 @@ export function DelayAnalyticsPanel({
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                       <TrendingDown className="w-4 h-4 text-amber-600 shrink-0" />
-                      JKSPDC (With LD)
+                      JKSPDC Extension (With LD)
                     </span>
                     {orderCategory === "JKSPDC_WITH_LD" && <Check className="w-4 h-4 text-amber-600" />}
                   </div>
@@ -844,18 +550,18 @@ export function DelayAnalyticsPanel({
                     Extension granted to avoid termination, with <strong>Contractual LD Penalty</strong>.
                   </p>
                 </div>
-                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100/70 text-amber-800 w-fit">
+                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100/80 text-amber-800 w-fit">
                   EOT + LD Penalty
                 </span>
               </button>
 
-              {/* Option D: Impose LD Only (No Extension) */}
+              {/* Option 3: Impose LD Only (No Extension) */}
               <button
                 type="button"
                 onClick={() => setOrderCategory("CONTRACTOR_LD_ONLY")}
                 className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                   orderCategory === "CONTRACTOR_LD_ONLY"
-                    ? "bg-rose-50/80 border-rose-500 text-rose-950 shadow-xs ring-1 ring-rose-500/30"
+                    ? "bg-rose-50/90 border-rose-500 text-rose-950 shadow-xs ring-1 ring-rose-500/30"
                     : "bg-white border-[#e3e8ee] text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -871,11 +577,54 @@ export function DelayAnalyticsPanel({
                     Contractor delay penalty imposed <strong>without extending schedule deadline</strong>.
                   </p>
                 </div>
-                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100/70 text-rose-800 w-fit">
+                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100/80 text-rose-800 w-fit">
                   Penalty Only
                 </span>
               </button>
             </div>
+
+            {/* Sub-Cause Specification when Extension Without LD is selected */}
+            {orderCategory === "NO_LD_EOT" && (
+              <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-2">
+                <label className="text-[11px] font-bold text-emerald-950 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  Specify Extension Cause (Tracked in Audit History Log):
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setNoLdCauseType("FORCE_MAJEURE")}
+                    className={`p-2.5 rounded-lg border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                      noLdCauseType === "FORCE_MAJEURE"
+                        ? "bg-white border-emerald-600 text-emerald-900 shadow-2xs ring-1 ring-emerald-500/30"
+                        : "bg-emerald-50/40 border-emerald-200 text-slate-600 hover:bg-white"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <CloudRain className="w-4 h-4 text-emerald-600" />
+                      <span>Force Majeure / Natural Calamity (Weather, Floods, Road Blockage)</span>
+                    </span>
+                    {noLdCauseType === "FORCE_MAJEURE" && <Check className="w-4 h-4 text-emerald-600" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setNoLdCauseType("JKSPDC_DEPARTMENT")}
+                    className={`p-2.5 rounded-lg border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                      noLdCauseType === "JKSPDC_DEPARTMENT"
+                        ? "bg-white border-blue-600 text-blue-900 shadow-2xs ring-1 ring-blue-500/30"
+                        : "bg-emerald-50/40 border-emerald-200 text-slate-600 hover:bg-white"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-blue-600" />
+                      <span>JKSPDC Departmental Delay (Site Handover, Drawings, Clearances)</span>
+                    </span>
+                    {noLdCauseType === "JKSPDC_DEPARTMENT" && <Check className="w-4 h-4 text-blue-600" />}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* STEP 2: SELECT APPLICABILITY SCOPE */}
@@ -916,19 +665,65 @@ export function DelayAnalyticsPanel({
             </div>
 
             {scope === "SPECIFIC_PHASE" && (
-              <div className="pt-2">
-                <label className="block text-xs font-medium text-[#64748d] mb-1">Target WBS Phase</label>
-                <select
-                  value={selectedPhaseId}
-                  onChange={(e) => setSelectedPhaseId(e.target.value)}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-semibold text-[#0d253d]"
-                >
-                  {phases.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      Phase #{p.sequenceOrder}: {p.title} ({p.status}) — Value: ₹{(p.phaseValue || 0).toLocaleString("en-IN")}
-                    </option>
-                  ))}
-                </select>
+              <div className="pt-2 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#64748d] mb-1">Target WBS Phase</label>
+                  <select
+                    value={selectedPhaseId}
+                    onChange={(e) => setSelectedPhaseId(e.target.value)}
+                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-semibold text-[#0d253d]"
+                  >
+                    {phases.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        Phase #{p.sequenceOrder}: {p.title} ({p.status}) — Cost: ₹{(p.phaseValue || 0).toLocaleString("en-IN")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Inline Phase Details & Financial Cost Allocation (Direct inputs, no modal) */}
+                <div className="p-3.5 bg-blue-50/50 border border-blue-200 rounded-xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-blue-950 uppercase tracking-wider flex items-center gap-1.5">
+                      <DollarSign className="w-3.5 h-3.5 text-blue-600" />
+                      Phase Details & Payment Cost Allocation
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      Project Contract: ₹{contractValue.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Phase Title / Name
+                      </label>
+                      <input
+                        type="text"
+                        value={phaseTitle}
+                        onChange={(e) => setPhaseTitle(e.target.value)}
+                        placeholder="e.g. Conduct of CEC"
+                        className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold focus:outline-none focus:border-[#533afd]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Target Phase Financial Cost / Value (₹)
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-mono">₹</span>
+                        <input
+                          type="number"
+                          value={phaseValue}
+                          onChange={(e) => setPhaseValue(e.target.value)}
+                          placeholder="e.g. 500000"
+                          className="w-full bg-white border border-[#a8c3de] rounded-lg pl-6 pr-3 py-1.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -942,16 +737,16 @@ export function DelayAnalyticsPanel({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Parameter 1: Extension Days */}
+              {/* Parameter 1: Extension Granted / Adjusted Days */}
               {orderCategory !== "CONTRACTOR_LD_ONLY" && (
                 <div>
                   <label className="block text-xs font-medium text-[#64748d] mb-1">
-                    Extension Granted (+N Days)
+                    Extension Granted / Adjusted Days (+N or -N)
                   </label>
                   <div className="relative">
                     <input
                       type="number"
-                      min="1"
-                      placeholder="e.g. 15, 30, 60 days"
+                      placeholder="e.g. +15 or -10 days"
                       value={extensionDays}
                       onChange={(e) => setExtensionDays(e.target.value)}
                       className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-emerald-700 pr-12"
@@ -984,7 +779,7 @@ export function DelayAnalyticsPanel({
               {(orderCategory === "JKSPDC_WITH_LD" || orderCategory === "CONTRACTOR_LD_ONLY") && (
                 <div>
                   <label className="block text-xs font-medium text-[#64748d] mb-1">
-                    LD Penalty Rate (% / Week)
+                    LD Penalty Rate (% / Week) [0% = No LD]
                   </label>
                   <div className="relative">
                     <input
@@ -992,7 +787,7 @@ export function DelayAnalyticsPanel({
                       step="0.1"
                       min="0"
                       max="10"
-                      placeholder="Default: 0.5"
+                      placeholder="e.g. 0 or 0.5"
                       value={ldPercentage}
                       onChange={(e) => {
                         setLdPercentage(e.target.value);
@@ -1054,11 +849,13 @@ export function DelayAnalyticsPanel({
                   {orderCategory === "CONTRACTOR_LD_ONLY"
                     ? "No deadline extension. Financial penalty applied."
                     : scope === "ENTIRE_PROJECT"
-                    ? `Shifts overall contract completion by +${extensionDays || 0} day(s).`
-                    : `Extends completion of Phase #${currentPhaseObj?.sequenceOrder || 1} by +${extensionDays || 0} day(s) and cascades downstream dependencies.`}
+                    ? `Adjusts overall project metric cards (Total Lifecycle & Additional EOT Buffer) by ${parseInt(extensionDays || "0", 10) >= 0 ? "+" : ""}${extensionDays || 0} day(s). Phase WBS schedules remain unchanged.`
+                    : `Extends/shifts completion of Phase #${currentPhaseObj?.sequenceOrder || 1} by ${parseInt(extensionDays || "0", 10) >= 0 ? "+" : ""}${extensionDays || 0} day(s) and cascades downstream dependencies.`}
                 </span>
                 <span className="font-semibold text-emerald-800">
-                  {orderCategory === "FORCE_MAJEURE" || orderCategory === "JKSPDC_NO_LD" ? "0 LD Penalty (Approved EOT)" : `Penalty: ₹${computedPreview.ldAmount.toLocaleString("en-IN")}`}
+                  {computedPreview.ldAmount === 0
+                    ? `0 LD Penalty (${orderCategory === "NO_LD_EOT" ? (noLdCauseType === "FORCE_MAJEURE" ? "Force Majeure" : "JKSPDC Department Delay") : "0% Rate / No LD"})`
+                    : `Penalty: ₹${computedPreview.ldAmount.toLocaleString("en-IN")}`}
                 </span>
               </div>
             </div>
