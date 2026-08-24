@@ -60,6 +60,7 @@ export interface ProjectDTO {
   phases?: PhaseDTO[];
   delayAnalytics?: any[];
   payments?: PaymentDTO[];
+  bankGuarantees?: BankGuaranteeDTO[];
   documents?: DocumentDTO[];
   communications?: CommunicationDTO[];
   _count?: {
@@ -185,14 +186,56 @@ export interface PaymentDTO {
   title: string;
   amount: number;
   status: string;
+
+  raBillNumber?: string | null;
+  invoiceNumber?: string | null;
+  invoiceDate?: Date | string | null;
+
+  grossAmount?: number;
+  gstRate?: number;
+  gstAmount?: number;
+
+  ldDeduction?: number;
+  retentionDeduction?: number;
+  tdsDeduction?: number;
+  gstTdsDeduction?: number;
+  labourCessDeduction?: number;
+  advanceRecovery?: number;
+
+  netDisbursableAmount?: number;
+
   milestoneApproved: boolean;
   docsComplete: boolean;
   siteVerified: boolean;
+  docsVerified?: boolean;
+
+  financeAudited?: boolean;
+  financeAuditedBy?: string | null;
+
+  voucherNumber?: string | null;
+  bankTxnRef?: string | null;
+
   dueAmount: number;
   releasedAmount: number;
   pendingReason?: string | null;
   releasedAt?: Date | string | null;
   milestone?: MilestoneDTO;
+}
+
+export interface BankGuaranteeDTO {
+  id: string;
+  projectId: string;
+  bgNumber: string;
+  type: string;
+  issuingBank: string;
+  branchName?: string | null;
+  amount: number;
+  issueDate: Date | string;
+  expiryDate: Date | string;
+  isVerified: boolean;
+  status: string;
+  createdAt: Date | string;
+  updatedAt: Date | string;
 }
 
 export interface CommunicationDTO {

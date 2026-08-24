@@ -2,7 +2,19 @@
 
 import Link from "next/link";
 import { ProjectDTO } from "@/types";
-import { ShieldCheck, AlertCircle, FileCheck, ArrowRight, Clock } from "lucide-react";
+import {
+  ShieldCheck,
+  AlertCircle,
+  FileCheck,
+  ArrowRight,
+  Clock,
+  Plus,
+  Building2,
+  Lock,
+  Unlock,
+  Layers,
+  ShieldAlert,
+} from "lucide-react";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 
 interface NodalOfficerDashboardProps {
@@ -13,69 +25,133 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
   const pendingBaselineProjects = projects.filter((p) => !p.baselineLocked);
   const activeProjects = projects.filter((p) => p.baselineLocked && p.status === "IN_PROGRESS");
 
+  // Collect gate phases requiring review
+  const gatePhasesPending = projects.flatMap((p) =>
+    (p.phases || [])
+      .filter((ph) => ph.isGatePhase && ph.status !== "APPROVED" && ph.status !== "COMPLETED")
+      .map((ph) => ({ ...ph, projectTitle: p.title, projectId: p.id, projectCode: p.code }))
+  );
+
+  // Collect delay analytics needing review
+  const delayReviewsPending = projects.flatMap((p) => {
+    const projDelay = (p.delayAnalytics || []).filter((r: any) => r.requestStatus === "SUBMITTED" || r.requestStatus === "UNDER_REVIEW");
+    const phaseDelay = (p.phases || []).flatMap((ph: any) =>
+      (ph.delayAnalytics || []).filter((r: any) => r.requestStatus === "SUBMITTED" || r.requestStatus === "UNDER_REVIEW")
+    );
+    return [...projDelay, ...phaseDelay].map((r) => ({ ...r, projectTitle: p.title, projectId: p.id }));
+  });
+
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
+    <div className="space-y-8 font-sans">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
-          <h1 className="text-xl font-light text-[#0d253d]">
-            Nodal Officer <span className="font-semibold text-[#533afd]">Approval & Control Portal</span>
+          <div className="flex items-center gap-2">
+            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
+              Authority Portal
+            </span>
+            <span className="text-xs text-[#64748d]">Nodal Officer & System Admin Command Center</span>
+          </div>
+          <h1 className="text-xl font-bold text-[#0d253d] mt-1">
+            Nodal Officer Approval & Governance Portal
           </h1>
-          <p className="text-xs text-[#64748d]">Project-wide oversight, baseline gatekeeping, and delay attribution</p>
+          <p className="text-xs text-[#64748d] mt-0.5">
+            Project baseline gatekeeping, WBS approval, gatekeeper sign-offs, and formal EOT/LD imposition orders
+          </p>
         </div>
         <Link
           href="/projects/new"
-          className="bg-[#533afd] text-white text-xs font-medium px-4 py-2 rounded-full hover:bg-[#4434d4] transition-all shadow-sm flex items-center gap-2"
+          className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-[#4434d4] transition-all shadow-sm flex items-center gap-2 shrink-0"
         >
-          + Initiate New Project
+          <Plus className="w-4 h-4" /> Initiate New Project
         </Link>
       </div>
 
-      {/* Quick Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-[#64748d]">Total Monitored Projects</span>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{projects.length}</p>
+      {/* Control KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-[#533afd] transition-all">
+          <div className="flex items-center justify-between text-[#64748d]">
+            <span className="text-[10px] uppercase font-bold tracking-wider">Total Monitored Projects</span>
+            <Building2 className="w-4 h-4 text-[#533afd]" />
+          </div>
+          <p className="text-2xl font-extrabold font-mono text-[#0d253d] mt-2">{projects.length}</p>
+          <span className="text-[10px] text-[#64748d] block mt-1">Active Monitored Contracts</span>
         </div>
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-[#64748d]">Pending Baseline Locks</span>
-          <p className="text-2xl font-bold font-tabular text-[#533afd] mt-1">{pendingBaselineProjects.length}</p>
+
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
+          <div className="flex items-center justify-between text-[#64748d]">
+            <span className="text-[10px] uppercase font-bold tracking-wider">Pending Baseline Locks</span>
+            <Lock className="w-4 h-4 text-amber-600" />
+          </div>
+          <p className="text-2xl font-extrabold font-mono text-amber-600 mt-2">{pendingBaselineProjects.length}</p>
+          <span className="text-[10px] text-amber-700 font-semibold block mt-1">Awaiting Nodal WBS Review</span>
         </div>
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-[#64748d]">Active Execution Works</span>
-          <p className="text-2xl font-bold font-tabular text-emerald-600 mt-1">{activeProjects.length}</p>
+
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all">
+          <div className="flex items-center justify-between text-[#64748d]">
+            <span className="text-[10px] uppercase font-bold tracking-wider">Active Execution Works</span>
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          </div>
+          <p className="text-2xl font-extrabold font-mono text-emerald-600 mt-2">{activeProjects.length}</p>
+          <span className="text-[10px] text-emerald-700 font-semibold block mt-1">Locked Baseline Schedule</span>
         </div>
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-[#64748d]">Gate Approval Queue</span>
-          <p className="text-2xl font-bold font-tabular text-amber-600 mt-1">3</p>
+
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-rose-500 transition-all">
+          <div className="flex items-center justify-between text-[#64748d]">
+            <span className="text-[10px] uppercase font-bold tracking-wider">Gate & EOT Review Queue</span>
+            <ShieldAlert className="w-4 h-4 text-rose-600" />
+          </div>
+          <p className="text-2xl font-extrabold font-mono text-rose-600 mt-2">
+            {gatePhasesPending.length + delayReviewsPending.length}
+          </p>
+          <span className="text-[10px] text-rose-700 font-semibold block mt-1">Pending Gatekeeper Orders</span>
         </div>
       </div>
 
-      {/* Baseline Approval Queue */}
-      <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#0d253d] flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#533afd]" />
-            WBS Baseline Verification & Locking Queue
-          </h2>
+      {/* Baseline Verification & Locking Queue */}
+      <div className="bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs space-y-4">
+        <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-[#533afd]" />
+              WBS Baseline Verification & Locking Queue
+            </h2>
+            <p className="text-xs text-[#64748d]">
+              Review contractor-submitted work breakdown structures and lock schedule baselines
+            </p>
+          </div>
+          <span className="text-xs font-mono font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+            {pendingBaselineProjects.length} Projects Pending
+          </span>
         </div>
 
         {pendingBaselineProjects.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[#64748d] bg-[#f6f9fc] rounded-lg">
-            No projects pending baseline locking.
+          <div className="p-6 text-center text-xs text-[#64748d] bg-[#f6f9fc] rounded-xl border border-dashed border-[#a8c3de]">
+            🎉 All registered project schedule baselines have been locked!
           </div>
         ) : (
           <div className="divide-y divide-[#e3e8ee]">
-            {pendingBaselineProjects.map((proj) => (
-              <div key={proj.id} className="py-4 flex items-center justify-between">
+            {pendingBaselineProjects.map((proj, projIdx) => (
+              <div key={`pending-base-${proj.id}-${projIdx}`} className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50 p-2 rounded-xl transition-all">
                 <div>
-                  <h3 className="text-xs font-semibold text-[#0d253d]">{proj.title} ({proj.code})</h3>
-                  <p className="text-[11px] text-[#64748d]">Contractor: {proj.contractorName} · LOA: {proj.loaNumber}</p>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-bold text-[#0d253d]">{proj.title}</h3>
+                    <span className="text-[10px] font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                      {proj.code}
+                    </span>
+                    <span className="text-[9px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
+                      Pending Baseline Lock
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#64748d] font-mono mt-0.5">
+                    Contractor: <strong className="text-slate-800">{proj.contractorName || "N/A"}</strong> · LOA: <strong className="text-slate-800">{proj.loaNumber || "N/A"}</strong> · Value: <strong className="text-slate-800">₹{(proj.contractValue || 0).toLocaleString("en-IN")}</strong>
+                  </p>
                 </div>
                 <Link
                   href={`/projects/${proj.id}`}
-                  className="bg-[#533afd] text-white text-xs font-medium px-4 py-1.5 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-1"
+                  className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-1.5 shadow-2xs shrink-0 self-start md:self-auto"
                 >
-                  Review WBS & Lock Baseline <ArrowRight className="w-3 h-3" />
+                  Review WBS & Lock Baseline <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             ))}
@@ -83,29 +159,116 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
         )}
       </div>
 
-      {/* Active Monitored Projects */}
-      <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-4">
-        <h2 className="text-sm font-semibold text-[#0d253d]">Active Project Execution Heatmap</h2>
-        <div className="divide-y divide-[#e3e8ee]">
-          {projects.map((proj) => (
-            <div key={proj.id} className="py-4 flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-semibold text-[#0d253d]">{proj.title}</h3>
-                  <PhaseStatusBadge status={proj.status} />
-                </div>
-                <p className="text-[11px] font-tabular text-[#64748d] mt-0.5">
-                  Contract Value: ₹{proj.contractValue.toLocaleString("en-IN")} · Code: {proj.code}
-                </p>
-              </div>
-              <Link
-                href={`/projects/${proj.id}`}
-                className="text-xs text-[#533afd] hover:underline font-medium flex items-center gap-1"
-              >
-                View Detail & PERT <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+      {/* Mandatory Gate Approval Queue */}
+      {gatePhasesPending.length > 0 && (
+        <div className="bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
+            <div>
+              <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
+                <FileCheck className="w-5 h-5 text-amber-600" />
+                Mandatory Gate Approval Queue
+              </h2>
+              <p className="text-xs text-[#64748d]">
+                Phases requiring Nodal Officer / Admin verification before downstream work can proceed
+              </p>
             </div>
-          ))}
+            <span className="text-xs font-mono font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+              {gatePhasesPending.length} Mandatory Gates
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {gatePhasesPending.map((gate, gateIdx) => (
+              <div key={`gate-phase-${gate.id}-${gateIdx}`} className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-mono">
+                    Phase #{gate.sequenceOrder} Mandatory Gate
+                  </span>
+                  <span className="text-[10px] text-amber-800 font-mono font-semibold">
+                    {gate.projectCode}
+                  </span>
+                </div>
+                <h4 className="text-xs font-bold text-[#0d253d]">{gate.title}</h4>
+                <p className="text-[10px] text-[#64748d]">Project: {gate.projectTitle}</p>
+                <div className="pt-2 border-t border-amber-200/80 flex justify-end">
+                  <Link
+                    href={`/milestones`}
+                    className="text-xs font-bold text-[#533afd] hover:underline flex items-center gap-1"
+                  >
+                    Inspect Gate Sign-Off <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Active Project Execution Heatmap */}
+      <div className="bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs space-y-4">
+        <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
+              <Layers className="w-5 h-5 text-[#533afd]" />
+              Active Project Execution Heatmap
+            </h2>
+            <p className="text-xs text-[#64748d]">
+              Live status monitoring, sequence order tracking, and baseline alignment
+            </p>
+          </div>
+        </div>
+
+        <div className="divide-y divide-[#e3e8ee]">
+          {projects.map((proj, projIdx) => {
+            const phases = proj.phases || [];
+            const completedPhases = phases.filter((ph) => ph.status === "COMPLETED" || ph.status === "APPROVED").length;
+            const progressPercent = phases.length > 0 ? Math.round((completedPhases / phases.length) * 100) : 0;
+
+            return (
+              <div key={`nodal-proj-${proj.id}-${projIdx}`} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50 p-2 rounded-xl transition-all">
+                <div className="space-y-1 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-xs font-bold text-[#0d253d]">{proj.title}</h3>
+                    <PhaseStatusBadge status={proj.status} />
+                    <span
+                      className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                        proj.baselineLocked
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-amber-50 text-amber-700 border-amber-200"
+                      }`}
+                    >
+                      {proj.baselineLocked ? "Baseline Locked" : "Pending Lock"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#64748d] font-mono">
+                    Contract Value: <strong>₹{(proj.contractValue || 0).toLocaleString("en-IN")}</strong> · LOA: <strong>{proj.loaNumber || "N/A"}</strong>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-5 shrink-0 flex-wrap">
+                  <div className="w-32 space-y-1">
+                    <div className="flex justify-between text-[10px] text-[#64748d] font-mono font-semibold">
+                      <span>Phases</span>
+                      <span>{completedPhases}/{phases.length}</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#533afd] transition-all duration-300"
+                        style={{ width: `${progressPercent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <Link
+                    href={`/projects/${proj.id}`}
+                    className="text-xs font-semibold text-[#533afd] hover:underline flex items-center gap-1"
+                  >
+                    View Details & PERT <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

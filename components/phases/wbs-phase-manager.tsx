@@ -57,6 +57,7 @@ export function WbsPhaseManager({
   const [editPlannedEnd, setEditPlannedEnd] = useState("");
   const [editIsGatePhase, setEditIsGatePhase] = useState(false);
   const [editPathOverride, setEditPathOverride] = useState("AUTO");
+  const [editPhaseValue, setEditPhaseValue] = useState("");
   const [savingPhaseEdit, setSavingPhaseEdit] = useState(false);
 
   // New Phase Modal State
@@ -67,6 +68,7 @@ export function WbsPhaseManager({
   const [pathOverride, setPathOverride] = useState("AUTO");
   const [plannedStart, setPlannedStart] = useState("");
   const [plannedEnd, setPlannedEnd] = useState("");
+  const [phaseValue, setPhaseValue] = useState("");
   const [addingPhase, setAddingPhase] = useState(false);
 
   // Preset Phase Cards State & Placement Target
@@ -220,13 +222,14 @@ export function WbsPhaseManager({
     setExpandedPhaseIds((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
   };
 
-  // Save Phase Title, Dates & Path Selection Edit
+  // Save Phase Title, Dates, Cost & Path Selection Edit
   const handleSavePhaseEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPhase) return;
 
     setSavingPhaseEdit(true);
     try {
+      const valNum = editPhaseValue.trim() !== "" ? parseFloat(editPhaseValue) : null;
       const res = await fetch(`/api/projects/${projectId}/phases/${editingPhase.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -236,13 +239,14 @@ export function WbsPhaseManager({
           plannedEnd: editPlannedEnd,
           isGatePhase: editIsGatePhase,
           pathOverride: editPathOverride,
+          phaseValue: valNum !== null && !isNaN(valNum) ? valNum : null,
         }),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to update phase dates");
+      if (!res.ok) throw new Error(data.error || "Failed to update phase details");
 
-      alert("✅ Phase title, dates & CPM path selection updated!");
+      alert("✅ Phase details, dates, cost & CPM path selection updated!");
       setEditingPhase(null);
       if (onRefresh) onRefresh();
     } catch (err: any) {
@@ -269,6 +273,7 @@ export function WbsPhaseManager({
           pathOverride,
           plannedStart: plannedStart || undefined,
           plannedEnd: plannedEnd || undefined,
+          phaseValue: phaseValue.trim() !== "" && !isNaN(parseFloat(phaseValue)) ? parseFloat(phaseValue) : undefined,
         }),
       });
 
@@ -847,6 +852,7 @@ export function WbsPhaseManager({
                               setEditPlannedEnd(phase.plannedEnd ? new Date(phase.plannedEnd).toISOString().split("T")[0] : "");
                               setEditIsGatePhase(phase.isGatePhase);
                               setEditPathOverride(phase.pathOverride || "AUTO");
+                              setEditPhaseValue(phase.phaseValue ? String(phase.phaseValue) : "");
                             }
                           }}
                           className={`text-xs font-bold text-[#0d253d] ${canManagePhases && !isBaselineLocked ? "cursor-pointer hover:text-[#533afd] hover:underline" : ""}`}
@@ -871,6 +877,58 @@ export function WbsPhaseManager({
                         <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold border ${respRole.color}`}>
                           {respRole.label}
                         </span>
+                        {(() => {
+                          const phaseEotDays = (phase.delayAnalytics || []).reduce(
+                            (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
+                            0
+                          );
+                          if (phaseEotDays === 0) return null;
+                          return (
+                            <span
+                              className={`text-[9px] font-bold font-mono px-2 py-0.5 rounded-full border ${
+                                phaseEotDays > 0
+                                  ? "bg-blue-100 text-blue-800 border-blue-200"
+                                  : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                              }`}
+                            >
+                              {phaseEotDays > 0 ? `+${phaseEotDays}` : `${phaseEotDays}`} Days EOT
+                            </span>
+                          );
+                        })()}
+                        {(() => {
+                          const manualLdTotal = (phase.delayAnalytics || []).reduce(
+                            (sum: number, r: any) =>
+                              (r.ldApplied || r.requestStatus === "APPROVED_WITH_LD") && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
+                                ? sum + (r.ldAmount || 0)
+                                : sum,
+                            0
+                          );
+                          const phaseEotDays = (phase.delayAnalytics || []).reduce(
+                            (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
+                            0
+                          );
+                          const isCompleted = phase.status === "COMPLETED" || phase.status === "APPROVED";
+                          const today = new Date();
+                          const adjustedEnd = phase.plannedEnd ? new Date(new Date(phase.plannedEnd).getTime() + phaseEotDays * 86400000) : null;
+                          const isOverdue = !isCompleted && adjustedEnd && today.getTime() > adjustedEnd.getTime();
+                          const autoOverdueDays = isOverdue && adjustedEnd ? Math.ceil((today.getTime() - adjustedEnd.getTime()) / (1000 * 60 * 60 * 24)) : 0;
+                          
+                          const ldRatePct = typeof phase.customLdPercentage === "number" ? phase.customLdPercentage : 0.5;
+                          const isPhaseBasis = phase.ldCalculationBasis === "PHASE_VALUE" || phase.ldCalculationBasis === "MILESTONE_VALUE";
+                          const baseAmount: number = isPhaseBasis && (phase.phaseValue || 0) > 0 ? (phase.phaseValue || 0) : 1000000;
+                          const perDayRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * (ldRatePct / 100)) / 7 : 0;
+                          const autoOverdueLdAmount = isOverdue && ldRatePct > 0 ? Math.round(autoOverdueDays * perDayRate) : 0;
+
+                          const totalPhaseLdAmount = manualLdTotal > 0 ? manualLdTotal : autoOverdueLdAmount;
+                          if (totalPhaseLdAmount === 0) return null;
+
+                          return (
+                            <span className="text-[9px] font-bold font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1">
+                              <ShieldAlert className="w-3 h-3 text-rose-600 shrink-0" />
+                              Imposed LD: ₹{totalPhaseLdAmount.toLocaleString("en-IN")}
+                            </span>
+                          );
+                        })()}
                       </div>
                       <div className="flex items-center gap-2 mt-0.5">
                         <p className="text-[10px] text-[#64748d] font-mono">
@@ -885,9 +943,10 @@ export function WbsPhaseManager({
                               setEditPlannedEnd(phase.plannedEnd ? new Date(phase.plannedEnd).toISOString().split("T")[0] : "");
                               setEditIsGatePhase(phase.isGatePhase);
                               setEditPathOverride(phase.pathOverride || "AUTO");
+                              setEditPhaseValue(phase.phaseValue ? String(phase.phaseValue) : "");
                             }}
                             className="text-[10px] text-[#533afd] hover:underline flex items-center gap-0.5 font-semibold"
-                            title="Edit Phase Title, Dates & Path Selection"
+                            title="Edit Phase Title, Dates, Cost & Path Selection"
                           >
                             <Edit3 className="w-3 h-3" /> Edit
                           </button>
@@ -1097,6 +1156,24 @@ export function WbsPhaseManager({
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Phase Budget / Cost Allocation (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={editPhaseValue}
+                  onChange={(e) => setEditPhaseValue(e.target.value)}
+                  placeholder="e.g. 250000 (Phase Milestone Value)"
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-mono"
+                />
+                <p className="text-[10px] text-[#64748d] mt-0.5">
+                  Set phase value used for Phase-Wise Liquidated Damages (LD) & milestone tracking.
+                </p>
+              </div>
+
               {/* Critical / Non-Critical Path Selection */}
               <div>
                 <label className="block text-xs font-semibold text-[#0d253d] mb-1">
@@ -1194,6 +1271,21 @@ export function WbsPhaseManager({
                     className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1">
+                  Phase Budget / Cost Allocation (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={phaseValue}
+                  onChange={(e) => setPhaseValue(e.target.value)}
+                  placeholder="e.g. 250000 (Phase Milestone Value)"
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-mono"
+                />
               </div>
 
               {/* Critical / Non-Critical Path Selection */}

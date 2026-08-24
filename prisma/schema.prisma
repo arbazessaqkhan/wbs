@@ -193,6 +193,7 @@ model Project {
   pertNodes       PertNode[]
   delayAnalytics  DelayAnalytics[]
   assignedUsers   ProjectUser[]
+  bankGuarantees  BankGuarantee[]
 
   @@index([status])
   @@index([code])
@@ -365,9 +366,33 @@ model Payment {
   amount              Float
   status              String        @default("DUE")
   
+  raBillNumber        String?
+  invoiceNumber       String?
+  invoiceDate         DateTime?
+
+  grossAmount         Float         @default(0.0)
+  gstRate             Float         @default(18.0)
+  gstAmount           Float         @default(0.0)
+
+  ldDeduction          Float         @default(0.0)
+  retentionDeduction   Float         @default(0.0)
+  tdsDeduction         Float         @default(0.0)
+  gstTdsDeduction      Float         @default(0.0)
+  labourCessDeduction  Float         @default(0.0)
+  advanceRecovery      Float         @default(0.0)
+
+  netDisbursableAmount Float         @default(0.0)
+
   milestoneApproved   Boolean       @default(false)
   docsComplete        Boolean       @default(false)
   siteVerified        Boolean       @default(false)
+  docsVerified        Boolean       @default(false)
+
+  financeAudited      Boolean       @default(false)
+  financeAuditedBy    String?
+
+  voucherNumber       String?
+  bankTxnRef          String?
 
   dueAmount           Float
   releasedAmount      Float         @default(0.0)
@@ -379,6 +404,28 @@ model Payment {
 
   project             Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   milestone           Milestone?    @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([status])
+}
+
+model BankGuarantee {
+  id              String   @id @default(cuid())
+  projectId       String
+  bgNumber        String   @unique
+  type            String   @default("PERFORMANCE_BG")
+  issuingBank     String
+  branchName      String?
+  amount          Float
+  issueDate       DateTime
+  expiryDate      DateTime
+  isVerified      Boolean  @default(false)
+  status          String   @default("ACTIVE")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
   @@index([status])

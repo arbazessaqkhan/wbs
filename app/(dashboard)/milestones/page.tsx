@@ -18,6 +18,7 @@ import {
   AlertCircle,
   Layers,
   ChevronRight,
+  ChevronDown,
   ShieldAlert,
   Building2,
 } from "lucide-react";
@@ -30,6 +31,11 @@ export default function MilestonesPage() {
 
   const [activeTab, setActiveTab] = useState<"registry" | "delay">("registry");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+  const [openLdAccordions, setOpenLdAccordions] = useState<Record<string, boolean>>({});
+
+  const toggleLdAccordion = (phaseId: string) => {
+    setOpenLdAccordions((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
+  };
 
   useEffect(() => {
     if (projects.length > 0 && !selectedProjectId) {
@@ -303,10 +309,56 @@ export default function MilestonesPage() {
                       ? format(new Date(phase.plannedEnd), "MMM dd, yyyy")
                       : "N/A";
 
-                    const thisPhaseEotDays = (phase.delayAnalytics || []).reduce(
+                    const thisPhaseDelayRecords = allUniqueDelayRecords.filter(
+                      (r: any) => r.phaseId === phase.id || r.phase?.id === phase.id
+                    );
+
+                    const thisPhaseEotDays = thisPhaseDelayRecords.reduce(
                       (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
                       0
                     );
+
+                    // Manual Imposed LD records for this specific phase
+                    const manualLdRecords = thisPhaseDelayRecords.filter(
+                      (r: any) =>
+                        (r.ldApplied || r.requestStatus === "APPROVED_WITH_LD") &&
+                        r.requestStatus !== "WAIVED" &&
+                        r.requestStatus !== "REJECTED" &&
+                        ((r.ldAmount || 0) > 0 || (r.ldPercentage || 0) > 0)
+                    );
+                    const manualLdTotal = manualLdRecords.reduce((sum: number, r: any) => sum + (r.ldAmount || 0), 0);
+
+                    // Automatic Overdue Contractor Delay LD calculation
+                    const activePhaseLdRecord = manualLdRecords[0];
+                    const isLdExplicitlyDisabled = phase.customLdPercentage === 0;
+
+                    const ldRatePct = isLdExplicitlyDisabled
+                      ? 0
+                      : typeof phase.customLdPercentage === "number" && phase.customLdPercentage > 0
+                      ? phase.customLdPercentage
+                      : activePhaseLdRecord?.ldPercentage ?? 0.5;
+
+                    const basisKey = phase.ldCalculationBasis || activePhaseLdRecord?.ldCalculationBasis || "TOTAL_CONTRACT_VALUE";
+                    const isPhaseBasis = basisKey === "PHASE_VALUE" || basisKey === "MILESTONE_VALUE";
+                    const basisStr = isPhaseBasis ? "Phase Milestone Allocation" : "Total Contract Value";
+
+                    const projContractVal = proj.contractValue || 0;
+                    const calculatedPhaseVal = phase.phaseValue || activePhaseLdRecord?.phaseValue || (phase.milestones ? phase.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0) : 0);
+                    const baseAmount = isPhaseBasis && calculatedPhaseVal > 0 ? calculatedPhaseVal : projContractVal;
+                    const perDayRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * (ldRatePct / 100)) / 7 : 0;
+
+                    // Calculate overdue days if phase is uncompleted and past plannedEnd + EOT
+                    const today = new Date();
+                    const adjustedPlannedEnd = phase.plannedEnd
+                      ? new Date(new Date(phase.plannedEnd).getTime() + thisPhaseEotDays * 86400000)
+                      : null;
+                    const isOverdue = !isPhaseCompleted && adjustedPlannedEnd && today.getTime() > adjustedPlannedEnd.getTime();
+                    const autoOverdueDays = isOverdue && adjustedPlannedEnd
+                      ? Math.ceil((today.getTime() - adjustedPlannedEnd.getTime()) / (1000 * 60 * 60 * 24))
+                      : 0;
+
+                    const autoOverdueLdAmount = isOverdue && ldRatePct > 0 ? Math.round(autoOverdueDays * perDayRate) : 0;
+                    const totalPhaseLdAmount = manualLdTotal > 0 ? manualLdTotal : autoOverdueLdAmount;
 
                     return (
                       <div
@@ -330,6 +382,11 @@ export default function MilestonesPage() {
                               </div>
                               <span className="text-[10px] text-[#64748d] font-mono">
                                 Planned: {plannedStartStr} → {plannedEndStr}
+                                {calculatedPhaseVal > 0 && (
+                                  <span className="ml-2 text-[10px] font-bold text-slate-700 bg-slate-200/70 border border-slate-300 px-1.5 py-0.2 rounded font-mono">
+                                    Cost: ₹{calculatedPhaseVal.toLocaleString("en-IN")}
+                                  </span>
+                                )}
                               </span>
                             </div>
                           </div>
@@ -358,9 +415,22 @@ export default function MilestonesPage() {
                               {isPhaseVerified ? "Verified on Site" : "Pending Site Check"}
                             </span>
 
-                            {thisPhaseEotDays > 0 && (
-                              <span className="text-[10px] font-bold font-mono px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                                +{thisPhaseEotDays} Days EOT
+                            {thisPhaseEotDays !== 0 && (
+                              <span
+                                className={`text-[10px] font-bold font-mono px-2.5 py-0.5 rounded-full border ${
+                                  thisPhaseEotDays > 0
+                                    ? "bg-blue-100 text-blue-800 border-blue-200"
+                                    : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                }`}
+                              >
+                                {thisPhaseEotDays > 0 ? `+${thisPhaseEotDays}` : `${thisPhaseEotDays}`} Days EOT
+                              </span>
+                            )}
+
+                            {totalPhaseLdAmount > 0 && (
+                              <span className="text-[10px] font-bold font-mono px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1 shadow-2xs">
+                                <ShieldAlert className="w-3 h-3 text-rose-600 shrink-0" />
+                                Imposed LD: ₹{totalPhaseLdAmount.toLocaleString("en-IN")}
                               </span>
                             )}
 
@@ -368,84 +438,122 @@ export default function MilestonesPage() {
                           </div>
                         </div>
 
-                        {/* Per-Phase Liquidated Damages (LD) Policy & Weekly Exposure Banner */}
+                        {/* Phase Liquidated Damages (LD) Expandable Accordion */}
                         {(() => {
-                          const activePhaseLdRecord = (phase.delayAnalytics || []).find(
-                            (r: any) =>
-                              (r.ldApplied || r.requestStatus === "APPROVED_WITH_LD") &&
-                              r.requestStatus !== "WAIVED" &&
-                              r.requestStatus !== "REJECTED" &&
-                              ((r.ldPercentage || 0) > 0 || (r.ldAmount || 0) > 0)
-                          );
+                          const isExpanded = Boolean(openLdAccordions[phase.id]);
+                          const hasLdActivity = manualLdRecords.length > 0 || autoOverdueLdAmount > 0;
 
-                          const isLdExplicitlyDisabled = phase.customLdPercentage === 0;
-
-                          const ldRatePct = isLdExplicitlyDisabled
-                            ? 0
-                            : typeof phase.customLdPercentage === "number" && phase.customLdPercentage > 0
-                            ? phase.customLdPercentage
-                            : activePhaseLdRecord?.ldPercentage ?? 0;
-
-                          const basisKey = phase.ldCalculationBasis || activePhaseLdRecord?.ldCalculationBasis || "TOTAL_CONTRACT_VALUE";
-                          const isPhaseBasis = basisKey === "PHASE_VALUE" || basisKey === "MILESTONE_VALUE";
-                          const basisStr = isPhaseBasis ? "Phase Milestone Allocation" : "Total Contract Value";
-                          
-                          const projContractVal = proj.contractValue || 0;
-                          const calculatedPhaseVal = phase.phaseValue || activePhaseLdRecord?.phaseValue || (phase.milestones ? phase.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0) : 0);
-                          
-                          const baseAmount = isPhaseBasis && calculatedPhaseVal > 0 ? calculatedPhaseVal : projContractVal;
-                          const perWeekRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * ldRatePct) / 100 : 0;
-                          const isProjectWideScope = activePhaseLdRecord?.scope === "ENTIRE_PROJECT";
-
-                          const totalImposedAmount = activePhaseLdRecord?.ldAmount && activePhaseLdRecord.ldAmount > 0
-                            ? activePhaseLdRecord.ldAmount
-                            : 0;
-
-                          if (ldRatePct === 0) {
-                            return (
-                              <div className="mx-3.5 my-1.5 p-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex items-center justify-between font-sans">
-                                <div className="flex items-center gap-2">
-                                  <ShieldAlert className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span><strong className="text-slate-800">LD Policy:</strong> No Liquidated Damages imposed for this phase.</span>
-                                </div>
-                                <span className="text-[10px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded font-mono">
-                                  No LD Imposed
-                                </span>
-                              </div>
-                            );
-                          }
+                          if (ldRatePct === 0 && !hasLdActivity) return null;
 
                           return (
-                            <div className="mx-3.5 my-1.5 p-2.5 bg-rose-50/80 border border-rose-200 rounded-lg text-[11px] text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
-                              <div className="flex items-start sm:items-center gap-2">
-                                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
-                                <div className="space-y-0.5">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded border ${
-                                      isProjectWideScope 
-                                        ? "bg-purple-100 text-purple-900 border-purple-300"
-                                        : "bg-indigo-100 text-indigo-900 border-indigo-300"
-                                    }`}>
-                                      {isProjectWideScope ? "Project-Wide LD" : `Phase-Wise LD (#${phase.sequenceOrder})`}
-                                    </span>
-                                    <span className="font-bold text-rose-900">
-                                      Rate: {ldRatePct}% / week
-                                    </span>
-                                    <span className="text-rose-700 font-medium">
-                                      on {basisStr} (₹{baseAmount.toLocaleString("en-IN")})
+                            <div className="mx-3.5 my-2 border border-rose-200 bg-rose-50/40 rounded-xl overflow-hidden shadow-2xs font-sans">
+                              {/* Accordion Header Bar */}
+                              <div
+                                onClick={() => toggleLdAccordion(phase.id)}
+                                className="p-2.5 bg-rose-100/60 hover:bg-rose-100 flex items-center justify-between cursor-pointer transition-colors"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs font-bold text-rose-950">
+                                        Phase #{phase.sequenceOrder} Liquidated Damages (LD) Breakdown
+                                      </span>
+                                      <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-rose-200 text-rose-900 border border-rose-300">
+                                        {manualLdRecords.length > 0
+                                          ? `${manualLdRecords.length} Imposed Order(s)`
+                                          : autoOverdueLdAmount > 0
+                                          ? `Overdue (${autoOverdueDays}d)`
+                                          : "Policy Active"}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-3">
+                                  <div className="text-right">
+                                    <span className="text-[9px] uppercase font-bold text-rose-700 block">Total Phase LD</span>
+                                    <span className="text-xs font-mono font-extrabold text-rose-900 bg-rose-200/80 px-2 py-0.5 rounded border border-rose-300">
+                                      ₹{totalPhaseLdAmount.toLocaleString("en-IN")}
                                     </span>
                                   </div>
-                                  <div className="text-[10px] text-rose-800 font-mono flex items-center gap-3">
-                                    <span>Weekly Cost: <strong>₹{perWeekRate.toLocaleString("en-IN")}/week</strong></span>
-                                  </div>
+                                  <button
+                                    type="button"
+                                    className="p-1 rounded-lg text-rose-700 hover:bg-rose-200/60 transition-colors"
+                                  >
+                                    {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                  </button>
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-[11px] bg-rose-600 text-white font-extrabold px-3 py-1 rounded-md shadow-2xs font-mono">
-                                  Total Imposed LD: ₹{totalImposedAmount.toLocaleString("en-IN")}
-                                </span>
-                              </div>
+                              {/* Accordion Body (Expanded - Imposed Orders List) */}
+                              {isExpanded && (
+                                <div className="p-3 bg-white border-t border-rose-200 space-y-2.5">
+                                  <div className="flex items-center justify-between text-[10px] font-bold text-rose-900 uppercase tracking-wider pb-1 border-b border-rose-100">
+                                    <span>All Imposed LD Orders ({manualLdRecords.length})</span>
+                                    <span>Cumulative Phase LD: ₹{totalPhaseLdAmount.toLocaleString("en-IN")}</span>
+                                  </div>
+
+                                  {manualLdRecords.length > 0 ? (
+                                    <div className="space-y-2">
+                                      {manualLdRecords.map((rec: any, index: number) => (
+                                        <div
+                                          key={`phase-ld-rec-${rec.id || "no-id"}-${index}`}
+                                          className="p-2.5 bg-rose-50/60 border border-rose-200 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                        >
+                                          <div className="space-y-0.5">
+                                            <div className="flex items-center gap-2">
+                                              <span className="text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.2 rounded font-mono">
+                                                Order #{index + 1}
+                                              </span>
+                                              <span className="font-bold text-[#0d253d]">
+                                                {rec.createdAt ? format(new Date(rec.createdAt), "MMM dd, yyyy") : "Official Order"}
+                                              </span>
+                                              <span className="text-[10px] text-slate-500 font-mono">
+                                                ({rec.scope === "ENTIRE_PROJECT" ? "Project Scope" : `Phase #${phase.sequenceOrder}`})
+                                              </span>
+                                            </div>
+                                            <p className="text-[11px] text-slate-600 italic">
+                                              "{rec.reason || "Formal LD Imposition Order"}"
+                                            </p>
+                                            <div className="text-[10px] text-slate-500 font-mono">
+                                              Basis: {rec.ldCalculationBasis === "PHASE_VALUE" ? `Phase Value (₹${(rec.phaseValue || baseAmount).toLocaleString("en-IN")})` : `Contract Value (₹${(proj.contractValue || baseAmount).toLocaleString("en-IN")})`} @ {rec.ldPercentage || ldRatePct}%/wk
+                                            </div>
+                                          </div>
+
+                                          <div className="text-right shrink-0">
+                                            <span className="text-[9px] text-slate-500 uppercase font-bold block">Imposed Penalty</span>
+                                            <span className="text-xs font-mono font-extrabold text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-300">
+                                              ₹{(rec.ldAmount || 0).toLocaleString("en-IN")}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : autoOverdueLdAmount > 0 ? (
+                                    <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs flex items-center justify-between gap-2">
+                                      <div>
+                                        <span className="text-[10px] font-bold bg-amber-600 text-white px-1.5 py-0.2 rounded font-mono">
+                                          AUTOMATIC SYSTEM CALCULATION
+                                        </span>
+                                        <p className="text-[11px] text-amber-900 font-semibold mt-1">
+                                          Contractor Delay Overdue: {autoOverdueDays} day(s) past completion date
+                                        </p>
+                                        <p className="text-[10px] text-amber-800 font-mono">
+                                          Calculated @ {ldRatePct}%/wk (₹{Math.round(perDayRate)}/day) on {basisStr}
+                                        </p>
+                                      </div>
+                                      <span className="text-xs font-mono font-extrabold text-rose-700 bg-rose-100 px-2.5 py-1 rounded border border-rose-300 shrink-0">
+                                        ₹{autoOverdueLdAmount.toLocaleString("en-IN")}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <p className="text-[11px] text-slate-500 italic">
+                                      No individual LD orders imposed yet. Rate configured at {ldRatePct}%/week.
+                                    </p>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           );
                         })()}

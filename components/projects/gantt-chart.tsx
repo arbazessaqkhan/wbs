@@ -330,6 +330,57 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
                                 GATE
                               </span>
                             )}
+                            {(() => {
+                              const phaseEotDays = ((phase as any).delayAnalytics || []).reduce(
+                                (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
+                                0
+                              );
+                              if (phaseEotDays === 0) return null;
+                              return (
+                                <span
+                                  className={`text-[9px] font-bold font-mono px-1.5 py-0.2 rounded border shrink-0 ${
+                                    phaseEotDays > 0
+                                      ? "bg-blue-100 text-blue-800 border-blue-200"
+                                      : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                  }`}
+                                >
+                                  {phaseEotDays > 0 ? `+${phaseEotDays}` : `${phaseEotDays}`}d EOT
+                                </span>
+                              );
+                            })()}
+                            {(() => {
+                              const manualLdTotal = ((phase as any).delayAnalytics || []).reduce(
+                                (sum: number, r: any) =>
+                                  (r.ldApplied || r.requestStatus === "APPROVED_WITH_LD") && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED"
+                                    ? sum + (r.ldAmount || 0)
+                                    : sum,
+                                0
+                              );
+                              const phaseEotDays = ((phase as any).delayAnalytics || []).reduce(
+                                (sum: number, r: any) => sum + (r.extensionDaysGranted || 0),
+                                0
+                              );
+                              const isCompleted = phase.status === "COMPLETED" || phase.status === "APPROVED";
+                              const today = new Date();
+                              const adjustedEnd = phase.plannedEnd ? new Date(new Date(phase.plannedEnd).getTime() + phaseEotDays * 86400000) : null;
+                              const isOverdue = !isCompleted && adjustedEnd && today.getTime() > adjustedEnd.getTime();
+                              const autoOverdueDays = isOverdue && adjustedEnd ? Math.ceil((today.getTime() - adjustedEnd.getTime()) / (1000 * 60 * 60 * 24)) : 0;
+                              
+                              const ldRatePct = typeof (phase as any).customLdPercentage === "number" ? (phase as any).customLdPercentage : 0.5;
+                              const isPhaseBasis = (phase as any).ldCalculationBasis === "PHASE_VALUE" || (phase as any).ldCalculationBasis === "MILESTONE_VALUE";
+                              const baseAmount = isPhaseBasis && ((phase as any).phaseValue || 0) > 0 ? (phase as any).phaseValue : 1000000;
+                              const perDayRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * (ldRatePct / 100)) / 7 : 0;
+                              const autoOverdueLdAmount = isOverdue && ldRatePct > 0 ? Math.round(autoOverdueDays * perDayRate) : 0;
+
+                              const totalPhaseLdAmount = manualLdTotal > 0 ? manualLdTotal : autoOverdueLdAmount;
+                              if (totalPhaseLdAmount === 0) return null;
+
+                              return (
+                                <span className="text-[9px] font-bold font-mono px-1.5 py-0.2 rounded border shrink-0 bg-rose-100 text-rose-800 border-rose-300">
+                                  LD: ₹{totalPhaseLdAmount.toLocaleString("en-IN")}
+                                </span>
+                              );
+                            })()}
                           </div>
 
                           <div className="flex items-center gap-2 text-[10px] text-[#64748d]">

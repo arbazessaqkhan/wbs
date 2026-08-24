@@ -563,8 +563,9 @@ export async function POST(req: NextRequest) {
 
     try {
       await db.$executeRawUnsafe(
-        `UPDATE "DelayAnalytics" SET "projectId" = ?, "scope" = ?, "ldPercentage" = ?, "requestedBy" = ?, "requestStatus" = ?, "ldCalculationBasis" = ?, "isForceMajeure" = ? WHERE "id" = ?`,
+        `UPDATE "DelayAnalytics" SET "projectId" = ?, "phaseId" = ?, "scope" = ?, "ldPercentage" = ?, "requestedBy" = ?, "requestStatus" = ?, "ldCalculationBasis" = ?, "isForceMajeure" = ? WHERE "id" = ?`,
         projectId,
+        scope === "SPECIFIC_PHASE" && phaseId ? phaseId : null,
         scope,
         parsedLdPct,
         requestedBy || "ADMIN",
