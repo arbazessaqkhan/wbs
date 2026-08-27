@@ -22,7 +22,7 @@ export function Topbar({ userName = "User", userRole = "NODAL_OFFICER" }: Topbar
   const handleSwitchRole = async (newRole: string) => {
     setSwitching(true);
     try {
-      const res = await fetch("/api/auth/demo-login", {
+      const res = await fetch("/api/demo-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ role: newRole }),

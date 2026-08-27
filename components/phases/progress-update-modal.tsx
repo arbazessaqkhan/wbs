@@ -3,7 +3,22 @@
 import { useState } from "react";
 import { PhaseDTO, MilestoneDTO } from "@/types";
 import { can } from "@/lib/rbac";
-import { Clock, Play, CheckCircle2, Layers, AlertCircle, CheckSquare, ShieldAlert, MessageSquare } from "lucide-react";
+import {
+  Clock,
+  Play,
+  CheckCircle2,
+  Layers,
+  AlertCircle,
+  CheckSquare,
+  ShieldAlert,
+  MessageSquare,
+  ChevronDown,
+  ChevronRight,
+  Send,
+  RotateCcw,
+  UserCheck,
+} from "lucide-react";
+import { format } from "date-fns";
 
 interface ProgressUpdateModalProps {
   projectId: string;
@@ -18,393 +33,546 @@ export function ProgressUpdateModal({
   userRole = "CONTRACTOR",
   onSuccess,
 }: ProgressUpdateModalProps) {
-  const [updateTarget, setUpdateTarget] = useState<"PHASE" | "SUB_STAGE">("PHASE");
-
   const canUpdateProgress = can(userRole, "updateProgress");
 
-  // Phase level update state
-  const [selectedPhaseId, setSelectedPhaseId] = useState(phases[0]?.id || "");
-  const [status, setStatus] = useState("IN_PROGRESS");
-  const [actualStart, setActualStart] = useState("");
-  const [actualEnd, setActualEnd] = useState("");
-  const [remarks, setRemarks] = useState("");
-  const [loading, setLoading] = useState(false);
+  // Track expanded phase cards
+  const [expandedPhases, setExpandedPhases] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    phases.forEach((p) => {
+      initial[p.id] = true; // Default all expanded
+    });
+    return initial;
+  });
 
-  // Sub-stage step level update state
-  const allSubStages: Array<{ phase: PhaseDTO; milestone: MilestoneDTO }> = phases.flatMap((p) =>
-    (p.milestones || []).map((m) => ({ phase: p, milestone: m }))
-  );
-  const [selectedMilestoneId, setSelectedMilestoneId] = useState(allSubStages[0]?.milestone.id || "");
-  const [subStageStatus, setSubStageStatus] = useState("COMPLETED");
-  const [subStageRemarks, setSubStageRemarks] = useState("");
+  // Per-phase submission form states
+  const [phaseFormData, setPhaseFormData] = useState<
+    Record<
+      string,
+      {
+        status: string;
+        actualStart: string;
+        actualEnd: string;
+        remarks: string;
+      }
+    >
+  >({});
 
-  const selectedPhase = phases.find((p) => p.id === selectedPhaseId);
-  const phaseMilestones = selectedPhase?.milestones || [];
-  const completedMilestonesCount = phaseMilestones.filter(
-    (m) => m.status === "COMPLETED" || m.status === "APPROVED"
-  ).length;
-  const hasIncompleteSubStages =
-    phaseMilestones.length > 0 && completedMilestonesCount < phaseMilestones.length;
+  // Per-substage submission form states
+  const [subStageFormData, setSubStageFormData] = useState<
+    Record<
+      string,
+      {
+        status: string;
+        remarks: string;
+      }
+    >
+  >({});
 
-  const selectedSubStageObj = allSubStages.find((s) => s.milestone.id === selectedMilestoneId);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
 
-  const handlePhaseSubmit = async (e: React.FormEvent) => {
+  const toggleExpand = (phaseId: string) => {
+    setExpandedPhases((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
+  };
+
+  const getPhaseForm = (phase: PhaseDTO) => {
+    return (
+      phaseFormData[phase.id] || {
+        status: phase.status === "APPROVED" ? "APPROVED" : phase.status === "COMPLETED" ? "COMPLETED" : "IN_PROGRESS",
+        actualStart: phase.actualStart ? new Date(phase.actualStart).toISOString().split("T")[0] : "",
+        actualEnd: phase.actualEnd ? new Date(phase.actualEnd).toISOString().split("T")[0] : "",
+        remarks: "",
+      }
+    );
+  };
+
+  const setPhaseForm = (phaseId: string, updates: Partial<{ status: string; actualStart: string; actualEnd: string; remarks: string }>) => {
+    setPhaseFormData((prev) => {
+      const current = prev[phaseId] || {
+        status: "IN_PROGRESS",
+        actualStart: "",
+        actualEnd: "",
+        remarks: "",
+      };
+      return { ...prev, [phaseId]: { ...current, ...updates } };
+    });
+  };
+
+  const getSubStageForm = (milestone: MilestoneDTO) => {
+    return (
+      subStageFormData[milestone.id] || {
+        status: milestone.status === "APPROVED" ? "APPROVED" : "COMPLETED",
+        remarks: "",
+      }
+    );
+  };
+
+  const setSubStageForm = (milestoneId: string, updates: Partial<{ status: string; remarks: string }>) => {
+    setSubStageFormData((prev) => {
+      const current = prev[milestoneId] || {
+        status: "COMPLETED",
+        remarks: "",
+      };
+      return { ...prev, [milestoneId]: { ...current, ...updates } };
+    });
+  };
+
+  // Submit Phase
+  const handlePhaseSubmit = async (phase: PhaseDTO, e: React.FormEvent) => {
     e.preventDefault();
+    const form = getPhaseForm(phase);
 
-    if (status === "COMPLETED" && hasIncompleteSubStages) {
-      alert(
-        `⚠️ Cannot mark phase "${selectedPhase?.title}" as COMPLETED.\n\nThere are ${
-          phaseMilestones.length - completedMilestonesCount
-        } incomplete sub-stage step(s) in this phase. You must complete all sub-stage steps first!`
+    const phaseMilestones = phase.milestones || [];
+    const completedCount = phaseMilestones.filter((m) => m.status === "COMPLETED" || m.status === "APPROVED").length;
+    const hasIncomplete = phaseMilestones.length > 0 && completedCount < phaseMilestones.length;
+
+    if ((form.status === "COMPLETED" || form.status === "SUBMITTED") && hasIncomplete) {
+      const proceed = confirm(
+        `⚠️ Phase "${phase.title}" has ${phaseMilestones.length - completedCount} incomplete sub-stage step(s).\n\nSubmitting the phase will automatically mark all remaining sub-stages as COMPLETED for Nodal Officer review.\n\nDo you want to proceed?`
       );
-      return;
+      if (!proceed) return;
     }
 
-    setLoading(true);
+    setLoadingId(phase.id);
     try {
-      const res = await fetch(`/api/projects/${projectId}/phases/${selectedPhaseId}`, {
+      const res = await fetch(`/api/projects/${projectId}/phases/${phase.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          status,
-          actualStart: actualStart || undefined,
-          actualEnd: actualEnd || undefined,
-          remarks: remarks || undefined,
+          status: form.status,
+          actualStart: form.actualStart || undefined,
+          actualEnd: form.actualEnd || undefined,
+          remarks: form.remarks || undefined,
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        alert("✅ Phase execution progress updated successfully!");
-        setRemarks("");
+        const actionWord = phase.status === "REJECTED" || phase.status === "PENDING_REVISION" ? "resubmitted" : "submitted";
+        alert(`✅ Phase "${phase.title}" ${actionWord} successfully for approval!`);
+        setPhaseForm(phase.id, { remarks: "" });
         if (onSuccess) onSuccess();
       } else {
-        alert("Error: " + (data.error || "Failed to update phase progress."));
+        alert("Error: " + (data.error || "Failed to update phase."));
       }
     } catch (err: any) {
       alert("Error: " + err.message);
     } finally {
-      setLoading(false);
+      setLoadingId(null);
     }
   };
 
-  const handleSubStageSubmit = async (e: React.FormEvent) => {
+  // Submit Sub-Stage (Milestone)
+  const handleSubStageSubmit = async (phase: PhaseDTO, milestone: MilestoneDTO, e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedMilestoneId) return;
+    const form = getSubStageForm(milestone);
 
-    setLoading(true);
+    setLoadingId(milestone.id);
     try {
-      const currentNotes = selectedSubStageObj?.milestone.siteEngRemarks || "";
-      const newRemarks = subStageRemarks.trim()
-        ? `[Contractor Resubmission]: ${subStageRemarks.trim()}${currentNotes ? ` | Prior Notes: ${currentNotes}` : ""}`
+      const isRevision = milestone.status === "REJECTED" || milestone.status === "PENDING_REVISION";
+      const currentNotes = milestone.siteEngRemarks || "";
+      const newRemarks = form.remarks.trim()
+        ? `[Contractor ${isRevision ? "Resubmission" : "Submission"}]: ${form.remarks.trim()}${currentNotes ? ` | Prior Notes: ${currentNotes}` : ""}`
         : currentNotes;
 
-      const res = await fetch(`/api/projects/${projectId}/milestones/${selectedMilestoneId}`, {
+      const res = await fetch(`/api/projects/${projectId}/milestones/${milestone.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          status: subStageStatus,
+          status: form.status,
           siteEngRemarks: newRemarks || undefined,
-          actualDate: subStageStatus === "COMPLETED" || subStageStatus === "APPROVED" ? new Date().toISOString() : undefined,
+          actualDate: form.status === "COMPLETED" || form.status === "APPROVED" ? new Date().toISOString() : undefined,
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        alert("✅ Sub-stage step status updated & resubmitted successfully!");
-        setSubStageRemarks("");
+        const actionWord = isRevision ? "resubmitted" : "submitted";
+        alert(`✅ Sub-stage "${milestone.title}" ${actionWord} successfully for approval!`);
+        setSubStageForm(milestone.id, { remarks: "" });
         if (onSuccess) onSuccess();
       } else {
-        alert("Error: " + (data.error || "Failed to update sub-stage step."));
+        alert("Error: " + (data.error || "Failed to update sub-stage."));
       }
     } catch (err: any) {
       alert("Error: " + err.message);
     } finally {
-      setLoading(false);
+      setLoadingId(null);
     }
   };
 
+  if (!canUpdateProgress) {
+    return null;
+  }
+
   return (
-    <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-5">
-      <div>
-        <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider">
-          Contractor Execution Action
-        </span>
-        <h3 className="text-sm font-semibold text-[#0d253d]">Update Execution Progress & Resubmit Disapproved Steps</h3>
-        <p className="text-xs text-[#64748d]">
-          Record actual execution status for main project phases and granular sub-stage steps. Resubmit items returned for revision.
-        </p>
+    <div className="bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs space-y-6">
+      {/* Header Banner */}
+      <div className="border-b border-[#e3e8ee] pb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-[#533afd]" />
+            Contractor Execution Progress & Submission Gate
+          </span>
+          <h3 className="text-base font-bold text-[#0d253d]">Unified Project Phases & Sub-Stages Control</h3>
+          <p className="text-xs text-[#64748d]">
+            View and submit execution progress for main phases and granular sub-stages in one single place. Submit individual sub-stages or entire phases for Nodal Officer approval.
+          </p>
+        </div>
       </div>
 
-      {/* Target Selector Tabs */}
-      <div className="flex border-b border-[#e3e8ee] gap-4">
-        <button
-          type="button"
-          onClick={() => setUpdateTarget("PHASE")}
-          className={`pb-2 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-all ${
-            updateTarget === "PHASE"
-              ? "border-[#533afd] text-[#533afd]"
-              : "border-transparent text-[#64748d] hover:text-[#0d253d]"
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" /> Update Main Phase Status
-        </button>
-        <button
-          type="button"
-          onClick={() => setUpdateTarget("SUB_STAGE")}
-          className={`pb-2 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-all ${
-            updateTarget === "SUB_STAGE"
-              ? "border-[#533afd] text-[#533afd]"
-              : "border-transparent text-[#64748d] hover:text-[#0d253d]"
-          }`}
-        >
-          <CheckSquare className="w-3.5 h-3.5" /> Update Sub-Stage Step Status ({allSubStages.length})
-        </button>
-      </div>
+      {phases.length === 0 ? (
+        <div className="p-8 text-center text-xs text-[#64748d] italic bg-[#f8fafc] rounded-xl border border-[#e2e8f0]">
+          No phases created for this project yet.
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {phases.map((phase) => {
+            const isPhaseApproved = phase.status === "APPROVED";
+            const isPhaseRejected = phase.status === "REJECTED" || phase.status === "PENDING_REVISION";
+            const isPhaseCompleted = phase.status === "COMPLETED" || phase.status === "SUBMITTED";
+            const isExpanded = expandedPhases[phase.id] !== false;
 
-      {/* Form 1: Main Phase Progress Update */}
-      {updateTarget === "PHASE" && (
-        <form onSubmit={handlePhaseSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">Target Phase</label>
-            <select
-              value={selectedPhaseId}
-              onChange={(e) => setSelectedPhaseId(e.target.value)}
-              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-semibold"
-            >
-              {phases.map((p) => (
-                <option key={p.id} value={p.id}>
-                  Phase #{p.sequenceOrder}: {p.title} ({p.status})
-                </option>
-              ))}
-            </select>
-          </div>
+            const milestones = phase.milestones || [];
+            const completedCount = milestones.filter(
+              (m) => m.status === "COMPLETED" || m.status === "APPROVED"
+            ).length;
 
-          {/* Phase Disapproval / Revision Box */}
-          {selectedPhase && (selectedPhase.status === "REJECTED" || selectedPhase.status === "PENDING_REVISION" || selectedPhase.remarks) && (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-1.5">
-              <div className="flex items-center gap-1.5 font-bold text-rose-800">
-                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-                Nodal Officer / Admin Phase Remarks & Revision Feedback:
-              </div>
-              <p className="font-mono bg-white p-2.5 rounded-lg border border-rose-200 text-[11px] text-[#334155]">
-                {selectedPhase.remarks || "Phase returned for revision by Nodal Officer."}
-              </p>
-            </div>
-          )}
+            const phaseForm = getPhaseForm(phase);
+            const isPhaseLoading = loadingId === phase.id;
 
-          {/* Sub-stages status summary box if sub-stages exist */}
-          {phaseMilestones.length > 0 && (
-            <div className="p-3.5 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[#0d253d] flex items-center gap-1.5">
-                  <CheckSquare className="w-3.5 h-3.5 text-[#533afd]" />
-                  Sub-stage Step Breakdown
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                    hasIncompleteSubStages
-                      ? "bg-amber-50 text-amber-800 border-amber-200"
-                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  }`}
+            return (
+              <div
+                key={phase.id}
+                className={`rounded-2xl border transition-all overflow-hidden ${
+                  isPhaseApproved
+                    ? "bg-emerald-50/30 border-emerald-200"
+                    : isPhaseRejected
+                    ? "bg-rose-50/30 border-rose-300"
+                    : isPhaseCompleted
+                    ? "bg-blue-50/30 border-blue-200"
+                    : "bg-white border-[#e3e8ee] shadow-2xs"
+                }`}
+              >
+                {/* Phase Header Bar */}
+                <div
+                  onClick={() => toggleExpand(phase.id)}
+                  className="p-4 bg-[#f8fafc] border-b border-[#e2e8f0] flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer hover:bg-slate-100/80 transition-colors"
                 >
-                  {completedMilestonesCount} of {phaseMilestones.length} Sub-stages Completed
-                </span>
-              </div>
+                  <div className="flex items-center gap-3">
+                    <button type="button" className="text-slate-500 hover:text-slate-800">
+                      {isExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
+                    </button>
+                    <span className="w-7 h-7 rounded-xl bg-[#1c1e54] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                      #{phase.sequenceOrder}
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-xs font-bold text-[#0d253d]">{phase.title}</h4>
+                        {phase.isGatePhase && (
+                          <span className="text-[9px] bg-amber-100 text-amber-900 font-extrabold px-2 py-0.5 rounded border border-amber-300">
+                            MANDATORY GATE
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-[#64748d] font-mono mt-0.5">
+                        Planned: {phase.plannedStart ? format(new Date(phase.plannedStart), "MMM dd, yyyy") : "N/A"} →{" "}
+                        {phase.plannedEnd ? format(new Date(phase.plannedEnd), "MMM dd, yyyy") : "N/A"}
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="space-y-1.5 pt-1">
-                {phaseMilestones.map((m) => {
-                  const mDone = m.status === "COMPLETED" || m.status === "APPROVED";
-                  const mRejected = m.status === "REJECTED" || m.status === "PENDING_REVISION";
-                  return (
-                    <div
-                      key={m.id}
-                      className={`flex items-center justify-between text-[11px] p-2 bg-white border rounded-lg ${
-                        mRejected ? "border-rose-300 bg-rose-50/30" : "border-slate-200"
+                  <div className="flex items-center gap-3">
+                    {/* Sub-stages summary pill */}
+                    {milestones.length > 0 && (
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                        {completedCount}/{milestones.length} Sub-stages Done
+                      </span>
+                    )}
+
+                    {/* Phase Status Badge */}
+                    <span
+                      className={`text-[10px] font-extrabold px-3 py-1 rounded-full uppercase border ${
+                        isPhaseApproved
+                          ? "bg-emerald-600 text-white border-emerald-700"
+                          : isPhaseRejected
+                          ? "bg-rose-600 text-white border-rose-700"
+                          : isPhaseCompleted
+                          ? "bg-blue-600 text-white border-blue-700"
+                          : "bg-amber-100 text-amber-900 border-amber-300"
                       }`}
                     >
-                      <span className="flex items-center gap-1.5 text-[#0d253d] font-medium">
-                        {mDone ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        ) : mRejected ? (
-                          <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        ) : (
-                          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        )}
-                        {m.title}
-                      </span>
-                      <span
-                        className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border ${
-                          mDone
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : mRejected
-                            ? "bg-rose-100 text-rose-800 border-rose-300 font-extrabold"
-                            : "bg-amber-50 text-amber-700 border-amber-200"
-                        }`}
-                      >
-                        {m.status}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {hasIncompleteSubStages && (
-                <p className="text-[10px] text-amber-800 flex items-center gap-1 font-medium pt-1">
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  All sub-stage steps must be marked COMPLETED before this main phase can be completed. Switch to the "Update Sub-Stage Step Status" tab above to update or resubmit individual sub-stages.
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#64748d] mb-1">Phase Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-medium"
-              >
-                <option value="STARTED">STARTED</option>
-                <option value="IN_PROGRESS">IN_PROGRESS</option>
-                <option value="SUBMITTED">SUBMITTED FOR REVIEW</option>
-                <option value="COMPLETED">COMPLETED (All Sub-stages Required)</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#64748d] mb-1">Actual Start Date</label>
-              <input
-                type="date"
-                value={actualStart}
-                onChange={(e) => setActualStart(e.target.value)}
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#64748d] mb-1">Actual Completion Date</label>
-              <input
-                type="date"
-                value={actualEnd}
-                onChange={(e) => setActualEnd(e.target.value)}
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">
-              Execution Remarks / Field Resubmission Notes
-            </label>
-            <textarea
-              rows={2}
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              placeholder="Field installation status, work completion details, site notes..."
-              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={loading}
-              className="bg-[#533afd] text-white text-xs font-semibold px-6 py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              <Play className="w-3.5 h-3.5" />
-              {loading ? "Submitting..." : "Submit Phase Progress Update"}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Form 2: Granular Sub-Stage Step Progress Update */}
-      {updateTarget === "SUB_STAGE" && (
-        <form onSubmit={handleSubStageSubmit} className="space-y-4">
-          {allSubStages.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#64748d] bg-[#f6f9fc] rounded-xl border border-dashed border-[#e3e8ee]">
-              No sub-stage steps created for this project yet. Add sub-stage steps under phases in the Phase Progress tab.
-            </div>
-          ) : (
-            <>
-              <div>
-                <label className="block text-xs font-medium text-[#64748d] mb-1">Select Sub-Stage Step to Update / Resubmit</label>
-                <select
-                  value={selectedMilestoneId}
-                  onChange={(e) => {
-                    setSelectedMilestoneId(e.target.value);
-                    const sub = allSubStages.find((s) => s.milestone.id === e.target.value);
-                    if (sub) {
-                      setSubStageStatus(sub.milestone.status === "APPROVED" ? "APPROVED" : "COMPLETED");
-                    }
-                  }}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-semibold"
-                >
-                  {allSubStages.map(({ phase, milestone }) => (
-                    <option key={milestone.id} value={milestone.id}>
-                      [Phase #{phase.sequenceOrder}: {phase.title}] → {milestone.title} ({milestone.status})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Sub-stage Disapproval / Revision Notes Banner */}
-              {selectedSubStageObj && (selectedSubStageObj.milestone.status === "REJECTED" || selectedSubStageObj.milestone.status === "PENDING_REVISION" || selectedSubStageObj.milestone.siteEngRemarks) && (
-                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-bold text-rose-800">
-                    <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-                    Nodal Officer / Admin Disapproval Remarks & Revision Instructions:
+                      {isPhaseRejected ? "REVISION REQUESTED" : isPhaseCompleted ? "SUBMITTED FOR REVIEW" : phase.status}
+                    </span>
                   </div>
-                  <p className="font-mono bg-white p-2.5 rounded-lg border border-rose-200 text-[11px] text-[#334155]">
-                    {selectedSubStageObj.milestone.siteEngRemarks || "Returned for revision by Nodal Officer."}
-                  </p>
-                  <p className="text-[10px] text-rose-700 italic font-medium">
-                    💡 Please perform the requested revisions, then set status to "COMPLETED" below and click "Resubmit Sub-Stage Step for Approval".
-                  </p>
                 </div>
-              )}
 
-              <div>
-                <label className="block text-xs font-medium text-[#64748d] mb-1">Set Sub-Stage Status</label>
-                <select
-                  value={subStageStatus}
-                  onChange={(e) => setSubStageStatus(e.target.value)}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] font-semibold"
-                >
-                  <option value="IN_PROGRESS">IN_PROGRESS (Under Revision)</option>
-                  <option value="COMPLETED">COMPLETED (Resubmit for Nodal Officer Approval)</option>
-                  {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
-                    <option value="APPROVED">APPROVED (Verified & Approved)</option>
-                  )}
-                </select>
-              </div>
+                {/* Phase Body */}
+                {isExpanded && (
+                  <div className="p-5 space-y-6">
+                    {/* Disapproval Feedback Alert if phase was rejected */}
+                    {isPhaseRejected && (
+                      <div className="p-3.5 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-900 space-y-1">
+                        <div className="flex items-center gap-1.5 font-bold text-rose-800">
+                          <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                          Nodal Officer / Admin Disapproval Remarks & Revision Instructions:
+                        </div>
+                        <p className="font-mono bg-white p-2.5 rounded-lg border border-rose-200 text-[11px] text-[#334155]">
+                          {phase.remarks || "Phase was returned for revision by Nodal Officer."}
+                        </p>
+                      </div>
+                    )}
 
-              <div>
-                <label className="block text-xs font-medium text-[#64748d] mb-1">
-                  Contractor Resubmission Remarks / Revision Notes
-                </label>
-                <textarea
-                  rows={2}
-                  value={subStageRemarks}
-                  onChange={(e) => setSubStageRemarks(e.target.value)}
-                  placeholder="Explain corrections made or site updates for Nodal Officer review..."
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-                />
-              </div>
+                    {/* SECTION A: NESTED SUB-STAGES / MILESTONES */}
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                        <h5 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
+                          <CheckSquare className="w-4 h-4 text-[#533afd]" />
+                          Sub-Stage Steps in Phase #{phase.sequenceOrder} ({milestones.length})
+                        </h5>
+                        <span className="text-[10px] text-[#64748d]">
+                          Contractors can submit sub-stages individually or the full phase.
+                        </span>
+                      </div>
 
-              <div className="flex justify-end pt-2">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="bg-[#533afd] text-white text-xs font-bold px-6 py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs"
-                >
-                  <CheckSquare className="w-3.5 h-3.5" />
-                  {loading ? "Submitting..." : "Resubmit Sub-Stage Step for Approval"}
-                </button>
+                      {milestones.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-[#64748d] bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                          No sub-stage steps defined for this phase.
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {milestones.map((m) => {
+                            const isSubApproved = m.status === "APPROVED";
+                            const isSubRejected = m.status === "REJECTED" || m.status === "PENDING_REVISION";
+                            const isSubCompleted = m.status === "COMPLETED";
+
+                            const subForm = getSubStageForm(m);
+                            const isSubLoading = loadingId === m.id;
+
+                            return (
+                              <div
+                                key={m.id}
+                                className={`p-4 rounded-xl border transition-all space-y-3 ${
+                                  isSubApproved
+                                    ? "bg-emerald-50/50 border-emerald-200"
+                                    : isSubRejected
+                                    ? "bg-rose-50/50 border-rose-300"
+                                    : isSubCompleted
+                                    ? "bg-blue-50/50 border-blue-200"
+                                    : "bg-white border-slate-200 shadow-2xs"
+                                }`}
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <h6 className="text-xs font-bold text-[#0d253d]">{m.title}</h6>
+                                      {m.plannedDate && (
+                                        <span className="text-[10px] text-[#64748d] font-mono">
+                                          Target: {format(new Date(m.plannedDate), "MMM dd, yyyy")}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {m.description && (
+                                      <p className="text-[11px] text-[#64748d] mt-0.5">{m.description}</p>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {/* Site Engineer Verification Badge */}
+                                    {m.verifiedBySiteEng ? (
+                                      <span className="text-[9px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                        <UserCheck className="w-3 h-3 text-emerald-600" /> Site Verified
+                                      </span>
+                                    ) : (
+                                      <span className="text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                        <Clock className="w-3 h-3 text-amber-600" /> Site Check Pending
+                                      </span>
+                                    )}
+
+                                    {/* Sub-Stage Status Badge */}
+                                    <span
+                                      className={`text-[9px] font-extrabold px-2.5 py-0.5 rounded-full uppercase border ${
+                                        isSubApproved
+                                          ? "bg-emerald-600 text-white border-emerald-700"
+                                          : isSubRejected
+                                          ? "bg-rose-600 text-white border-rose-700"
+                                          : isSubCompleted
+                                          ? "bg-blue-600 text-white border-blue-700"
+                                          : "bg-slate-100 text-slate-700 border-slate-300"
+                                      }`}
+                                    >
+                                      {isSubRejected ? "REVISION REQUESTED" : isSubCompleted ? "SUBMITTED FOR APPROVAL" : m.status}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {/* Rejection / Revision Notes if any */}
+                                {m.siteEngRemarks && (
+                                  <div className="p-2 bg-white border border-slate-200 rounded-lg text-[11px] text-[#334155] font-mono flex items-start gap-1.5">
+                                    <MessageSquare className="w-3.5 h-3.5 text-[#533afd] shrink-0 mt-0.5" />
+                                    <span>
+                                      <strong>Notes / Remarks:</strong> {m.siteEngRemarks}
+                                    </span>
+                                  </div>
+                                )}
+
+                                {/* Sub-stage Form Action (Only if not already approved) */}
+                                {!isSubApproved && (
+                                  <form
+                                    onSubmit={(e) => handleSubStageSubmit(phase, m, e)}
+                                    className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+                                  >
+                                    <div className="w-full sm:w-44 shrink-0">
+                                      <select
+                                        value={subForm.status}
+                                        onChange={(e) => setSubStageForm(m.id, { status: e.target.value })}
+                                        className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-2.5 py-1.5 text-xs text-[#0d253d] font-semibold"
+                                      >
+                                        <option value="IN_PROGRESS">IN_PROGRESS (Working)</option>
+                                        <option value="COMPLETED">
+                                          {isSubRejected ? "COMPLETED (Resubmit)" : "COMPLETED (Submit)"}
+                                        </option>
+                                      </select>
+                                    </div>
+
+                                    <div className="flex-1">
+                                      <input
+                                        type="text"
+                                        value={subForm.remarks}
+                                        onChange={(e) => setSubStageForm(m.id, { remarks: e.target.value })}
+                                        placeholder={
+                                          isSubRejected
+                                            ? "Explain corrections made for Nodal Officer resubmission..."
+                                            : "Add execution notes or site submission remarks..."
+                                        }
+                                        className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
+                                      />
+                                    </div>
+
+                                    <button
+                                      type="submit"
+                                      disabled={isSubLoading}
+                                      className={`text-xs font-bold px-4 py-1.5 rounded-full transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 ${
+                                        isSubRejected
+                                          ? "bg-rose-600 hover:bg-rose-700 text-white"
+                                          : "bg-[#533afd] hover:bg-[#4434d4] text-white"
+                                      }`}
+                                    >
+                                      {isSubRejected ? (
+                                        <>
+                                          <RotateCcw className="w-3.5 h-3.5" />
+                                          {isSubLoading ? "Resubmitting..." : "Resubmit Sub-Stage for Approval"}
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Send className="w-3.5 h-3.5" />
+                                          {isSubLoading ? "Submitting..." : "Submit Sub-Stage for Approval"}
+                                        </>
+                                      )}
+                                    </button>
+                                  </form>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* SECTION B: MAIN PHASE EXECUTION SUBMISSION FORM */}
+                    {!isPhaseApproved && (
+                      <div className="p-4 bg-[#f8fafc] border border-slate-200 rounded-xl space-y-3">
+                        <h5 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
+                          <Layers className="w-4 h-4 text-[#533afd]" />
+                          Submit / Update Main Phase #{phase.sequenceOrder} Execution
+                        </h5>
+
+                        <form onSubmit={(e) => handlePhaseSubmit(phase, e)} className="space-y-3">
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#64748d] mb-1">Target Phase Status</label>
+                              <select
+                                value={phaseForm.status}
+                                onChange={(e) => setPhaseForm(phase.id, { status: e.target.value })}
+                                className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold"
+                              >
+                                <option value="STARTED">STARTED</option>
+                                <option value="IN_PROGRESS">IN_PROGRESS</option>
+                                <option value="COMPLETED">
+                                  {isPhaseRejected ? "COMPLETED (Resubmit for Approval)" : "COMPLETED (Submit for Approval)"}
+                                </option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#64748d] mb-1">Actual Start Date</label>
+                              <input
+                                type="date"
+                                value={phaseForm.actualStart}
+                                onChange={(e) => setPhaseForm(phase.id, { actualStart: e.target.value })}
+                                className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#64748d] mb-1">Actual Completion Date</label>
+                              <input
+                                type="date"
+                                value={phaseForm.actualEnd}
+                                onChange={(e) => setPhaseForm(phase.id, { actualEnd: e.target.value })}
+                                className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#64748d] mb-1">
+                              Phase Execution Remarks / Site Notes
+                            </label>
+                            <input
+                              type="text"
+                              value={phaseForm.remarks}
+                              onChange={(e) => setPhaseForm(phase.id, { remarks: e.target.value })}
+                              placeholder={
+                                isPhaseRejected
+                                  ? "Explain corrections made for Nodal Officer phase resubmission..."
+                                  : "Field implementation notes, work completion summary..."
+                              }
+                              className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
+                            />
+                          </div>
+
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="submit"
+                              disabled={isPhaseLoading}
+                              className={`text-xs font-bold px-6 py-2 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs ${
+                                isPhaseRejected
+                                  ? "bg-rose-600 hover:bg-rose-700 text-white"
+                                  : "bg-[#533afd] hover:bg-[#4434d4] text-white"
+                              }`}
+                            >
+                              {isPhaseRejected ? (
+                                <>
+                                  <RotateCcw className="w-4 h-4" />
+                                  {isPhaseLoading ? "Resubmitting Phase..." : "Resubmit Phase for Approval"}
+                                </>
+                              ) : (
+                                <>
+                                  <Send className="w-4 h-4" />
+                                  {isPhaseLoading ? "Submitting Phase..." : "Submit Phase for Approval"}
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            </>
-          )}
-        </form>
+            );
+          })}
+        </div>
       )}
     </div>
   );

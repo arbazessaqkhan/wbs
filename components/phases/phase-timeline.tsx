@@ -8,6 +8,7 @@ interface PhaseTimelineProps {
   phases: PhaseDTO[];
   userRole?: string;
   workType?: string;
+  contractValue?: number;
   isBaselineLocked?: boolean;
   onRefresh?: () => void;
 }
@@ -17,6 +18,7 @@ export function PhaseTimeline({
   phases,
   userRole = "CONTRACTOR",
   workType = "CAPITAL_WORKS",
+  contractValue = 0,
   isBaselineLocked = false,
   onRefresh,
 }: PhaseTimelineProps) {
@@ -26,6 +28,7 @@ export function PhaseTimeline({
       phases={phases}
       userRole={userRole}
       workType={workType}
+      contractValue={contractValue}
       isBaselineLocked={isBaselineLocked}
       onRefresh={onRefresh}
     />

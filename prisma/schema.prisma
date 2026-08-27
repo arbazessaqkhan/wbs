@@ -254,6 +254,8 @@ model Milestone {
   
   isGateMilestone      Boolean     @default(false)
   isTriggerForPayment  Boolean     @default(false)
+  amount               Float?
+  weightage            Float?
   
   verifiedBySiteEng    Boolean     @default(false)
   siteEngRemarks       String?

@@ -112,6 +112,8 @@ export interface MilestoneDTO {
   status: string;
   isGateMilestone: boolean;
   isTriggerForPayment: boolean;
+  amount?: number | null;
+  weightage?: number | null;
   verifiedBySiteEng: boolean;
   siteEngRemarks?: string | null;
   siteEngVerifiedAt?: Date | string | null;

@@ -48,13 +48,45 @@ export async function PATCH(
       );
     }
 
+    const project = await db.project.findUnique({
+      where: { id: projectId },
+      select: { baselineLocked: true },
+    });
+
+    if (body.status === "IN_PROGRESS" || body.status === "COMPLETED" || body.status === "APPROVED") {
+      if (!project?.baselineLocked) {
+        return NextResponse.json(
+          { error: "Cannot execute sub-stage: Project baseline schedule must be agreed and locked first." },
+          { status: 400 }
+        );
+      }
+    }
+
     const updateData: any = {};
     if (body.title) updateData.title = body.title.trim();
-    if (body.description !== undefined) updateData.description = body.description ? body.description.trim() : null;
+    if (body.description !== undefined) {
+      updateData.description = body.description && body.description.trim() ? body.description.trim() : null;
+    }
     if (body.plannedDate) updateData.plannedDate = new Date(body.plannedDate);
     if (body.status) updateData.status = body.status;
     if (body.actualDate) updateData.actualDate = new Date(body.actualDate);
-    if (body.amount !== undefined) updateData.amount = body.amount !== null ? parseFloat(body.amount) : null;
+
+    if (body.amount !== undefined && body.amount !== null && body.amount !== "") {
+      const amtNum = parseFloat(body.amount);
+      if (!isNaN(amtNum)) {
+        updateData.amount = amtNum;
+      }
+    }
+
+    if (body.weightage !== undefined && body.weightage !== null && body.weightage !== "") {
+      const wtNum = parseFloat(body.weightage);
+      if (!isNaN(wtNum)) {
+        updateData.weightage = wtNum;
+      }
+    }
+
+    if (body.isGateMilestone !== undefined) updateData.isGateMilestone = Boolean(body.isGateMilestone);
+    if (body.isTriggerForPayment !== undefined) updateData.isTriggerForPayment = Boolean(body.isTriggerForPayment);
     
     // Site Engineer verification fields (field inspection logging - does not mutate phase/stage approval status)
     if (body.verifiedBySiteEng !== undefined) {

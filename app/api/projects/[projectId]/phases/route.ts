@@ -104,6 +104,11 @@ export async function POST(
       plannedStart,
       plannedEnd,
       isGatePhase: Boolean(body.isGatePhase),
+      phaseValue: body.phaseValue !== undefined && body.phaseValue !== null && body.phaseValue !== "" ? parseFloat(body.phaseValue) : null,
+      remarks: body.remarks || null,
+      nextResponsibleRole: body.nextResponsibleRole || "CONTRACTOR",
+      customLdPercentage: body.customLdPercentage !== undefined && body.customLdPercentage !== null && body.customLdPercentage !== "" ? parseFloat(body.customLdPercentage) : null,
+      ldCalculationBasis: body.ldCalculationBasis || "TOTAL_CONTRACT_VALUE",
     };
 
     if (body.pathOverride && body.pathOverride !== "AUTO") {

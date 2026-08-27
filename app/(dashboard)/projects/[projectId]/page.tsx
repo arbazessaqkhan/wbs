@@ -275,6 +275,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           phases={project.phases || []}
           userRole={userRole}
           workType={project.workType}
+          contractValue={project.contractValue || 0}
           isBaselineLocked={project.baselineLocked || project.status !== "AWARD"}
           onRefresh={refetch}
         />

@@ -38,16 +38,18 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
     .filter((bg) => bg.status === "ACTIVE")
     .reduce((sum, bg) => sum + (bg.amount || 0), 0);
 
+  const effectiveProjectId = selectedProjectId || projects[0]?.id || "";
+
   const handleSubmitBg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProjectId) {
+    if (!effectiveProjectId) {
       alert("Please select a project.");
       return;
     }
     setSubmitting(true);
 
     try {
-      const res = await fetch(`/api/projects/${selectedProjectId}/bank-guarantees`, {
+      const res = await fetch(`/api/projects/${effectiveProjectId}/bank-guarantees`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -67,6 +69,7 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
       if (!res.ok) throw new Error(data.error || "Failed to record Bank Guarantee");
 
       alert(`✅ Bank Guarantee ${bgNumber} recorded successfully! Security Amount: ₹${Number(amount).toLocaleString("en-IN")}`);
+      setBgNumber("");
       setShowAddModal(false);
       onRefresh();
     } catch (err: any) {
@@ -221,7 +224,7 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
               <div>
                 <label className="block font-semibold mb-1">Select Project</label>
                 <select
-                  value={selectedProjectId}
+                  value={effectiveProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
                   className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3 py-2 font-semibold"
                 >

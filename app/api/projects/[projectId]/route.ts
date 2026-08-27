@@ -30,6 +30,9 @@ export async function GET(
             milestone: true,
           },
         },
+        bankGuarantees: {
+          orderBy: { expiryDate: "asc" },
+        },
         documents: {
           orderBy: { createdAt: "desc" },
           include: {

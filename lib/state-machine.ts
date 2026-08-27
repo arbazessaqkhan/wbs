@@ -90,21 +90,22 @@ export function canTransitionProjectStatus(
  */
 export function canStartPhaseExecution(
   targetPhaseTitle: string,
-  immediatePredecessor?: { title: string; status: string; isGatePhase: boolean; gateApproved: boolean } | null
+  precedingGatePhase?: { title: string; sequenceOrder?: number; status: string; isGatePhase?: boolean; gateApproved?: boolean } | null
 ): TransitionCheckResult {
-  if (!immediatePredecessor) {
+  if (!precedingGatePhase) {
     return { allowed: true };
   }
 
   const isApproved =
-    immediatePredecessor.status === "APPROVED" ||
-    immediatePredecessor.status === "COMPLETED" ||
-    immediatePredecessor.gateApproved === true;
+    precedingGatePhase.status === "APPROVED" ||
+    precedingGatePhase.status === "COMPLETED" ||
+    precedingGatePhase.gateApproved === true;
 
   if (!isApproved) {
+    const seqStr = precedingGatePhase.sequenceOrder ? ` (Seq #${precedingGatePhase.sequenceOrder})` : "";
     return {
       allowed: false,
-      reason: `Gate dependency blocked: Immediate predecessor phase '${immediatePredecessor.title}' must be APPROVED before starting '${targetPhaseTitle}'.`,
+      reason: `🔒 Gate Dependency Blocked: Preceding Mandatory Gate Phase '${precedingGatePhase.title}'${seqStr} must be COMPLETED or APPROVED before executing '${targetPhaseTitle}'.`,
     };
   }
 

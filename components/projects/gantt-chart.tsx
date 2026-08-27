@@ -112,7 +112,7 @@ export function GanttChart({ phases, additionalEotDays = 0, totalLdAmount = 0 }:
     (sum, r) => (r.scope === "ENTIRE_PROJECT" || !r.phaseId ? sum + (r.extensionDaysGranted || 0) : sum),
     0
   );
-  const effectiveProjectEot = projectWideEotDays || additionalEotDays || 0;
+  const effectiveProjectEot = projectWideEotDays;
 
   const minStartMs = allTimestamps.length > 0 ? Math.min(...allTimestamps) : Date.now();
   const rawMaxEndMs = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStartMs + 30 * 24 * 60 * 60 * 1000;

@@ -31,18 +31,51 @@ export async function POST(
         where: { projectId },
       });
 
+      // Reset project status, baseline lock, and WBS agreement to original state
       await db.project.update({
         where: { id: projectId },
         data: {
           status: ProjectStatus.AWARD,
           baselineLocked: false,
           baselineLockedAt: null,
-          wbsStatus: "REVISION_REQUESTED",
+          wbsStatus: "DRAFT",
+          wbsSubmittedAt: null,
+          wbsFeedback: null,
         },
       });
 
+      // Reset raw dual-agreement flags in SQLite
+      try {
+        await db.$executeRawUnsafe(
+          `UPDATE "Project" SET "wbsContractorAgreed" = 0, "wbsNodalAgreed" = 0 WHERE "id" = ?`,
+          projectId
+        );
+      } catch (e) {}
+
+      // Reset phases from APPROVED back to PENDING and unapproved gates so both parties re-review
+      await db.phase.updateMany({
+        where: { projectId },
+        data: {
+          status: "PENDING",
+          gateApproved: false,
+        },
+      });
+
+      // Log communication audit record
+      try {
+        await db.communication.create({
+          data: {
+            projectId,
+            senderId: user.id,
+            recipientRole: user.role === "ADMIN" ? "NODAL_OFFICER" : "CONTRACTOR",
+            subject: "[WBS Baseline Unlocked] Baseline Unlocked & Dual Agreement Reset",
+            message: `Project baseline has been unlocked by ${user.name || user.role}. WBS schedule and dual-agreement sign-offs have been returned to their original state for re-review and re-signing by Contractor and Nodal Officer.`,
+          },
+        });
+      } catch (e) {}
+
       return NextResponse.json({
-        message: "Project baseline unlocked by Admin. WBS modification rights restored.",
+        message: "Project baseline unlocked. WBS schedule, phase approvals, and dual agreement sign-offs reset to original state for re-review.",
         baselineLocked: false,
       });
     }

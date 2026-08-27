@@ -82,6 +82,26 @@ async function safeCreateDelayAnalytics(dataObj: any) {
   }
 }
 
+async function shiftPhaseSchedule(projectId: string, targetPhaseId: string, extDays: number, ldApplied: boolean = false) {
+  if (!extDays || extDays === 0) return;
+
+  const targetPhase = await db.phase.findUnique({ where: { id: targetPhaseId } });
+  if (!targetPhase || !targetPhase.plannedEnd) return;
+
+  const shiftMs = extDays * 24 * 60 * 60 * 1000;
+  const newTargetEnd = new Date(new Date(targetPhase.plannedEnd).getTime() + shiftMs);
+
+  // Extend only the target phase plannedEnd by granted extension days.
+  // Downstream phase planned dates remain fixed as scheduled.
+  await db.phase.update({
+    where: { id: targetPhaseId },
+    data: {
+      plannedEnd: newTargetEnd,
+      status: ldApplied ? "LD_APPLICABLE" : (targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status),
+    },
+  });
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { forbidden } = await requireRole(req, "attributeDelay");
@@ -210,7 +230,6 @@ export async function POST(req: NextRequest) {
 
       const record = await safeCreateDelayAnalytics(dataObj);
 
-      // Update extra fields via SQL fallback
       try {
         await db.$executeRawUnsafe(
           `UPDATE "DelayAnalytics" SET "projectId" = ?, "scope" = ?, "requestedBy" = 'CONTRACTOR', "requestStatus" = 'PENDING', "contractorExplanation" = ?, "contractorDocumentUrl" = ? WHERE "id" = ?`,
@@ -222,7 +241,6 @@ export async function POST(req: NextRequest) {
         );
       } catch (_) { }
 
-      // Log Communication Audit
       try {
         await db.communication.create({
           data: {
@@ -257,7 +275,6 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Send Communication Log
       try {
         await db.communication.create({
           data: {
@@ -270,7 +287,6 @@ export async function POST(req: NextRequest) {
         });
       } catch (_) { }
 
-      // Send in-app Notification to all Nodal Officers and Admins
       try {
         const nodalAdminUsers = await db.user.findMany({
           where: {
@@ -306,7 +322,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Record not found" }, { status: 404 });
       }
 
-      const decisionStatus = body.requestStatus || "APPROVED_WITHOUT_LD"; // APPROVED_WITHOUT_LD, APPROVED_WITH_LD, REJECTED, WAIVED
+      const decisionStatus = body.requestStatus || "APPROVED_WITHOUT_LD";
       const isLdApplied = decisionStatus === "APPROVED_WITH_LD";
       const isLdWaived = decisionStatus === "WAIVED" || decisionStatus === "APPROVED_WITHOUT_LD";
 
@@ -336,21 +352,9 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // If extension approved, shift phase baseline only if SPECIFIC_PHASE scope (whole-project extensions only adjust card metrics)
       if ((decisionStatus === "APPROVED_WITHOUT_LD" || decisionStatus === "APPROVED_WITH_LD") && extDays !== 0) {
         if (existingRecord.phaseId && existingRecord.scope === "SPECIFIC_PHASE") {
-          const targetPhase = await db.phase.findUnique({ where: { id: existingRecord.phaseId } });
-          if (targetPhase && targetPhase.plannedEnd) {
-            const currentEnd = new Date(targetPhase.plannedEnd);
-            const newEnd = new Date(currentEnd.getTime() + extDays * 24 * 60 * 60 * 1000);
-            await db.phase.update({
-              where: { id: existingRecord.phaseId },
-              data: {
-                plannedEnd: newEnd,
-                status: targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status,
-              },
-            });
-          }
+          await shiftPhaseSchedule(projectId, existingRecord.phaseId, extDays, isLdApplied);
         }
 
         try {
@@ -378,7 +382,6 @@ export async function POST(req: NextRequest) {
     const isJkspdcWithLd = actionType === "JKSPDC_DELAY_EOT_WITH_LD" || (actionType === "JKSPDC_DELAY_EOT" && body.applyLd === true);
     const isJkspdcWithoutLd = actionType === "JKSPDC_DEPARTMENT_DELAY_EOT" || actionType === "JKSPDC_DELAY_EOT_WITHOUT_LD" || (actionType === "JKSPDC_DELAY_EOT" && body.applyLd !== true);
 
-    // Determine base value for LD calculation (Phase Value vs Project Contract Value)
     let baseValue = project.contractValue || 0;
     let targetPhaseObj: any = null;
 
@@ -398,16 +401,13 @@ export async function POST(req: NextRequest) {
 
     const maxCapAmount = (baseValue * (project.maxLdPercentage || 10.0)) / 100;
 
-    // === CASE C: FORCE MAJEURE (Extension ONLY, strictly 0 LD) ===
     if (isForceMajeureEvent) {
       classification = "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT";
       grantedExtensionDays = parsedExtDays;
       ldApplied = false;
       computedLdAmount = 0;
       parsedLdPct = 0;
-    }
-    // === CASE A: LD IMPOSITION ONLY (No Extension) ===
-    else if (actionType === "LD_IMPOSITION") {
+    } else if (actionType === "LD_IMPOSITION") {
       classification = "CONTRACTOR_DELAY_LD_IMPOSED";
       if (parsedLdPct > 0 || (customLdAmount && parseFloat(String(customLdAmount)) > 0)) {
         ldApplied = true;
@@ -440,7 +440,6 @@ export async function POST(req: NextRequest) {
         computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
         computedLdAmount = Math.round(computedLdAmount * 100) / 100;
       } else {
-        // 0% LD specified -> No LD applied
         ldApplied = false;
         computedLdAmount = 0;
       }
@@ -453,9 +452,7 @@ export async function POST(req: NextRequest) {
           });
         } catch (_) { }
       }
-    } 
-    // === CASE B: JKSPDC EXTENSION (With LD if pct/amount > 0, else Without LD if 0%) ===
-    else if (isJkspdcWithLd || isJkspdcWithoutLd || actionType === "ADMIN_DIRECT_EOT") {
+    } else if (isJkspdcWithLd || isJkspdcWithoutLd || actionType === "ADMIN_DIRECT_EOT") {
       grantedExtensionDays = parsedExtDays;
       if (parsedLdPct > 0 || (customLdAmount && parseFloat(String(customLdAmount)) > 0)) {
         classification = "JKSPDC_EXTENSION_WITH_LD";
@@ -471,7 +468,6 @@ export async function POST(req: NextRequest) {
         computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
         computedLdAmount = Math.round(computedLdAmount * 100) / 100;
       } else {
-        // 0% LD specified -> Pure EOT without LD penalty
         classification = "JKSPDC_DEPARTMENT_DELAY_EOT";
         ldApplied = false;
         computedLdAmount = 0;
@@ -479,58 +475,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // === SHIFT SCHEDULE BASELINES FOR PHASE EXTENSIONS ===
-    // Note: When extension is applied on ENTIRE_PROJECT scope, phase dates in DB are NOT changed.
-    // Whole-project extension only affects metric cards (Total Lifecycle, Additional EOT Buffer, Schedule).
     if (grantedExtensionDays !== 0 && scope === "SPECIFIC_PHASE" && phaseId) {
-      const allPhases = await db.phase.findMany({
-        where: { projectId },
-        orderBy: { sequenceOrder: "asc" },
-      });
-
-      const targetIndex = allPhases.findIndex((p) => p.id === phaseId);
-      if (targetIndex !== -1) {
-        const targetPhase = allPhases[targetIndex];
-        if (targetPhase.plannedEnd) {
-          const currentEnd = new Date(targetPhase.plannedEnd);
-          const newPlannedEnd = new Date(currentEnd.getTime() + grantedExtensionDays * 24 * 60 * 60 * 1000);
-
-          // 1. Extend or reduce target phase plannedEnd
-          await db.phase.update({
-            where: { id: phaseId },
-            data: {
-              plannedEnd: newPlannedEnd,
-              status: ldApplied ? "LD_APPLICABLE" : (targetPhase.status === "DELAYED" || targetPhase.status === "LD_APPLICABLE" ? "IN_PROGRESS" : targetPhase.status),
-            },
-          });
-
-          // 2. Cascade shift downstream phases if overlap occurs
-          let prevEndMs = newPlannedEnd.getTime();
-          for (let i = targetIndex + 1; i < allPhases.length; i++) {
-            const nextP = allPhases[i];
-            if (nextP.plannedStart && nextP.plannedEnd) {
-              const nextStartMs = new Date(nextP.plannedStart).getTime();
-              const nextEndMs = new Date(nextP.plannedEnd).getTime();
-
-              if (nextStartMs < prevEndMs) {
-                // Predecessor finishes after next phase start: shift next phase start and end
-                const durationMs = Math.max(24 * 60 * 60 * 1000, nextEndMs - nextStartMs);
-                const newNextStart = new Date(prevEndMs + 24 * 60 * 60 * 1000);
-                const newNextEnd = new Date(newNextStart.getTime() + durationMs);
-
-                await db.phase.update({
-                  where: { id: nextP.id },
-                  data: {
-                    plannedStart: newNextStart,
-                    plannedEnd: newNextEnd,
-                  },
-                });
-                prevEndMs = newNextEnd.getTime();
-              }
-            }
-          }
-        }
-      }
+      await shiftPhaseSchedule(projectId, phaseId, grantedExtensionDays, ldApplied);
     }
 
     const pDate = plannedDate ? new Date(plannedDate) : new Date();
@@ -576,7 +522,6 @@ export async function POST(req: NextRequest) {
       );
     } catch (_) { }
 
-    // Communication Audit Log & Contractor In-App Notifications
     try {
       await db.communication.create({
         data: {
@@ -588,7 +533,6 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Send in-app notification to all active contractor users
       const contractorUsers = await db.user.findMany({
         where: { role: "CONTRACTOR", isActive: true },
         select: { id: true },
@@ -605,7 +549,6 @@ export async function POST(req: NextRequest) {
       }
     } catch (_) { }
 
-    // Recalculate CPM schedule
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);
@@ -626,3 +569,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message || "Failed to process delay & extension review" }, { status: 500 });
   }
 }
+// File updated
+

@@ -32,6 +32,9 @@ export async function GET(req: NextRequest) {
         },
         delayAnalytics: true,
         payments: true,
+        bankGuarantees: {
+          orderBy: { expiryDate: "asc" },
+        },
         documents: {
           orderBy: { createdAt: "desc" },
           include: {
@@ -43,6 +46,7 @@ export async function GET(req: NextRequest) {
           select: {
             phases: true,
             payments: true,
+            bankGuarantees: true,
             documents: true,
             communications: true,
           },
@@ -80,6 +84,7 @@ export async function POST(req: NextRequest) {
         'contractorEmail',
         'contractValue',
         'isEwsProject',
+        'workType',
       ];
       fieldNames.forEach((f) => {
         const val = formData.get(f);

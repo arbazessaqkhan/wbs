@@ -76,31 +76,41 @@ export async function PATCH(
           { status: 403 }
         );
       }
+
+      // Execution status updates (IN_PROGRESS, COMPLETED, APPROVED) require baseline to be locked
+      if ((body.status === "IN_PROGRESS" || body.status === "COMPLETED" || body.status === "APPROVED" || body.actualStart) && !project?.baselineLocked) {
+        return NextResponse.json(
+          { error: "Cannot execute phase: Project baseline schedule must be agreed and locked first." },
+          { status: 400 }
+        );
+      }
     }
 
-    // Gate enforcement check if starting execution (IN_PROGRESS, COMPLETED, or setting actualStart)
-    if (body.status === "IN_PROGRESS" || body.status === "COMPLETED" || body.actualStart) {
-      const immediatePredecessor = await db.phase.findFirst({
+    // Gate enforcement check if starting execution (IN_PROGRESS, COMPLETED, APPROVED or setting actualStart)
+    if (body.status === "IN_PROGRESS" || body.status === "COMPLETED" || body.status === "APPROVED" || body.actualStart) {
+      const precedingGatePhase = await db.phase.findFirst({
         where: {
           projectId,
-          sequenceOrder: phase.sequenceOrder - 1,
+          sequenceOrder: { lt: phase.sequenceOrder },
+          isGatePhase: true,
+          status: { notIn: ["COMPLETED", "APPROVED"] },
+          gateApproved: false,
         },
+        orderBy: { sequenceOrder: "asc" },
       });
 
-      const gateCheck = canStartPhaseExecution(
-        phase.title,
-        immediatePredecessor
-          ? {
-            title: immediatePredecessor.title,
-            status: immediatePredecessor.status,
-            isGatePhase: immediatePredecessor.isGatePhase,
-            gateApproved: immediatePredecessor.gateApproved,
-          }
-          : null
-      );
+      if (precedingGatePhase) {
+        const gateCheck = canStartPhaseExecution(phase.title, {
+          title: precedingGatePhase.title,
+          sequenceOrder: precedingGatePhase.sequenceOrder,
+          status: precedingGatePhase.status,
+          isGatePhase: true,
+          gateApproved: precedingGatePhase.gateApproved,
+        });
 
-      if (!gateCheck.allowed) {
-        return NextResponse.json({ error: gateCheck.reason }, { status: 403 });
+        if (!gateCheck.allowed) {
+          return NextResponse.json({ error: gateCheck.reason }, { status: 403 });
+        }
       }
     }
 
@@ -152,6 +162,7 @@ export async function PATCH(
     if (body.customLdPercentage !== undefined) updateData.customLdPercentage = body.customLdPercentage !== null ? parseFloat(body.customLdPercentage) : null;
     if (body.ldCalculationBasis !== undefined) updateData.ldCalculationBasis = body.ldCalculationBasis;
     if (body.phaseValue !== undefined) updateData.phaseValue = body.phaseValue !== null ? parseFloat(body.phaseValue) : null;
+    if (body.nextResponsibleRole !== undefined) updateData.nextResponsibleRole = body.nextResponsibleRole;
 
     if (body.status === "APPROVED") {
       updateData.status = "APPROVED";
@@ -166,6 +177,32 @@ export async function PATCH(
       where: { id: phaseId },
       data: updateData,
     });
+
+    // Two-Way Approval & Submission Synchronization:
+    // 1. If Phase is APPROVED, mark all sub-stages as APPROVED and site-verified
+    if (body.status === "APPROVED") {
+      await db.milestone.updateMany({
+        where: { phaseId },
+        data: {
+          status: "APPROVED",
+          verifiedBySiteEng: true,
+          siteEngVerifiedAt: new Date(),
+          actualDate: new Date(),
+        },
+      });
+    } else if (body.status === "COMPLETED" || body.status === "SUBMITTED") {
+      // 2. If Phase is submitted/completed by contractor, update non-approved sub-stages to COMPLETED
+      await db.milestone.updateMany({
+        where: {
+          phaseId,
+          status: { notIn: ["APPROVED"] },
+        },
+        data: {
+          status: "COMPLETED",
+          actualDate: new Date(),
+        },
+      });
+    }
 
     if (body.verifiedBySiteEng !== undefined) {
       await db.milestone.updateMany({
