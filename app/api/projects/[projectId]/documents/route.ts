@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +78,34 @@ export async function POST(
         uploadedById: user?.id || "system",
       },
     });
+
+    // Notifications: document uploaded
+    try {
+      const projTitle = (await db.project.findUnique({ where: { id: projectId }, select: { title: true } }))?.title || projectId;
+      if (user.role === "CONTRACTOR") {
+        await notifyByRoles(["NODAL_OFFICER"], {
+          title: "\ud83d\udcc4 New Document Submitted — Review Required",
+          message: `Contractor submitted document '${document.title}' (Category: ${document.category}) for project '${projTitle}'. Please review and approve.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["ADMIN"], {
+          title: "\ud83d\udcc4 Document Uploaded",
+          message: `Document '${document.title}' uploaded by Contractor on '${projTitle}'.`,
+          projectId,
+        }, user.id);
+      } else {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "\ud83d\udcc4 JKSPDC Uploaded a Document",
+          message: `JKSPDC has uploaded document '${document.title}' (Category: ${document.category}) for your project '${projTitle}'. Please review and acknowledge.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["ADMIN"], {
+          title: "\ud83d\udcc4 Document Uploaded",
+          message: `Document '${document.title}' uploaded by ${user.name || user.role} on '${projTitle}'.`,
+          projectId,
+        }, user.id);
+      }
+    } catch (_) {}
 
     return NextResponse.json(document, { status: 201 });
   } catch (error: any) {

@@ -14,6 +14,8 @@ import { WbsProposalForm } from "@/components/projects/wbs-proposal-form";
 import { ProgressUpdateModal } from "@/components/phases/progress-update-modal";
 import { SiteInspectionModal } from "@/components/site/site-inspection-modal";
 import { NodalAdminApprovalPanel } from "@/components/phases/nodal-admin-approval-panel";
+import { ProjectChatPanel } from "@/components/chat/project-chat-panel";
+import { ChatBubbleButton } from "@/components/chat/chat-bubble-button";
 import { useSession } from "@/lib/auth-client";
 import { can } from "@/lib/rbac";
 
@@ -45,6 +47,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   >("phases");
   const [userRole, setUserRole] = useState("NODAL_OFFICER");
   const [userId, setUserId] = useState<string | undefined>(undefined);
+  const [userName, setUserName] = useState("User");
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -55,9 +60,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
     
     const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
     const activeUserId = cookies.demo_role ? `demo-${cookies.demo_role}` : session?.user?.id;
+    const activeName = cookies.demo_name || session?.user?.name || "User";
 
     setUserRole(activeRole);
     setUserId(activeUserId);
+    setUserName(activeName);
   }, [session]);
 
   if (isLoading || !project) {
@@ -323,6 +330,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
       {activeTab === "delay" && (userRole === "ADMIN" || userRole === "NODAL_OFFICER") && (
         <DelayAnalyticsPanel
           projectId={project.id}
+          initialPhases={project.phases}
           contractValue={project.contractValue}
           userRole={userRole}
           onSuccess={() => refetch()}
@@ -435,6 +443,24 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             </div>
           )}
         </div>
+      )}
+
+      {/* Floating Chat Overlay — always visible regardless of active tab */}
+      <ChatBubbleButton
+        onClick={() => { setChatOpen((o) => !o); setUnreadCount(0); }}
+        unreadCount={unreadCount}
+        isOpen={chatOpen}
+      />
+
+      {chatOpen && (
+        <ProjectChatPanel
+          projectId={project.id}
+          currentUserId={userId || `demo-${userRole}`}
+          currentUserName={userName}
+          currentUserRole={userRole}
+          onClose={() => setChatOpen(false)}
+          onUnreadChange={(n) => setUnreadCount((prev) => prev + n)}
+        />
       )}
     </div>
   );

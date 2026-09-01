@@ -5,7 +5,6 @@ import { format } from "date-fns";
 import {
   AlertTriangle,
   Clock,
-  Calendar,
   CheckCircle2,
   FileText,
   ShieldAlert,
@@ -19,11 +18,16 @@ import {
   Check,
   X,
   DollarSign,
+  Zap,
+  Info,
+  History,
+  Calendar,
 } from "lucide-react";
 
 interface DelayAnalyticsPanelProps {
   projectId: string;
   phaseId?: string;
+  initialPhases?: any[];
   contractValue: number;
   userRole?: string;
   onSuccess?: () => void;
@@ -32,55 +36,88 @@ interface DelayAnalyticsPanelProps {
 export function DelayAnalyticsPanel({
   projectId,
   phaseId: initialPhaseId,
+  initialPhases,
   contractValue,
-  userRole = "NODAL_OFFICER",
+  userRole = "ADMIN",
   onSuccess,
 }: DelayAnalyticsPanelProps) {
   const isNodalOrAdmin = userRole === "NODAL_OFFICER" || userRole === "ADMIN";
   const isContractor = userRole === "CONTRACTOR";
 
-  // Selected Order Classification
-  const [orderCategory, setOrderCategory] = useState<
-    "NO_LD_EOT" | "JKSPDC_WITH_LD" | "CONTRACTOR_LD_ONLY"
-  >("NO_LD_EOT");
+  // Active Main Navigation Tab
+  const [activeTab, setActiveTab] = useState<"EOT_SCHEDULE" | "INSTANT_FLAT_LD" | "AUDIT_LOGS">(
+    isContractor ? "AUDIT_LOGS" : "EOT_SCHEDULE"
+  );
 
-  // Cause subtype for 0 LD extension
-  const [noLdCauseType, setNoLdCauseType] = useState<"FORCE_MAJEURE" | "JKSPDC_DEPARTMENT">("JKSPDC_DEPARTMENT");
-
+  // -------------------------------------------------------------
+  // MODULE 1: TIME EXTENSION (EOT) & SCHEDULE DELAY STATE
+  // -------------------------------------------------------------
+  const [orderCategory, setOrderCategory] = useState<"NO_LD_EOT" | "JKSPDC_WITH_LD">("NO_LD_EOT");
+  const [noLdCauseType, setNoLdCauseType] = useState<"FORCE_MAJEURE" | "JKSPDC_DEPARTMENT">("FORCE_MAJEURE");
   const [scope, setScope] = useState<"ENTIRE_PROJECT" | "SPECIFIC_PHASE">("ENTIRE_PROJECT");
-  const [selectedPhaseId, setSelectedPhaseId] = useState<string>(initialPhaseId || "");
+
+  const [phases, setPhases] = useState<any[]>(initialPhases || []);
+  const [selectedPhaseId, setSelectedPhaseId] = useState<string>(
+    initialPhaseId || (initialPhases && initialPhases.length > 0 ? initialPhases[0].id : "")
+  );
   const [phaseTitle, setPhaseTitle] = useState<string>("");
+  const [phaseValue, setPhaseValue] = useState<string>("");
+  const [ldCalculationBasis, setLdCalculationBasis] = useState<"TOTAL_CONTRACT_VALUE" | "PHASE_VALUE">("PHASE_VALUE");
 
-  const [ldPercentage, setLdPercentage] = useState<string>("0.5");
-  const [customLdAmount, setCustomLdAmount] = useState<string>("");
   const [extensionDays, setExtensionDays] = useState<string>("15");
-  const [reason, setReason] = useState<string>("");
+  const [ldPercentage, setLdPercentage] = useState<string>("0.5");
+  const [eotReason, setEotReason] = useState<string>("");
 
-  const [phases, setPhases] = useState<any[]>([]);
+  // -------------------------------------------------------------
+  // MODULE 2: INSTANT FLAT LD PENALTY (PURE MONETARY DEDUCTION)
+  // -------------------------------------------------------------
+  const [flatLdAmount, setFlatLdAmount] = useState<string>("");
+  const [flatLdScope, setFlatLdScope] = useState<"ENTIRE_PROJECT" | "SPECIFIC_PHASE">("ENTIRE_PROJECT");
+  const [flatLdPhaseId, setFlatLdPhaseId] = useState<string>(
+    initialPhaseId || (initialPhases && initialPhases.length > 0 ? initialPhases[0].id : "")
+  );
+  const [flatLdReason, setFlatLdReason] = useState<string>("");
+  const [flatLdDocUrl, setFlatLdDocUrl] = useState<string>("");
+
+  // -------------------------------------------------------------
+  // COMMON & AUDIT STATE
+  // -------------------------------------------------------------
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [auditRecords, setAuditRecords] = useState<any[]>([]);
+  const [auditFilter, setAuditFilter] = useState<"ALL" | "EOT" | "INSTANT_LD" | "DISPUTED">("ALL");
 
-  const [ldCalculationBasis, setLdCalculationBasis] = useState<"TOTAL_CONTRACT_VALUE" | "PHASE_VALUE">("TOTAL_CONTRACT_VALUE");
-  const [phaseValue, setPhaseValue] = useState<string>("");
-
-  // Contractor EOT Request fields
+  // Contractor EOT / Dispute State
   const [contractorCategory, setContractorCategory] = useState<"FORCE_MAJEURE" | "JKSPDC_DELAY" | "UNFORESEEN_SITE">("JKSPDC_DELAY");
   const [contractorDocUrl, setContractorDocUrl] = useState<string>("");
-
-  // Dispute fields
+  const [contractorDays, setContractorDays] = useState<string>("30");
+  const [contractorReason, setContractorReason] = useState<string>("");
   const [disputeRecordId, setDisputeRecordId] = useState<string | null>(null);
   const [disputeExplanation, setDisputeExplanation] = useState<string>("");
 
-  // Fetch project phases for dropdown
+  // Sync initialPhases prop
+  useEffect(() => {
+    if (initialPhases && initialPhases.length > 0) {
+      setPhases(initialPhases);
+      if (!selectedPhaseId || !initialPhases.some((p: any) => p.id === selectedPhaseId)) {
+        setSelectedPhaseId(initialPhases[0].id);
+      }
+      if (!flatLdPhaseId || !initialPhases.some((p: any) => p.id === flatLdPhaseId)) {
+        setFlatLdPhaseId(initialPhases[0].id);
+      }
+    }
+  }, [initialPhases]);
+
+  // Fetch project phases from backend
   const fetchPhases = async () => {
     try {
       const res = await fetch(`/api/projects/${projectId}/phases`);
       if (res.ok) {
         const data = await res.json();
-        setPhases(data || []);
-        if (!selectedPhaseId && data.length > 0) {
-          setSelectedPhaseId(data[0].id);
+        if (Array.isArray(data) && data.length > 0) {
+          setPhases(data);
+          setSelectedPhaseId((prev) => (prev && data.some((p: any) => p.id === prev) ? prev : data[0].id));
+          setFlatLdPhaseId((prev) => (prev && data.some((p: any) => p.id === prev) ? prev : data[0].id));
         }
       }
     } catch (err) {
@@ -88,7 +125,7 @@ export function DelayAnalyticsPanel({
     }
   };
 
-  // Fetch past LD & Extension audit records
+  // Fetch audit records
   const fetchAuditRecords = async () => {
     try {
       const res = await fetch(`/api/delay-review?projectId=${projectId}`);
@@ -106,7 +143,7 @@ export function DelayAnalyticsPanel({
     fetchAuditRecords();
   }, [projectId]);
 
-  // When selected phase changes, auto-load its phase title, value and LD policy
+  // Auto-sync phase properties when selectedPhaseId changes
   useEffect(() => {
     if (selectedPhaseId && phases.length > 0) {
       const p = phases.find((phase) => phase.id === selectedPhaseId);
@@ -117,8 +154,16 @@ export function DelayAnalyticsPanel({
           val = p.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0);
         }
         setPhaseValue(val > 0 ? String(val) : "");
-        if (p.customLdPercentage) setLdPercentage(String(p.customLdPercentage));
-        if (p.ldCalculationBasis) setLdCalculationBasis(p.ldCalculationBasis);
+        if (p.customLdPercentage !== undefined && p.customLdPercentage !== null && p.customLdPercentage > 0) {
+          setLdPercentage(String(p.customLdPercentage));
+        } else {
+          setLdPercentage("0.5");
+        }
+        if (p.ldCalculationBasis && p.ldCalculationBasis !== "NO_LD") {
+          setLdCalculationBasis(p.ldCalculationBasis);
+        } else {
+          setLdCalculationBasis(val > 0 ? "PHASE_VALUE" : "TOTAL_CONTRACT_VALUE");
+        }
       }
     }
   }, [selectedPhaseId, phases]);
@@ -126,103 +171,90 @@ export function DelayAnalyticsPanel({
   // Selected phase object
   const currentPhaseObj = phases.find((p) => p.id === selectedPhaseId);
 
-  // Computed Base Value for preview
-  const effectivePhaseVal = parseFloat(phaseValue || "0") || (currentPhaseObj?.phaseValue || 0);
+  // Computed Base Value for EOT calculations
+  const effectivePhaseVal =
+    parseFloat(phaseValue || "0") ||
+    (currentPhaseObj?.phaseValue ||
+      (currentPhaseObj?.milestones &&
+        currentPhaseObj.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0)) ||
+      0);
+
   const effectiveBaseValue =
     scope === "SPECIFIC_PHASE" && ldCalculationBasis === "PHASE_VALUE" && effectivePhaseVal > 0
       ? effectivePhaseVal
       : contractValue;
 
-  const maxCapAmount = (effectiveBaseValue * 10.0) / 100; // Standard 10% contractual cap
+  const maxCapAmount = (effectiveBaseValue * 10.0) / 100; // 10% standard contractual ceiling
 
-  // Computed LD Amount & Capping Preview
-  const computedPreview = (() => {
+  // -------------------------------------------------------------
+  // EOT LIVE MATHEMATICAL PREVIEW (INDEPENDENT EXTENSION & LD PERCENTAGE)
+  // -------------------------------------------------------------
+  const eotPreview = (() => {
     const extDaysNum = parseInt(extensionDays || "0", 10) || 0;
-    const isLdOption = orderCategory === "JKSPDC_WITH_LD" || orderCategory === "CONTRACTOR_LD_ONLY";
+    const isLdApplicable = orderCategory === "JKSPDC_WITH_LD";
     const pctNum = parseFloat(ldPercentage || "0") || 0;
-    const hasCustomAmt = parseFloat(customLdAmount || "0") > 0;
-    const isLdApplicable = isLdOption && (pctNum > 0 || hasCustomAmt);
 
-    if (!isLdApplicable) {
+    if (!isLdApplicable || pctNum <= 0) {
       return {
         ldAmount: 0,
         isCapped: false,
-        weeks: 0,
-        weeklyRate: 0,
+        days: extDaysNum,
+        ratePct: 0,
         maxCapAmount,
         baseValue: effectiveBaseValue,
       };
     }
 
-    const weeks = Math.max(1, Math.ceil((Math.abs(extDaysNum) || 7) / 7));
-    let rawLd = 0;
-    let weeklyRate = 0;
-
-    if (hasCustomAmt) {
-      rawLd = parseFloat(customLdAmount);
-    } else {
-      weeklyRate = (effectiveBaseValue * pctNum) / 100;
-      rawLd = weeks * weeklyRate;
-    }
-
+    const rawLd = (effectiveBaseValue * pctNum) / 100;
     const isCapped = rawLd > maxCapAmount;
     const finalLd = isCapped ? maxCapAmount : rawLd;
 
     return {
       ldAmount: Math.round(finalLd * 100) / 100,
       isCapped,
-      weeks,
-      weeklyRate,
+      days: extDaysNum,
+      ratePct: pctNum,
       maxCapAmount,
       baseValue: effectiveBaseValue,
     };
   })();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // -------------------------------------------------------------
+  // TOTAL AUDITED LD RECOVERY CURRENT STATS
+  // -------------------------------------------------------------
+  const totalLdImposed = auditRecords
+    .filter((r) => r.ldApplied && r.requestStatus !== "WAIVED" && r.requestStatus !== "REJECTED")
+    .reduce((sum, r) => sum + (r.ldAmount || 0), 0);
+
+  const totalEotDaysGranted = auditRecords
+    .filter((r) => r.requestStatus !== "REJECTED")
+    .reduce((sum, r) => sum + (r.extensionDaysGranted || 0), 0);
+
+  // -------------------------------------------------------------
+  // HANDLERS
+  // -------------------------------------------------------------
+  // 1. Submit Time Extension (EOT) Order
+  const handleEotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim()) {
-      alert("Please enter a detailed reason / contractual reference.");
+    if (!eotReason.trim()) {
+      alert("Please enter a detailed contractual justification / clause reference.");
       return;
     }
 
     const extDaysNum = parseInt(extensionDays || "0", 10);
-    if (orderCategory !== "CONTRACTOR_LD_ONLY" && (!extensionDays || extDaysNum === 0)) {
-      alert("Please enter valid extension days granted (e.g. +15 or -10 days).");
+    if (!extensionDays || extDaysNum === 0) {
+      alert("Please enter valid extension days granted (e.g. +15 or +30 days).");
       return;
     }
 
     setLoading(true);
     setSuccessMsg(null);
 
-    const pctNum = parseFloat(ldPercentage || "0") || 0;
-    const hasCustomAmt = parseFloat(customLdAmount || "0") > 0;
-
-    // Map UI orderCategory to backend actionType
-    let backendActionType = "JKSPDC_DELAY_EOT_WITHOUT_LD";
-    let applyLd = false;
-
-    if (orderCategory === "NO_LD_EOT") {
-      if (noLdCauseType === "FORCE_MAJEURE") {
-        backendActionType = "FORCE_MAJEURE_EOT";
-      } else {
-        backendActionType = "JKSPDC_DELAY_EOT_WITHOUT_LD";
-      }
-      applyLd = false;
-    } else if (orderCategory === "JKSPDC_WITH_LD") {
-      if (pctNum > 0 || hasCustomAmt) {
-        backendActionType = "JKSPDC_DELAY_EOT_WITH_LD";
-        applyLd = true;
-      } else {
-        backendActionType = "JKSPDC_DELAY_EOT_WITHOUT_LD";
-        applyLd = false;
-      }
-    } else if (orderCategory === "CONTRACTOR_LD_ONLY") {
-      backendActionType = "LD_IMPOSITION";
-      applyLd = pctNum > 0 || hasCustomAmt;
-    }
+    const applyLd = orderCategory === "JKSPDC_WITH_LD";
+    const pctNum = applyLd ? parseFloat(ldPercentage || "0") || 0 : 0;
+    const actionType = applyLd ? "JKSPDC_DELAY_EOT_WITH_LD" : "JKSPDC_DELAY_EOT_WITHOUT_LD";
 
     try {
-      // 1. If specific phase is selected, persist phase name and financial cost value directly inline
       if (scope === "SPECIFIC_PHASE" && selectedPhaseId) {
         try {
           await fetch(`/api/projects/${projectId}/phases/${selectedPhaseId}`, {
@@ -235,43 +267,39 @@ export function DelayAnalyticsPanel({
               ldCalculationBasis,
             }),
           });
-        } catch (err) {
-          console.error("Failed to update phase inline", err);
-        }
+        } catch (_) {}
       }
 
-      // 2. Issue Formal Delay & Extension Order
       const res = await fetch("/api/delay-review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           projectId,
           phaseId: scope === "SPECIFIC_PHASE" ? selectedPhaseId : undefined,
-          actionType: isContractor ? "CONTRACTOR_EOT_REQUEST" : backendActionType,
+          actionType,
           noLdCauseType: orderCategory === "NO_LD_EOT" ? noLdCauseType : undefined,
           applyLd,
           scope,
-          ldPercentage: applyLd ? pctNum : 0,
-          customLdAmount: applyLd && hasCustomAmt ? parseFloat(customLdAmount) : 0,
-          extensionDays: orderCategory === "CONTRACTOR_LD_ONLY" ? 0 : extDaysNum,
-          reason,
+          ldPercentage: pctNum,
+          customLdAmount: 0,
+          extensionDays: extDaysNum,
+          delayDays: Math.abs(extDaysNum),
+          reason: eotReason.trim(),
           ldCalculationBasis,
           phaseValue: effectivePhaseVal,
           requestedBy: userRole,
-          contractorDocumentUrl: contractorDocUrl || undefined,
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        setSuccessMsg(data.message || "Delay & Extension order recorded successfully!");
-        setReason("");
-        setContractorDocUrl("");
+        setSuccessMsg(`Time Extension Order (${extDaysNum > 0 ? "+" : ""}${extDaysNum} Days) recorded successfully!`);
+        setEotReason("");
         fetchAuditRecords();
         fetchPhases();
         if (onSuccess) onSuccess();
       } else {
-        alert("Error: " + (data.error || "Failed to submit assessment"));
+        alert("Error: " + (data.error || "Failed to submit time extension order"));
       }
     } catch (err: any) {
       alert("Submission error: " + err.message);
@@ -280,48 +308,108 @@ export function DelayAnalyticsPanel({
     }
   };
 
-  const handleTurnOffLd = async (phaseId: string) => {
-    if (!confirm("Are you sure you want to turn off Liquidated Damages (LD) for this phase?")) return;
+  // 2. Submit Instant Flat LD Penalty
+  const handleInstantFlatLdSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedAmt = parseFloat(flatLdAmount || "0");
+    if (!parsedAmt || parsedAmt <= 0) {
+      alert("Please enter a valid Instant Flat LD Penalty amount greater than ₹0.");
+      return;
+    }
+    if (!flatLdReason.trim()) {
+      alert("Please enter the breach reason, contractual notice, or default justification.");
+      return;
+    }
+
     setLoading(true);
+    setSuccessMsg(null);
+
     try {
-      const phaseRes = await fetch(`/api/projects/${projectId}/phases/${phaseId}`, {
-        method: "PATCH",
+      const res = await fetch("/api/delay-review", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customLdPercentage: 0 }),
+        body: JSON.stringify({
+          projectId,
+          phaseId: flatLdScope === "SPECIFIC_PHASE" ? flatLdPhaseId : undefined,
+          actionType: "INSTANT_FLAT_LD",
+          applyLd: true,
+          scope: flatLdScope,
+          ldPercentage: 0,
+          customLdAmount: parsedAmt,
+          extensionDays: 0,
+          delayDays: 0,
+          reason: flatLdReason.trim(),
+          ldCalculationBasis: flatLdScope === "SPECIFIC_PHASE" ? "PHASE_VALUE" : "TOTAL_CONTRACT_VALUE",
+          requestedBy: userRole,
+          contractorDocumentUrl: flatLdDocUrl.trim() || undefined,
+        }),
       });
-      if (!phaseRes.ok) {
-        const err = await phaseRes.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to update phase");
-      }
 
-      const activeRecord = auditRecords.find(
-        (r) => (r.phaseId === phaseId || r.phase?.id === phaseId) && r.ldApplied && r.requestStatus !== "WAIVED"
-      );
-      if (activeRecord) {
-        await fetch("/api/delay-review", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId,
-            actionType: "ADMIN_DECISION_ON_EOT_OR_LD",
-            recordId: activeRecord.id,
-            requestStatus: "WAIVED",
-            adminDecisionRemarks: "LD turned off by administrator",
-          }),
-        });
+      const data = await res.json();
+      if (res.ok) {
+        setSuccessMsg(`⚡ Instant Flat LD Penalty of ₹${parsedAmt.toLocaleString("en-IN")} imposed successfully!`);
+        setFlatLdAmount("");
+        setFlatLdReason("");
+        setFlatLdDocUrl("");
+        fetchAuditRecords();
+        fetchPhases();
+        if (onSuccess) onSuccess();
+      } else {
+        alert("Error: " + (data.error || "Failed to impose instant penalty"));
       }
-
-      setSuccessMsg("Liquidated Damages (LD) turned off for this phase.");
-      fetchPhases();
-      fetchAuditRecords();
-      if (onSuccess) onSuccess();
     } catch (err: any) {
-      alert("Error turning off LD: " + err.message);
+      alert("Submission error: " + err.message);
     } finally {
       setLoading(false);
     }
   };
 
+  // 3. Contractor Proactive EOT Request
+  const handleContractorEotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const daysNum = parseInt(contractorDays || "0", 10);
+    if (!contractorReason.trim()) {
+      alert("Please provide the justification for requesting extension.");
+      return;
+    }
+    if (daysNum <= 0) {
+      alert("Please enter requested days greater than 0.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/delay-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          actionType: "CONTRACTOR_EOT_REQUEST",
+          scope: "ENTIRE_PROJECT",
+          extensionDays: daysNum,
+          reason: `[${contractorCategory}] ${contractorReason.trim()}`,
+          contractorDocumentUrl: contractorDocUrl.trim() || undefined,
+          requestedBy: "CONTRACTOR",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSuccessMsg("Your Time Extension (EOT) Request has been formally submitted for review!");
+        setContractorReason("");
+        setContractorDocUrl("");
+        fetchAuditRecords();
+        if (onSuccess) onSuccess();
+      } else {
+        alert("Error: " + (data.error || "Failed to submit request"));
+      }
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 4. Admin Decision on Requests & Waivers
   const handleAdminDecision = async (recordId: string, decisionStatus: string, adminRemarks: string) => {
     setLoading(true);
     try {
@@ -338,7 +426,7 @@ export function DelayAnalyticsPanel({
       });
       const data = await res.json();
       if (res.ok) {
-        setSuccessMsg(`Admin decision processed: ${decisionStatus}`);
+        setSuccessMsg(`Order updated: ${decisionStatus}`);
         fetchAuditRecords();
         fetchPhases();
         if (onSuccess) onSuccess();
@@ -352,6 +440,7 @@ export function DelayAnalyticsPanel({
     }
   };
 
+  // 5. Contractor Dispute Clarification
   const handleContractorDispute = async (recordId: string) => {
     if (!disputeExplanation.trim()) {
       alert("Please enter explanation / justification for the delay.");
@@ -366,20 +455,20 @@ export function DelayAnalyticsPanel({
           projectId,
           actionType: "CONTRACTOR_LD_EXPLANATION",
           recordId,
-          contractorExplanation: disputeExplanation,
-          contractorDocumentUrl: contractorDocUrl || undefined,
+          contractorExplanation: disputeExplanation.trim(),
+          contractorDocumentUrl: contractorDocUrl.trim() || undefined,
         }),
       });
       const data = await res.json();
       if (res.ok) {
-        setSuccessMsg("Dispute explanation submitted successfully to company review!");
+        setSuccessMsg("Dispute clarification note submitted to company review!");
         setDisputeRecordId(null);
         setDisputeExplanation("");
         setContractorDocUrl("");
         fetchAuditRecords();
         if (onSuccess) onSuccess();
       } else {
-        alert("Error: " + (data.error || "Failed to submit dispute"));
+        alert("Error: " + (data.error || "Failed to submit clarification"));
       }
     } catch (err: any) {
       alert("Error: " + err.message);
@@ -388,886 +477,971 @@ export function DelayAnalyticsPanel({
     }
   };
 
+  // Filtered audit records
+  const filteredAuditRecords = auditRecords.filter((r) => {
+    if (auditFilter === "EOT") return r.extensionDaysGranted > 0;
+    if (auditFilter === "INSTANT_LD") return r.classification === "INSTANT_FLAT_LD_PENALTY" || (r.ldApplied && r.extensionDaysGranted === 0);
+    if (auditFilter === "DISPUTED") return r.requestStatus === "PENDING_ADMIN_REVIEW" || Boolean(r.contractorExplanation);
+    return true;
+  });
+
   return (
-    <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-6">
-      <div className="border-b border-[#e3e8ee] pb-4">
-        <div className="flex items-center justify-between">
+    <div className="bg-white border border-[#e3e8ee] rounded-2xl shadow-xs overflow-hidden font-sans">
+      {/* HEADER BAR WITH KEY METRICS */}
+      <div className="p-6 border-b border-[#e3e8ee] bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-[#533afd]" />
-              Liquidated Damages (LD) & Time Extension (EOT) Order Management
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[10px] uppercase font-mono font-bold tracking-widest bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 px-2 py-0.5 rounded">
+                Official Contract Administration
+              </span>
+              <span className="text-[10px] uppercase font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded">
+                10% Max LD Ceiling
+              </span>
+            </div>
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-indigo-400" />
+              Liquidated Damages (LD) & Time Extension (EOT) Management
             </h3>
-            <p className="text-xs text-[#64748d]">
-              Grant official Extension of Time (EOT) for department delays & natural disasters, or impose Liquidated Damages (LD) for contractor delays.
+            <p className="text-xs text-slate-300 mt-0.5">
+              Execute formal Time Extension orders with contractual weekly LD rates or impose Instant Flat penalties.
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-[#533afd] bg-[#533afd]/10 border border-[#533afd]/20 px-3 py-1 rounded-full">
-            Contract Value: ₹{contractValue.toLocaleString("en-IN")}
-          </span>
+
+          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+            <div className="bg-white/10 backdrop-blur-xs border border-white/10 px-3.5 py-2 rounded-xl text-right">
+              <span className="text-[9px] uppercase font-mono text-slate-300 block font-bold">Total LOA Contract</span>
+              <span className="text-sm font-extrabold font-mono text-white">
+                ₹{contractValue.toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="bg-rose-500/20 backdrop-blur-xs border border-rose-500/30 px-3.5 py-2 rounded-xl text-right">
+              <span className="text-[9px] uppercase font-mono text-rose-200 block font-bold">Total Imposed LD</span>
+              <span className="text-sm font-extrabold font-mono text-rose-300">
+                ₹{totalLdImposed.toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="bg-emerald-500/20 backdrop-blur-xs border border-emerald-500/30 px-3.5 py-2 rounded-xl text-right">
+              <span className="text-[9px] uppercase font-mono text-emerald-200 block font-bold">EOT Buffer</span>
+              <span className="text-sm font-extrabold font-mono text-emerald-300">
+                +{totalEotDaysGranted} Days
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* MODULAR TAB NAVIGATION */}
+        <div className="flex items-center gap-2 mt-6 border-t border-white/10 pt-4 overflow-x-auto">
+          {isNodalOrAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("EOT_SCHEDULE");
+                  setSuccessMsg(null);
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  activeTab === "EOT_SCHEDULE"
+                    ? "bg-white text-slate-900 shadow-md"
+                    : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Clock className="w-4 h-4 text-indigo-600" />
+                <span>1. Time Extension & Schedule Delay (EOT)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("INSTANT_FLAT_LD");
+                  setSuccessMsg(null);
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  activeTab === "INSTANT_FLAT_LD"
+                    ? "bg-rose-600 text-white shadow-md ring-2 ring-rose-400"
+                    : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
+                <span>2. ⚡ Instant Flat LD Penalty (Pure Penalty)</span>
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("AUDIT_LOGS");
+              setSuccessMsg(null);
+            }}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "AUDIT_LOGS"
+                ? "bg-white text-slate-900 shadow-md"
+                : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            <History className="w-4 h-4 text-slate-600" />
+            <span>
+              {isNodalOrAdmin ? "3. Order Audit Logs & Disputes" : "Contractual Orders & Clarifications"} ({auditRecords.length})
+            </span>
+          </button>
         </div>
       </div>
 
-      {/* 1. PENDING CONTRACTOR REQUESTS & DISPUTES REVIEW CARD (FOR ADMIN / NODAL OFFICERS) */}
-      {isNodalOrAdmin && auditRecords.some((r) => r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW") && (
-        <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-xl space-y-4 shadow-sm">
-          <div className="flex items-center justify-between border-b border-amber-200 pb-2">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-600" />
-              Pending Contractor Time Extension Requests & Dispute Responses ({auditRecords.filter((r) => r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW").length})
-            </h4>
-            <span className="text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full font-bold">
-              Action Required
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {auditRecords
-              .filter((r) => r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW")
-              .map((req) => (
-                <div key={req.id} className="p-3.5 bg-white border border-amber-200 rounded-lg space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900">
-                        {req.requestedBy === "CONTRACTOR" ? "Contractor-Initiated Request" : "Imposed LD Dispute"}
-                      </span>
-                      <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded">
-                        {req.scope === "ENTIRE_PROJECT" ? "Entire Project" : req.phase?.title ? `Phase: ${req.phase.title}` : "Specific Phase"}
-                      </span>
-                      {req.extensionDaysGranted > 0 && (
-                        <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
-                          +{req.extensionDaysGranted} Days EOT Requested
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      Submitted: {format(new Date(req.createdAt), "MMM dd, yyyy · HH:mm")}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-700 italic bg-slate-50 p-2 rounded border border-slate-100">
-                    "{req.contractorExplanation || req.reason}"
-                  </p>
-
-                  {req.contractorDocumentUrl && (
-                    <div className="text-[11px] font-medium text-blue-600 flex items-center gap-1">
-                      <FileText className="w-3.5 h-3.5" />
-                      <a href={req.contractorDocumentUrl} target="_blank" rel="noreferrer" className="underline hover:text-blue-800">
-                        View Contractor Supporting Document Attachment
-                      </a>
-                    </div>
-                  )}
-
-                  {/* 4 ACTION BUTTONS */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 justify-end">
-                    <button
-                      onClick={() => handleAdminDecision(req.id, "APPROVED_WITHOUT_LD", "Approved time extension without LD penalty.")}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
-                    >
-                      <Check className="w-3.5 h-3.5" /> Approve Request (No LD)
-                    </button>
-                    <button
-                      onClick={() => handleAdminDecision(req.id, "APPROVED_WITH_LD", "Approved time extension with LD penalty applied.")}
-                      className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
-                    >
-                      <TrendingDown className="w-3.5 h-3.5" /> Approve Request (With LD)
-                    </button>
-                    <button
-                      onClick={() => handleAdminDecision(req.id, "WAIVED", "Waived LD penalty completely upon review.")}
-                      className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" /> Waive LD
-                    </button>
-                    <button
-                      onClick={() => handleAdminDecision(req.id, "REJECTED", "Request rejected after review.")}
-                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
-                    >
-                      <X className="w-3.5 h-3.5" /> Reject Request
-                    </button>
-                  </div>
-                </div>
-              ))}
-          </div>
+      {/* FEEDBACK BANNER */}
+      {successMsg && (
+        <div className="mx-6 mt-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <span>{successMsg}</span>
         </div>
       )}
 
-      {/* 2. PROACTIVE ADMIN / NODAL OFFICER EXTENSION OF TIME (EOT) & LD ORDER FORM */}
-      {isNodalOrAdmin && (
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* STEP 1: SELECT ORDER CLASSIFICATION */}
-          <div className="space-y-3">
-            <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider block flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#533afd]" />
-              1. Issue Formal Time Extension (EOT) & Liquidated Damages (LD) Order
+      {/* ========================================================================= */}
+      {/* TAB 1: TIME EXTENSION (EOT) & SCHEDULE DELAY ORDERS */}
+      {/* ========================================================================= */}
+      {activeTab === "EOT_SCHEDULE" && isNodalOrAdmin && (
+        <form onSubmit={handleEotSubmit} className="p-6 space-y-6">
+          {/* STEP 1: EOT CLASSIFICATION */}
+          <div className="space-y-2.5">
+            <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider block">
+              1. Select Extension Type
             </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Option 1: Extension of Time (WITHOUT LD / 0 LD Penalty) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Without LD */}
               <button
                 type="button"
                 onClick={() => setOrderCategory("NO_LD_EOT")}
-                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                className={`p-4 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                   orderCategory === "NO_LD_EOT"
-                    ? "bg-emerald-50/90 border-emerald-500 text-emerald-950 shadow-xs ring-1 ring-emerald-500/30"
+                    ? "bg-emerald-50/80 border-emerald-500 text-emerald-950 ring-1 ring-emerald-500/30 shadow-xs"
                     : "bg-white border-[#e3e8ee] text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-                      <CloudRain className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="flex items-center gap-2 text-xs font-bold text-emerald-800">
+                      <CloudRain className="w-4 h-4 text-emerald-600" />
                       Extension of Time (Without LD)
                     </span>
                     {orderCategory === "NO_LD_EOT" && <Check className="w-4 h-4 text-emerald-600" />}
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Excusable / departmental relief. <strong>Pure Extension (0 LD Penalty)</strong>.
+                  <p className="text-[11px] text-slate-600">
+                    Excusable / departmental relief for Force Majeure or client delays. <strong>0 LD Penalty</strong>.
                   </p>
                 </div>
-                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100/80 text-emerald-800 w-fit">
+                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 w-fit">
                   0 LD Penalty (Approved EOT)
                 </span>
               </button>
 
-              {/* Option 2: JKSPDC Extension WITH LD */}
+              {/* With LD */}
               <button
                 type="button"
                 onClick={() => setOrderCategory("JKSPDC_WITH_LD")}
-                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                className={`p-4 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                   orderCategory === "JKSPDC_WITH_LD"
-                    ? "bg-amber-50/90 border-amber-500 text-amber-950 shadow-xs ring-1 ring-amber-500/30"
+                    ? "bg-amber-50/80 border-amber-500 text-amber-950 ring-1 ring-amber-500/30 shadow-xs"
                     : "bg-white border-[#e3e8ee] text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
-                      <TrendingDown className="w-4 h-4 text-amber-600 shrink-0" />
-                      JKSPDC Extension (With LD)
+                    <span className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                      <TrendingDown className="w-4 h-4 text-amber-600" />
+                      JKSPDC Extension (With Weekly LD Penalty)
                     </span>
                     {orderCategory === "JKSPDC_WITH_LD" && <Check className="w-4 h-4 text-amber-600" />}
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Extension granted to avoid termination, with <strong>Contractual LD Penalty</strong>.
+                  <p className="text-[11px] text-slate-600">
+                    Schedule extended with <strong>weekly liquidated damages penalty</strong> calculated on base value.
                   </p>
                 </div>
-                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100/80 text-amber-800 w-fit">
-                  EOT + LD Penalty
-                </span>
-              </button>
-
-              {/* Option 3: Impose LD Only (No Extension) */}
-              <button
-                type="button"
-                onClick={() => setOrderCategory("CONTRACTOR_LD_ONLY")}
-                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  orderCategory === "CONTRACTOR_LD_ONLY"
-                    ? "bg-rose-50/90 border-rose-500 text-rose-950 shadow-xs ring-1 ring-rose-500/30"
-                    : "bg-white border-[#e3e8ee] text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-rose-800">
-                      <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-                      Impose LD Only
-                    </span>
-                    {orderCategory === "CONTRACTOR_LD_ONLY" && <Check className="w-4 h-4 text-rose-600" />}
-                  </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Contractor delay penalty imposed <strong>without extending schedule deadline</strong>.
-                  </p>
-                </div>
-                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100/80 text-rose-800 w-fit">
-                  Penalty Only
+                <span className="mt-2 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900 w-fit">
+                  EOT + Weekly Contractual LD
                 </span>
               </button>
             </div>
 
-            {/* Sub-Cause Specification when Extension Without LD is selected */}
+            {/* Sub-cause for Without LD */}
             {orderCategory === "NO_LD_EOT" && (
-              <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-2">
-                <label className="text-[11px] font-bold text-emerald-950 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                  Specify Extension Cause (Tracked in Audit History Log):
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row items-center gap-2">
+                <span className="text-xs font-bold text-emerald-900 shrink-0">Excusable Cause:</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
                   <button
                     type="button"
                     onClick={() => setNoLdCauseType("FORCE_MAJEURE")}
-                    className={`p-2.5 rounded-lg border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-between transition-all ${
                       noLdCauseType === "FORCE_MAJEURE"
-                        ? "bg-white border-emerald-600 text-emerald-900 shadow-2xs ring-1 ring-emerald-500/30"
-                        : "bg-emerald-50/40 border-emerald-200 text-slate-600 hover:bg-white"
+                        ? "bg-emerald-600 text-white border-emerald-600"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }`}
                   >
-                    <span className="flex items-center gap-2">
-                      <CloudRain className="w-4 h-4 text-emerald-600" />
-                      <span>Force Majeure / Natural Calamity (Weather, Floods, Road Blockage)</span>
-                    </span>
-                    {noLdCauseType === "FORCE_MAJEURE" && <Check className="w-4 h-4 text-emerald-600" />}
+                    <span>Natural Disaster / Weather (Force Majeure)</span>
+                    {noLdCauseType === "FORCE_MAJEURE" && <Check className="w-3.5 h-3.5" />}
                   </button>
-
                   <button
                     type="button"
                     onClick={() => setNoLdCauseType("JKSPDC_DEPARTMENT")}
-                    className={`p-2.5 rounded-lg border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-between transition-all ${
                       noLdCauseType === "JKSPDC_DEPARTMENT"
-                        ? "bg-white border-blue-600 text-blue-900 shadow-2xs ring-1 ring-blue-500/30"
-                        : "bg-emerald-50/40 border-emerald-200 text-slate-600 hover:bg-white"
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }`}
                   >
-                    <span className="flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-blue-600" />
-                      <span>JKSPDC Departmental Delay (Site Handover, Drawings, Clearances)</span>
-                    </span>
-                    {noLdCauseType === "JKSPDC_DEPARTMENT" && <Check className="w-4 h-4 text-blue-600" />}
+                    <span>Departmental Site Handover / Drawings</span>
+                    {noLdCauseType === "JKSPDC_DEPARTMENT" && <Check className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>
             )}
           </div>
 
-          {/* STEP 2: SELECT APPLICABILITY SCOPE */}
-          <div className="space-y-2">
+          {/* STEP 2: UNIFIED APPLICABILITY SCOPE SELECTOR */}
+          <div className="space-y-2.5">
             <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider block">
-              2. Select Order Applicability Scope
+              2. Select Order Applicability Target (Project or Phase WBS)
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setScope("ENTIRE_PROJECT")}
-                className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                  scope === "ENTIRE_PROJECT"
-                    ? "bg-[#533afd]/10 border-[#533afd] text-[#533afd]"
-                    : "bg-white border-[#e3e8ee] text-[#64748d] hover:bg-slate-50"
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Globe className="w-4 h-4" /> Entire Project (Shifts Project Completion & Total Contract Value)
-                </span>
-                {scope === "ENTIRE_PROJECT" && <Check className="w-4 h-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setScope("SPECIFIC_PHASE")}
-                className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                  scope === "SPECIFIC_PHASE"
-                    ? "bg-[#533afd]/10 border-[#533afd] text-[#533afd]"
-                    : "bg-white border-[#e3e8ee] text-[#64748d] hover:bg-slate-50"
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Layers className="w-4 h-4" /> Particular Phase / Milestone WBS
-                </span>
-                {scope === "SPECIFIC_PHASE" && <Check className="w-4 h-4" />}
-              </button>
-            </div>
-
-            {scope === "SPECIFIC_PHASE" && (
-              <div className="pt-2 space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#64748d] mb-1">Target WBS Phase</label>
-                  <select
-                    value={selectedPhaseId}
-                    onChange={(e) => setSelectedPhaseId(e.target.value)}
-                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-semibold text-[#0d253d]"
-                  >
-                    {phases.map((p) => (
+            
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Target Scope / WBS Phase</label>
+                <select
+                  value={scope === "ENTIRE_PROJECT" ? "ENTIRE_PROJECT" : selectedPhaseId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "ENTIRE_PROJECT") {
+                      setScope("ENTIRE_PROJECT");
+                    } else {
+                      setScope("SPECIFIC_PHASE");
+                      setSelectedPhaseId(val);
+                    }
+                  }}
+                  className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2.5 text-xs font-bold text-[#0d253d] focus:outline-none focus:border-[#533afd] shadow-2xs"
+                >
+                  <option value="ENTIRE_PROJECT">
+                    🌐 Entire Project Scope (Base Contract LOA: ₹{contractValue.toLocaleString("en-IN")})
+                  </option>
+                  {phases.map((p) => {
+                    const val =
+                      p.phaseValue ||
+                      (p.milestones && p.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0)) ||
+                      0;
+                    return (
                       <option key={p.id} value={p.id}>
-                        Phase #{p.sequenceOrder}: {p.title} ({p.status}) — Cost: ₹{(p.phaseValue || 0).toLocaleString("en-IN")}
+                        Phase #{p.sequenceOrder}: {p.title} ({p.status}) — Valuation Cost: ₹{val.toLocaleString("en-IN")}
                       </option>
-                    ))}
-                  </select>
-                </div>
+                    );
+                  })}
+                </select>
+              </div>
 
-                {/* Inline Phase Details & Financial Cost Allocation (Direct inputs, no modal) */}
-                <div className="p-3.5 bg-blue-50/50 border border-blue-200 rounded-xl space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-blue-950 uppercase tracking-wider flex items-center gap-1.5">
-                      <DollarSign className="w-3.5 h-3.5 text-blue-600" />
-                      Phase Details & Payment Cost Allocation
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      Project Contract: ₹{contractValue.toLocaleString("en-IN")}
-                    </span>
+              {scope === "SPECIFIC_PHASE" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Phase Title / Description
+                    </label>
+                    <input
+                      type="text"
+                      value={phaseTitle}
+                      onChange={(e) => setPhaseTitle(e.target.value)}
+                      placeholder="e.g. Conduct of CEC"
+                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold focus:outline-none focus:border-[#533afd]"
+                    />
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Phase Title / Name
-                      </label>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Target Phase Financial Valuation (₹)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-mono">₹</span>
                       <input
-                        type="text"
-                        value={phaseTitle}
-                        onChange={(e) => setPhaseTitle(e.target.value)}
-                        placeholder="e.g. Conduct of CEC"
-                        className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold focus:outline-none focus:border-[#533afd]"
+                        type="number"
+                        value={phaseValue}
+                        onChange={(e) => setPhaseValue(e.target.value)}
+                        placeholder="e.g. 500000"
+                        className="w-full bg-white border border-[#a8c3de] rounded-lg pl-6 pr-3 py-1.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
                       />
                     </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Target Phase Financial Cost / Value (₹)
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-mono">₹</span>
-                        <input
-                          type="number"
-                          value={phaseValue}
-                          onChange={(e) => setPhaseValue(e.target.value)}
-                          placeholder="e.g. 500000"
-                          className="w-full bg-white border border-[#a8c3de] rounded-lg pl-6 pr-3 py-1.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
-                        />
-                      </div>
-                    </div>
                   </div>
                 </div>
+              )}
+            </div>
+
+            {/* CONTEXTUAL TRIGGER BANNER — changes based on scope selection */}
+            {orderCategory === "JKSPDC_WITH_LD" && (
+              <div className={`flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-medium leading-relaxed ${
+                scope === "ENTIRE_PROJECT"
+                  ? "bg-amber-50 border-amber-300 text-amber-900"
+                  : "bg-indigo-50 border-indigo-300 text-indigo-900"
+              }`}>
+                <span className="text-sm shrink-0 mt-0.5">{scope === "ENTIRE_PROJECT" ? "📅" : "📌"}</span>
+                <div>
+                  {scope === "ENTIRE_PROJECT" ? (
+                    <>
+                      <strong>Entire Project LD Trigger:</strong> This LD penalty (₹{eotPreview.ldAmount.toLocaleString("en-IN")}) will become <strong>active and deductible only after the overall project completion deadline has lapsed</strong>. The penalty accrues on the total LOA Contract Value (₹{contractValue.toLocaleString("en-IN")}) and is recovered progressively from subsequent payment disbursements.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Phase-Specific LD Trigger:</strong> This LD penalty (₹{eotPreview.ldAmount.toLocaleString("en-IN")}) will become <strong>active and deductible only after Phase #{currentPhaseObj?.sequenceOrder || "selected"} ({currentPhaseObj?.title || "Selected Phase"}) deadline has lapsed</strong>. Penalty is calculated on the phase valuation (₹{effectiveBaseValue.toLocaleString("en-IN")}) and deducted from phase milestone payments.
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {orderCategory === "NO_LD_EOT" && (
+              <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs font-medium">
+                <span className="text-sm shrink-0 mt-0.5">✅</span>
+                <span>
+                  <strong>Extension Only (0 LD):</strong> This order grants a schedule extension of <strong>+{extensionDays || 0} day(s)</strong> to the {scope === "ENTIRE_PROJECT" ? "overall project completion date" : `Phase #${currentPhaseObj?.sequenceOrder || "selected"} deadline`}. No monetary penalty is imposed at any point.
+                </span>
               </div>
             )}
           </div>
 
-          {/* STEP 3: DYNAMIC PARAMETERS & LIVE PREVIEW */}
-          <div className="p-4 bg-[#f8fafc] border border-[#e3e8ee] rounded-xl space-y-4">
-            <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#533afd]" />
-              Order Parameters & Financial Impact
+          {/* STEP 3: EOT PARAMETERS & DYNAMIC LIVE BREAKDOWN */}
+          <div className="p-5 bg-gradient-to-br from-[#f8fafc] to-indigo-50/40 border border-[#e3e8ee] rounded-2xl space-y-4">
+            <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#533afd]" />
+              3. Extension Parameters & Real-Time Financial Impact
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Parameter 1: Extension Days */}
-              {/* Parameter 1: Extension Granted / Adjusted Days */}
-              {orderCategory !== "CONTRACTOR_LD_ONLY" && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Schedule Extension Granted (+N Days)
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="e.g. 15"
+                    value={extensionDays}
+                    onChange={(e) => setExtensionDays(e.target.value)}
+                    className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-mono font-extrabold text-emerald-700 pr-12 focus:border-[#533afd]"
+                  />
+                  <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">Days</span>
+                </div>
+                <span className="text-[10px] text-slate-500 mt-1 block">
+                  Shifts project / phase completion deadline by +{extensionDays || 0} day(s).
+                </span>
+              </div>
+
+              {/* Parameter 2: LD Percentage (if With LD) */}
+              {orderCategory === "JKSPDC_WITH_LD" ? (
                 <div>
-                  <label className="block text-xs font-medium text-[#64748d] mb-1">
-                    Extension Granted / Adjusted Days (+N or -N)
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Contractual LD Penalty Rate (% on Base Value)
                   </label>
                   <div className="relative">
                     <input
                       type="number"
-                      placeholder="e.g. +15 or -10 days"
-                      value={extensionDays}
-                      onChange={(e) => setExtensionDays(e.target.value)}
-                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-emerald-700 pr-12"
+                      step="0.01"
+                      min="0"
+                      max="10"
+                      placeholder="e.g. 0.5"
+                      value={ldPercentage}
+                      onChange={(e) => setLdPercentage(e.target.value)}
+                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-mono font-extrabold text-rose-700 pr-12 focus:border-[#533afd]"
                     />
-                    <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">Days</span>
+                    <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">%</span>
+                  </div>
+                  <span className="text-[10px] text-slate-500 mt-1 block">
+                    Direct penalty percentage on chosen base value (e.g. 0.5% = ₹{((effectiveBaseValue * (parseFloat(ldPercentage || "0") || 0)) / 100).toLocaleString("en-IN")}).
+                  </span>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">LD Penalty Rate</label>
+                  <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-bold text-emerald-800">
+                    0.0% (Pure Extension / 0 LD Penalty)
                   </div>
                 </div>
               )}
 
-              {/* Parameter 2: LD Calculation Basis */}
-              {(orderCategory === "JKSPDC_WITH_LD" || orderCategory === "CONTRACTOR_LD_ONLY") && scope === "SPECIFIC_PHASE" && (
+              {/* Parameter 3: LD Calculation Basis */}
+              {scope === "SPECIFIC_PHASE" && orderCategory === "JKSPDC_WITH_LD" && (
                 <div>
-                  <label className="block text-xs font-medium text-[#64748d] mb-1">LD Calculation Basis</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">LD Calculation Basis</label>
                   <select
                     value={ldCalculationBasis}
                     onChange={(e: any) => setLdCalculationBasis(e.target.value)}
                     className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-semibold text-[#0d253d]"
                   >
                     <option value="PHASE_VALUE">
-                      Phase Allocation Value (₹{effectivePhaseVal > 0 ? effectivePhaseVal.toLocaleString("en-IN") : "0"})
+                      Phase Valuation (₹{effectivePhaseVal > 0 ? effectivePhaseVal.toLocaleString("en-IN") : "0"})
                     </option>
                     <option value="TOTAL_CONTRACT_VALUE">
-                      Total Project Contract Value (₹{contractValue.toLocaleString("en-IN")})
+                      Total Project LOA (₹{contractValue.toLocaleString("en-IN")})
                     </option>
                   </select>
                 </div>
               )}
-
-              {/* Parameter 3: LD Rate or Custom Amount */}
-              {(orderCategory === "JKSPDC_WITH_LD" || orderCategory === "CONTRACTOR_LD_ONLY") && (
-                <div>
-                  <label className="block text-xs font-medium text-[#64748d] mb-1">
-                    LD Penalty Rate (% / Week) [0% = No LD]
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="10"
-                      placeholder="e.g. 0 or 0.5"
-                      value={ldPercentage}
-                      onChange={(e) => {
-                        setLdPercentage(e.target.value);
-                        setCustomLdAmount("");
-                      }}
-                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-rose-700 pr-16"
-                    />
-                    <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">% / Wk</span>
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Custom Flat Amount Option */}
-            {(orderCategory === "JKSPDC_WITH_LD" || orderCategory === "CONTRACTOR_LD_ONLY") && (
-              <div className="pt-1">
-                <label className="block text-[11px] font-semibold text-[#64748d] mb-1">
-                  Or Specify Fixed Custom Flat LD Amount (₹) [Overrides % Rate]
-                </label>
-                <input
-                  type="number"
-                  placeholder="e.g. 50000"
-                  value={customLdAmount}
-                  onChange={(e) => setCustomLdAmount(e.target.value)}
-                  className="w-full max-w-sm bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs font-mono font-bold text-rose-800"
-                />
-              </div>
-            )}
-
-            {/* Live Financial & Schedule Impact Preview Card */}
-            <div className="p-3.5 bg-white border border-[#e3e8ee] rounded-xl space-y-2">
-              <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="text-[#64748d] font-semibold">Base Value Used:</span>
-                  <span className="font-mono font-bold text-[#0d253d]">
-                    ₹{computedPreview.baseValue.toLocaleString("en-IN")}
+            {/* LIVE FINANCIAL IMPACT CARD */}
+            <div className="p-4 bg-white border border-[#e3e8ee] rounded-xl space-y-2.5 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Base Calculation Value Used</span>
+                  <span className="text-xs font-mono font-bold text-slate-900">
+                    ₹{eotPreview.baseValue.toLocaleString("en-IN")}
                   </span>
-                  <span className="text-[10px] text-slate-500">
-                    ({scope === "SPECIFIC_PHASE" && ldCalculationBasis === "PHASE_VALUE" ? "Phase Value" : "Total Contract Value"})
+                  <span className="text-[10px] text-slate-500 ml-1">
+                    ({scope === "SPECIFIC_PHASE" && ldCalculationBasis === "PHASE_VALUE" ? "Phase Valuation" : "Total Project Contract LOA"})
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-[#64748d] font-semibold">Total LD Exposure:</span>
-                  <span className="font-mono font-extrabold text-sm text-rose-700">
-                    ₹{computedPreview.ldAmount.toLocaleString("en-IN")}
+                <div className="text-left sm:text-right">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">
+                    Calculated Liquidated Damages (LD)
                   </span>
-                  {computedPreview.isCapped && (
-                    <span className="text-[10px] bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full border border-rose-300">
+                  <span className="text-base font-extrabold font-mono text-rose-700">
+                    ₹{eotPreview.ldAmount.toLocaleString("en-IN")}
+                  </span>
+                  {eotPreview.isCapped && (
+                    <span className="text-[10px] bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full border border-rose-300 ml-2">
                       ⚠️ Capped at 10% Max Contractual Ceiling
                     </span>
                   )}
                 </div>
               </div>
 
-              <div className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 flex items-center justify-between flex-wrap gap-2">
-                <span>
-                  <strong>Schedule Impact:</strong>{" "}
-                  {orderCategory === "CONTRACTOR_LD_ONLY"
-                    ? "No deadline extension. Financial penalty applied."
-                    : scope === "ENTIRE_PROJECT"
-                    ? `Adjusts overall project metric cards (Total Lifecycle & Additional EOT Buffer) by ${parseInt(extensionDays || "0", 10) >= 0 ? "+" : ""}${extensionDays || 0} day(s). Phase WBS schedules remain unchanged.`
-                    : `Extends/shifts completion of Phase #${currentPhaseObj?.sequenceOrder || 1} by ${parseInt(extensionDays || "0", 10) >= 0 ? "+" : ""}${extensionDays || 0} day(s) and cascades downstream dependencies.`}
-                </span>
-                <span className="font-semibold text-emerald-800">
-                  {computedPreview.ldAmount === 0
-                    ? `0 LD Penalty (${orderCategory === "NO_LD_EOT" ? (noLdCauseType === "FORCE_MAJEURE" ? "Force Majeure" : "JKSPDC Department Delay") : "0% Rate / No LD"})`
-                    : `Penalty: ₹${computedPreview.ldAmount.toLocaleString("en-IN")}`}
-                </span>
+              <div className="space-y-1.5">
+                <div className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span>
+                    <strong>Schedule Impact:</strong>{" "}
+                    {scope === "ENTIRE_PROJECT"
+                      ? `Extends project baseline completion by +${eotPreview.days} day(s). Phase WBS schedules cascade accordingly.`
+                      : `Extends Phase #${currentPhaseObj?.sequenceOrder || 1} (${currentPhaseObj?.title || "Selected Phase"}) deadline by +${eotPreview.days} day(s) and cascades downstream milestones.`}
+                  </span>
+                  <span className="font-mono font-bold text-indigo-700 shrink-0">
+                    {eotPreview.ldAmount === 0 ? "₹0 Penalty (Pure EOT)" : `LD: ₹${eotPreview.ldAmount.toLocaleString("en-IN")}`}
+                  </span>
+                </div>
+                {orderCategory === "JKSPDC_WITH_LD" && eotPreview.ldAmount > 0 && (
+                  <div className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
+                    <span>⏱️</span>
+                    <span>
+                      LD deduction of <strong>₹{eotPreview.ldAmount.toLocaleString("en-IN")}</strong> activates and begins recovery from payments <strong>only after the {scope === "ENTIRE_PROJECT" ? "overall project deadline" : `Phase #${currentPhaseObj?.sequenceOrder || ""} deadline`} is breached</strong>.
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#64748d] mb-1">
-                Official Reason, Event Justification & Contract Clause Reference
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Official Contractual Justification & Clause Reference
               </label>
               <textarea
                 required
                 rows={2}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Detailed justification (e.g. Flash flood on site, Site Handover delay by department, Contractor equipment breakdown, Clause 44.1)..."
-                className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d]"
+                value={eotReason}
+                onChange={(e) => setEotReason(e.target.value)}
+                placeholder="State the official justification (e.g. Flash flood on site, departmental site handover delay, Clause 44.1)..."
+                className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d] focus:border-[#533afd]"
               />
             </div>
           </div>
-
-          {successMsg && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{successMsg}</span>
-            </div>
-          )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full text-white text-xs font-bold py-3 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm bg-[#533afd] hover:bg-[#4434d4]"
+            className="w-full text-white text-xs font-bold py-3 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md bg-[#533afd] hover:bg-[#4434d4] disabled:opacity-50"
           >
-            {loading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Clock className="w-4 h-4" />
-            )}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
             <span>
-              {orderCategory === "CONTRACTOR_LD_ONLY"
-                ? "Issue Formal Order: Impose Liquidated Damages (LD)"
-                : orderCategory === "JKSPDC_WITH_LD"
-                ? "Issue Formal Order: Grant Time Extension WITH LD Penalty"
-                : "Issue Formal Order: Grant Time Extension (EOT)"}
+              {orderCategory === "JKSPDC_WITH_LD"
+                ? `Issue Formal Order: Time Extension WITH LD Penalty (₹${eotPreview.ldAmount.toLocaleString("en-IN")})`
+                : "Issue Formal Order: Grant Time Extension (0 LD Penalty)"}
             </span>
           </button>
         </form>
       )}
-      {isContractor && (
-        <div className="space-y-6 pt-2 border-t border-[#e3e8ee]">
-          {/* CONTRACTOR CLARIFICATION & JUSTIFICATION ON ESTABLISHED ORDERS */}
-          <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-amber-950 uppercase tracking-wider flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                Submit Clarification / Justification on Established LD & EOT Orders
+
+      {/* ========================================================================= */}
+      {/* TAB 2: INSTANT FLAT LD PENALTY (DEDICATED SEPARATE MODULE) */}
+      {/* ========================================================================= */}
+      {activeTab === "INSTANT_FLAT_LD" && isNodalOrAdmin && (
+        <form onSubmit={handleInstantFlatLdSubmit} className="p-6 space-y-6">
+          <div className="p-4 bg-rose-50/80 border border-rose-200 rounded-xl flex items-start gap-3">
+            <Zap className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <h4 className="text-xs font-bold text-rose-950 uppercase tracking-wider">
+                Direct Flat Liquidated Damages (LD) Penalty Imposition
               </h4>
-              <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-2 py-0.5 rounded-full">
-                Contractor Clarification Channel
-              </span>
+              <p className="text-xs text-rose-900 leading-relaxed">
+                This dedicated module imposes a <strong>fixed monetary penalty amount</strong> directly onto the contractor project account. It does not alter baseline schedule dates or apply weekly multipliers.
+              </p>
             </div>
-            <p className="text-xs text-amber-900 leading-relaxed">
-              You have <strong>read-only access</strong> to established LD and Extension orders. If Liquidated Damages (LD) or an extension order has been imposed, you can submit a formal explanation, justification notes, and attach supporting documentation for company review to request LD replacement or waiver.
-            </p>
-
-            {auditRecords.length > 0 ? (
-              <div className="space-y-3 pt-1">
-                {auditRecords.map((rec) => (
-                  <div key={rec.id} className="p-3.5 bg-white border border-amber-200/80 rounded-xl space-y-2.5 shadow-2xs">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900">
-                          {rec.scope === "ENTIRE_PROJECT" ? "Entire Project Order" : rec.phase?.title ? `Phase: ${rec.phase.title}` : "Specific Phase Order"}
-                        </span>
-                        {rec.ldApplied && rec.ldAmount > 0 ? (
-                          <span className="font-mono font-extrabold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                            Imposed LD: ₹{rec.ldAmount.toLocaleString("en-IN")} ({rec.ldPercentage}%/wk)
-                          </span>
-                        ) : rec.requestStatus === "WAIVED" ? (
-                          <span className="font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                            LD Waived / Replaced
-                          </span>
-                        ) : (
-                          <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            0 LD (Approved Extension)
-                          </span>
-                        )}
-                        {rec.extensionDaysGranted > 0 && (
-                          <span className="font-bold text-emerald-800 bg-emerald-100/60 px-2 py-0.5 rounded">
-                            +{rec.extensionDaysGranted} Days EOT
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {format(new Date(rec.createdAt), "MMM dd, yyyy")}
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                      <span className="font-semibold text-slate-800">Admin Justification:</span> {rec.reason}
-                    </div>
-
-                    {disputeRecordId === rec.id ? (
-                      <div className="space-y-2.5 pt-2 border-t border-amber-100 bg-amber-50/40 p-3 rounded-lg">
-                        <label className="block text-xs font-bold text-slate-800">
-                          Contractor Justification & Clarification Remarks:
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={disputeExplanation}
-                          onChange={(e) => setDisputeExplanation(e.target.value)}
-                          placeholder="State reasons why LD should be replaced/waived (e.g. Unseasonal rain, road blockages, departmental site clearance delays, material supply chain disruption)..."
-                          className="w-full bg-white border border-amber-300 rounded-lg p-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-amber-500"
-                        />
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                            Attach Supporting Document Link / URL (e.g. Weather Report, Site Notice, Drawing Submission Link):
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="https://... or site document link"
-                            value={contractorDocUrl}
-                            onChange={(e) => setContractorDocUrl(e.target.value)}
-                            className="w-full bg-white border border-amber-300 rounded-lg px-3 py-1.5 text-xs text-slate-900"
-                          />
-                        </div>
-                        <div className="flex items-center gap-2 justify-end pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setDisputeRecordId(null)}
-                            className="px-3 py-1.5 bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-300 cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleContractorDispute(rec.id)}
-                            disabled={loading}
-                            className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all cursor-pointer shadow-xs disabled:opacity-50"
-                          >
-                            {loading ? "Submitting Clarification..." : "Submit Clarification Note & Attachments"}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                        <div className="text-xs text-slate-600">
-                          {rec.contractorExplanation ? (
-                            <div className="text-[11px] text-blue-800 bg-blue-50/80 p-2 rounded border border-blue-200">
-                              <strong>Your Clarification:</strong> "{rec.contractorExplanation}"
-                              {rec.contractorDocumentUrl && (
-                                <div className="mt-1">
-                                  <a href={rec.contractorDocumentUrl} target="_blank" rel="noreferrer" className="text-blue-600 underline font-semibold flex items-center gap-1">
-                                    <FileText className="w-3 h-3" /> Attached Document Link
-                                  </a>
-                                </div>
-                              )}
-                              <div className="text-[10px] text-slate-500 mt-1 font-mono">
-                                Status: {rec.requestStatus === "PENDING_ADMIN_REVIEW" ? "Under N.O. Review" : rec.requestStatus}
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic">
-                              No clarification note submitted for this order yet.
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDisputeRecordId(rec.id);
-                            setDisputeExplanation(rec.contractorExplanation || "");
-                            setContractorDocUrl(rec.contractorDocumentUrl || "");
-                          }}
-                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 self-start sm:self-auto shadow-2xs"
-                        >
-                          {rec.contractorExplanation ? "Edit Clarification" : "Submit Clarification / Note"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-slate-500 italic">No established LD or Extension orders found on this project.</p>
-            )}
           </div>
 
-          {/* CONTRACTOR TIME EXTENSION REQUEST FORM */}
-          <form onSubmit={handleSubmit} className="space-y-4 p-4 bg-blue-50/50 border border-blue-200 rounded-xl">
-            <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wider flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-600" />
-              Proactively Request Time Extension (EOT)
-            </h4>
-            <p className="text-xs text-blue-800">
-              Submit a formal Time Extension request to the company with justification and supporting documents before or after completion date.
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Left: Input Parameters */}
+            <div className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Requested Extension Period (Days)</label>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  placeholder="e.g. 30 Days"
-                  value={extensionDays}
-                  onChange={(e) => setExtensionDays(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-blue-900"
-                />
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Specify Flat LD Penalty Amount (₹) to Impose Immediately:
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-2.5 text-sm font-bold text-rose-600 font-mono">₹</span>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="e.g. 50000"
+                    value={flatLdAmount}
+                    onChange={(e) => setFlatLdAmount(e.target.value)}
+                    className="w-full bg-white border-2 border-rose-300 rounded-xl pl-8 pr-4 py-2.5 text-sm font-mono font-extrabold text-rose-900 focus:ring-2 focus:ring-rose-500"
+                  />
+                </div>
+                <span className="text-[10px] text-slate-500 mt-1 block">
+                  Amount will be recovered from milestone payments & billing disbursements.
+                </span>
               </div>
+
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Scope</label>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Penalty Target & Scope
+                </label>
                 <select
-                  value={scope}
-                  onChange={(e: any) => setScope(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800"
+                  value={flatLdScope === "ENTIRE_PROJECT" ? "ENTIRE_PROJECT" : flatLdPhaseId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "ENTIRE_PROJECT") {
+                      setFlatLdScope("ENTIRE_PROJECT");
+                    } else {
+                      setFlatLdScope("SPECIFIC_PHASE");
+                      setFlatLdPhaseId(val);
+                    }
+                  }}
+                  className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-[#0d253d] focus:outline-none focus:border-rose-500 shadow-2xs"
                 >
-                  <option value="ENTIRE_PROJECT">Entire Project Baseline</option>
-                  <option value="SPECIFIC_PHASE">Specific Phase</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Reason & Event Justification</label>
-              <textarea
-                required
-                rows={2}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Provide detailed reasons for time extension (e.g. Heavy rainfall, Site access delay, Material delay)..."
-                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-800"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Supporting Document Reference / Link (Optional)</label>
-              <input
-                type="text"
-                placeholder="e.g. Weather report URL, Site notice link"
-                value={contractorDocUrl}
-                onChange={(e) => setContractorDocUrl(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2.5 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
-              Submit Official EOT Request
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* 4. AUDIT HISTORY LOG TABLE */}
-      {auditRecords.length > 0 && (
-        <div className="space-y-3 pt-2">
-          <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5 border-t border-[#e3e8ee] pt-4">
-            <FileText className="w-4 h-4 text-[#533afd]" />
-            Contractual LD & Time Extension (EOT) Audit History Log ({auditRecords.length})
-          </h4>
-          <div className="border border-[#e3e8ee] rounded-xl overflow-hidden shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#f8fafc] text-[#64748d] font-bold border-b border-[#e3e8ee]">
-                  <tr>
-                    <th className="p-2.5">Date</th>
-                    <th className="p-2.5">Classification & Scope</th>
-                    <th className="p-2.5">Rate (% / wk)</th>
-                    <th className="p-2.5">Weekly Cost</th>
-                    <th className="p-2.5">Basis</th>
-                    <th className="p-2.5">Applied Total LD</th>
-                    <th className="p-2.5">Extension (EOT)</th>
-                    <th className="p-2.5">Reason / Justification</th>
-                    <th className="p-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e3e8ee]">
-                  {auditRecords.map((r) => {
-                    const isPhaseScope = r.scope === "SPECIFIC_PHASE" || Boolean(r.phaseId);
-                    const basisStr = r.ldCalculationBasis === "PHASE_VALUE" || r.ldCalculationBasis === "MILESTONE_VALUE" ? "Phase Allocation" : "Contract Value";
-                    const baseValue = r.ldCalculationBasis === "PHASE_VALUE" && r.phaseValue > 0
-                      ? r.phaseValue
-                      : (r.project?.contractValue || contractValue || 0);
-                    const weeklyCost = baseValue > 0 && r.ldPercentage > 0 ? (baseValue * r.ldPercentage) / 100 : 0;
-
-                    // Classification badge helper
-                    const getBadge = () => {
-                      if (r.requestStatus === "WAIVED") {
-                        return <span className="text-[9px] font-bold bg-purple-100 text-purple-800 px-2 py-0.5 rounded">WAIVED</span>;
-                      }
-                      if (r.isForceMajeure || r.classification === "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT") {
-                        return <span className="text-[9px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">FORCE MAJEURE (EOT)</span>;
-                      }
-                      if (r.classification === "JKSPDC_DEPARTMENT_DELAY_EOT") {
-                        return <span className="text-[9px] font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded">JKSPDC DELAY (NO LD)</span>;
-                      }
-                      if (r.classification === "JKSPDC_EXTENSION_WITH_LD") {
-                        return <span className="text-[9px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">EXTENSION WITH LD</span>;
-                      }
-                      if (r.ldApplied) {
-                        return <span className="text-[9px] font-bold bg-rose-100 text-rose-800 px-2 py-0.5 rounded">LD IMPOSED</span>;
-                      }
-                      return <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">{r.classification}</span>;
-                    };
-
+                  <option value="ENTIRE_PROJECT">
+                    🌐 Entire Project (General Project Account Recovery)
+                  </option>
+                  {phases.map((p) => {
+                    const val =
+                      p.phaseValue ||
+                      (p.milestones && p.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0)) ||
+                      0;
                     return (
-                      <tr key={r.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="p-2.5 font-mono text-[11px] text-[#64748d]">
-                          {format(new Date(r.createdAt), "MMM dd, yyyy")}
-                        </td>
-                        <td className="p-2.5 font-semibold text-[#0d253d]">
-                          <div className="flex flex-col gap-1">
-                            {getBadge()}
-                            <span className="text-[10px] text-slate-600 font-normal">
-                              {!isPhaseScope ? "Entire Project" : r.phase?.title ? `Phase: ${r.phase.title}` : "Specific Phase"}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="p-2.5 font-mono font-extrabold text-rose-700">
-                          {r.ldPercentage > 0 ? `${r.ldPercentage}% / wk` : "—"}
-                        </td>
-                        <td className="p-2.5 font-mono font-bold text-rose-800">
-                          {weeklyCost > 0 ? `₹${weeklyCost.toLocaleString("en-IN")}/wk` : "—"}
-                        </td>
-                        <td className="p-2.5 text-[10px] font-semibold text-slate-700">
-                          {basisStr}
-                        </td>
-                        <td className="p-2.5 font-mono font-extrabold">
-                          {r.ldAmount > 0 ? (
-                            <span className="text-rose-700 font-bold">₹{r.ldAmount.toLocaleString("en-IN")}</span>
-                          ) : r.requestStatus === "WAIVED" ? (
-                            <span className="text-slate-400 font-normal italic">Waived / Off</span>
-                          ) : (
-                            <span className="text-emerald-700 font-bold text-[10px]">₹0 (No LD)</span>
-                          )}
-                        </td>
-                        <td className="p-2.5 font-mono font-bold text-emerald-700">
-                          {r.extensionDaysGranted > 0 ? `+${r.extensionDaysGranted} Days` : "—"}
-                        </td>
-                        <td className="p-2.5 text-[11px] text-[#64748d] max-w-[220px]">
-                          <div className="truncate font-semibold text-slate-800" title={r.reason}>
-                            {r.reason}
-                          </div>
-                          {r.contractorExplanation && (
-                            <div className="text-[10px] text-blue-700 italic truncate" title={r.contractorExplanation}>
-                              Clarification: "{r.contractorExplanation}"
-                            </div>
-                          )}
-                        </td>
-                        <td className="p-2.5 text-right">
-                          {isNodalOrAdmin && (r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW") && (
-                            <div className="flex items-center gap-1 justify-end flex-wrap">
-                              <button
-                                onClick={() => handleAdminDecision(r.id, "APPROVED_WITHOUT_LD", "Approved without LD penalty")}
-                                className="px-2 py-1 bg-emerald-600 text-white rounded text-[10px] font-bold hover:bg-emerald-700 cursor-pointer"
-                              >
-                                Approve (No LD)
-                              </button>
-                              <button
-                                onClick={() => handleAdminDecision(r.id, "APPROVED_WITH_LD", "Approved with LD penalty")}
-                                className="px-2 py-1 bg-amber-600 text-white rounded text-[10px] font-bold hover:bg-amber-700 cursor-pointer"
-                              >
-                                Approve (With LD)
-                              </button>
-                              <button
-                                onClick={() => handleAdminDecision(r.id, "WAIVED", "LD Waived / Replaced upon review")}
-                                className="px-2 py-1 bg-purple-600 text-white rounded text-[10px] font-bold hover:bg-purple-700 cursor-pointer"
-                              >
-                                Waive / Replace LD
-                              </button>
-                              <button
-                                onClick={() => handleAdminDecision(r.id, "REJECTED", "Rejected by Admin")}
-                                className="px-2 py-1 bg-rose-600 text-white rounded text-[10px] font-bold hover:bg-rose-700 cursor-pointer"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          )}
-
-                          {isNodalOrAdmin && r.ldApplied && r.requestStatus !== "PENDING" && r.requestStatus !== "PENDING_ADMIN_REVIEW" && (
-                            <button
-                              onClick={() => handleAdminDecision(r.id, "WAIVED", "LD Waived / Replaced upon review")}
-                              className="px-2 py-1 bg-purple-600 text-white rounded text-[10px] font-bold hover:bg-purple-700 cursor-pointer"
-                            >
-                              Waive / Replace LD
-                            </button>
-                          )}
-
-                          {isContractor && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDisputeRecordId(r.id);
-                                setDisputeExplanation(r.contractorExplanation || "");
-                                setContractorDocUrl(r.contractorDocumentUrl || "");
-                              }}
-                              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-bold transition-all cursor-pointer shadow-2xs"
-                            >
-                              {r.contractorExplanation ? "Edit Clarification" : "Submit Clarification"}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
+                      <option key={p.id} value={p.id}>
+                        Phase #{p.sequenceOrder}: {p.title} — Valuation Cost: ₹{val.toLocaleString("en-IN")}
+                      </option>
                     );
                   })}
-                </tbody>
-              </table>
+                </select>
+
+                {/* IMMEDIATE TRIGGER NOTICE */}
+                <div className={`mt-2 flex items-start gap-2 px-3 py-2 rounded-xl border text-[11px] font-semibold leading-relaxed ${
+                  flatLdScope === "ENTIRE_PROJECT"
+                    ? "bg-rose-50 border-rose-300 text-rose-900"
+                    : "bg-purple-50 border-purple-300 text-purple-900"
+                }`}>
+                  <span className="shrink-0 mt-0.5">⚡</span>
+                  <span>
+                    {flatLdScope === "ENTIRE_PROJECT" ? (
+                      <>
+                        <strong>Immediate Imposition on Entire Project:</strong> This flat penalty of ₹{(parseFloat(flatLdAmount || "0") || 0).toLocaleString("en-IN")} is imposed <strong>right now</strong>, without waiting for the project deadline to lapse. It is tagged to the overall project and recovered immediately from the next due payment disbursement.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Immediate Imposition on Phase:</strong> This flat penalty of ₹{(parseFloat(flatLdAmount || "0") || 0).toLocaleString("en-IN")} is imposed <strong>right now</strong> on the selected phase, without waiting for the phase deadline to lapse. Recovery begins from the next milestone payment linked to this phase.
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Contractual Default Reason / Notice Reference:
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={flatLdReason}
+                  onChange={(e) => setFlatLdReason(e.target.value)}
+                  placeholder="State the breach reason (e.g. Failure to mobilize heavy machinery on site as per Notice #2, Substandard material quality default, Safety breach)..."
+                  className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d] focus:border-rose-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Supporting Document Link / Official Notice Memo URL (Optional):
+                </label>
+                <input
+                  type="text"
+                  placeholder="https://... or notice memo link"
+                  value={flatLdDocUrl}
+                  onChange={(e) => setFlatLdDocUrl(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
+                />
+              </div>
             </div>
+
+            {/* Right: Live Impact Summary */}
+            <div className="p-5 bg-[#f8fafc] border border-slate-200 rounded-2xl space-y-4 flex flex-col justify-between">
+              <div>
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-rose-600" />
+                  Financial Impact & Billing Ledger Preview
+                </h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Review the updated financial recovery parameters before formal issuance.
+                </p>
+
+                <div className="space-y-3 mt-4">
+                  <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between">
+                    <span className="text-xs text-slate-600 font-semibold">Total LOA Contract Value:</span>
+                    <span className="text-xs font-mono font-bold text-slate-900">
+                      ₹{contractValue.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+
+                  <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between">
+                    <span className="text-xs text-slate-600 font-semibold">Current Total LD Deductions:</span>
+                    <span className="text-xs font-mono font-bold text-slate-700">
+                      ₹{totalLdImposed.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between">
+                    <span className="text-xs text-rose-900 font-bold">New Penalty Being Added:</span>
+                    <span className="text-sm font-mono font-extrabold text-rose-700">
+                      + ₹{(parseFloat(flatLdAmount || "0") || 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+
+                  <div className="p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between">
+                    <span className="text-xs font-bold">Total Imposed LD After Order:</span>
+                    <span className="text-sm font-mono font-extrabold text-amber-300">
+                      ₹{(totalLdImposed + (parseFloat(flatLdAmount || "0") || 0)).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || !flatLdAmount || parseFloat(flatLdAmount) <= 0}
+                className="w-full text-white text-xs font-bold py-3 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 disabled:opacity-50"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />}
+                <span>
+                  ⚡ Impose Instant LD Penalty (₹{(parseFloat(flatLdAmount || "0") || 0).toLocaleString("en-IN")}) Right Now
+                </span>
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 3: AUDIT TRAIL, LOGS & CONTRACTOR DISPUTE CHANNEL */}
+      {/* ========================================================================= */}
+      {activeTab === "AUDIT_LOGS" && (
+        <div className="p-6 space-y-6">
+          {/* CONTRACTOR REQUEST CHANNEL (IF LOGGED IN AS CONTRACTOR) */}
+          {isContractor && (
+            <div className="space-y-6">
+              <form onSubmit={handleContractorEotSubmit} className="p-5 bg-blue-50/60 border border-blue-200 rounded-2xl space-y-4">
+                <div className="flex items-center justify-between border-b border-blue-200 pb-3">
+                  <h4 className="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-blue-600" />
+                    Proactively Submit Time Extension (EOT) Request
+                  </h4>
+                  <span className="text-[10px] bg-blue-200 text-blue-900 font-bold px-2 py-0.5 rounded-full">
+                    Contractor Submission
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Requested Days (+N)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={contractorDays}
+                      onChange={(e) => setContractorDays(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-blue-900"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Delay Category</label>
+                    <select
+                      value={contractorCategory}
+                      onChange={(e: any) => setContractorCategory(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800"
+                    >
+                      <option value="FORCE_MAJEURE">Natural Disaster / Unseasonal Weather (Force Majeure)</option>
+                      <option value="JKSPDC_DELAY">Departmental Site Handover / Clearances / Drawing Delay</option>
+                      <option value="UNFORESEEN_SITE">Unforeseen Geological / Physical Site Obstacle</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Justification & Detailed Reason</label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={contractorReason}
+                    onChange={(e) => setContractorReason(e.target.value)}
+                    placeholder="Describe the causes for requesting extension..."
+                    className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-800"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Supporting Document Link / Weather Report (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="https://..."
+                    value={contractorDocUrl}
+                    onChange={(e) => setContractorDocUrl(e.target.value)}
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2.5 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+                  Submit Formal Time Extension Request
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* AUDIT LOG TABLE & FILTERS */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <h4 className="text-xs font-bold text-[#0d253d] uppercase tracking-wider flex items-center gap-2">
+                <History className="w-4 h-4 text-[#533afd]" />
+                Official Order History & Contractual Audit Trail ({filteredAuditRecords.length})
+              </h4>
+
+              {/* Filter Chips */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setAuditFilter("ALL")}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    auditFilter === "ALL" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  All ({auditRecords.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuditFilter("EOT")}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    auditFilter === "EOT" ? "bg-emerald-700 text-white" : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  }`}
+                >
+                  Time Extensions ({auditRecords.filter((r) => r.extensionDaysGranted > 0).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuditFilter("INSTANT_LD")}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    auditFilter === "INSTANT_LD" ? "bg-rose-700 text-white" : "bg-rose-50 text-rose-800 hover:bg-rose-100"
+                  }`}
+                >
+                  Instant LD ({auditRecords.filter((r) => r.classification === "INSTANT_FLAT_LD_PENALTY" || (r.ldApplied && r.extensionDaysGranted === 0)).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuditFilter("DISPUTED")}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    auditFilter === "DISPUTED" ? "bg-amber-700 text-white" : "bg-amber-50 text-amber-900 hover:bg-amber-100"
+                  }`}
+                >
+                  Disputed ({auditRecords.filter((r) => r.requestStatus === "PENDING_ADMIN_REVIEW" || Boolean(r.contractorExplanation)).length})
+                </button>
+              </div>
+            </div>
+
+            {filteredAuditRecords.length === 0 ? (
+              <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs text-slate-500">
+                No orders matching the selected filter found.
+              </div>
+            ) : (
+              <div className="border border-[#e3e8ee] rounded-xl overflow-hidden shadow-2xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#f8fafc] text-[#64748d] font-bold border-b border-[#e3e8ee]">
+                      <tr>
+                        <th className="p-3">Order Date</th>
+                        <th className="p-3">Order Classification</th>
+                        <th className="p-3">Scope / Target</th>
+                        <th className="p-3">Extension</th>
+                        <th className="p-3">LD Amount Imposed</th>
+                        <th className="p-3">Contractual Reason & Remarks</th>
+                        <th className="p-3 text-right">Management</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e3e8ee]">
+                      {filteredAuditRecords.map((r) => {
+                        const isPhase = r.scope === "SPECIFIC_PHASE" || Boolean(r.phaseId);
+
+                        // Badge classification helper
+                        const getBadge = () => {
+                          if (r.requestStatus === "WAIVED") {
+                            return <span className="text-[9px] font-bold bg-purple-100 text-purple-800 px-2 py-0.5 rounded">WAIVED</span>;
+                          }
+                          if (r.classification === "INSTANT_FLAT_LD_PENALTY") {
+                            return <span className="text-[9px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded">⚡ INSTANT FLAT LD</span>;
+                          }
+                          if (r.isForceMajeure || r.classification === "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT") {
+                            return <span className="text-[9px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">FORCE MAJEURE (0 LD)</span>;
+                          }
+                          if (r.classification === "JKSPDC_DEPARTMENT_DELAY_EOT") {
+                            return <span className="text-[9px] font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded">DEPT DELAY (0 LD)</span>;
+                          }
+                          if (r.classification === "JKSPDC_EXTENSION_WITH_LD") {
+                            return <span className="text-[9px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">EXTENSION WITH LD</span>;
+                          }
+                          if (r.ldApplied) {
+                            return <span className="text-[9px] font-bold bg-rose-100 text-rose-800 px-2 py-0.5 rounded">LD IMPOSED</span>;
+                          }
+                          return <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">{r.classification}</span>;
+                        };
+
+                        return (
+                          <tr key={r.id} className="hover:bg-slate-50 transition-colors">
+                            <td className="p-3 font-mono text-[11px] text-[#64748d] whitespace-nowrap">
+                              {format(new Date(r.createdAt), "MMM dd, yyyy")}
+                            </td>
+                            <td className="p-3">{getBadge()}</td>
+                            <td className="p-3 font-semibold text-[#0d253d]">
+                              {!isPhase ? "Entire Project" : r.phase?.title ? `Phase: ${r.phase.title}` : "Specific Phase"}
+                            </td>
+                            <td className="p-3 font-mono font-bold text-emerald-700 whitespace-nowrap">
+                              {r.extensionDaysGranted > 0 ? `+${r.extensionDaysGranted} Days` : "—"}
+                            </td>
+                            <td className="p-3 font-mono font-extrabold whitespace-nowrap">
+                              {r.ldAmount > 0 ? (
+                                <span className="text-rose-700 font-bold">₹{r.ldAmount.toLocaleString("en-IN")}</span>
+                              ) : r.requestStatus === "WAIVED" ? (
+                                <span className="text-slate-400 font-normal italic">Waived</span>
+                              ) : (
+                                <span className="text-emerald-700 font-bold text-[10px]">₹0 (No Penalty)</span>
+                              )}
+                            </td>
+                            <td className="p-3 text-[11px] text-slate-700 max-w-[260px]">
+                              <div className="font-semibold text-slate-900 truncate" title={r.reason}>
+                                {r.reason}
+                              </div>
+                              {r.contractorExplanation && (
+                                <div className="text-[10px] text-blue-700 italic truncate mt-0.5" title={r.contractorExplanation}>
+                                  Clarification: "{r.contractorExplanation}"
+                                </div>
+                              )}
+                              {r.contractorDocumentUrl && (
+                                <a
+                                  href={r.contractorDocumentUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[10px] text-blue-600 underline font-semibold block mt-0.5"
+                                >
+                                  View Document Attachment
+                                </a>
+                              )}
+                            </td>
+                            <td className="p-3 text-right">
+                              {isNodalOrAdmin && (
+                                <div className="flex items-center gap-1.5 justify-end flex-wrap">
+                                  {r.ldApplied && r.requestStatus !== "WAIVED" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAdminDecision(r.id, "WAIVED", "LD Waived / Replaced upon review")}
+                                      className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded text-[10px] font-bold cursor-pointer shadow-2xs"
+                                    >
+                                      Waive LD
+                                    </button>
+                                  )}
+                                  {(r.requestStatus === "PENDING" || r.requestStatus === "PENDING_ADMIN_REVIEW") && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAdminDecision(r.id, "APPROVED_WITHOUT_LD", "Approved without LD penalty")}
+                                        className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                                      >
+                                        Approve (0 LD)
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAdminDecision(r.id, "REJECTED", "Rejected by Admin")}
+                                        className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                                      >
+                                        Reject
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+
+                              {isContractor && (
+                                <div>
+                                  {disputeRecordId === r.id ? (
+                                    <div className="space-y-2 text-left bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+                                      <textarea
+                                        rows={2}
+                                        value={disputeExplanation}
+                                        onChange={(e) => setDisputeExplanation(e.target.value)}
+                                        placeholder="Enter contractor justification..."
+                                        className="w-full bg-white border border-amber-300 rounded p-1.5 text-xs"
+                                      />
+                                      <div className="flex items-center gap-1.5 justify-end">
+                                        <button
+                                          type="button"
+                                          onClick={() => setDisputeRecordId(null)}
+                                          className="px-2 py-1 bg-slate-200 text-slate-700 rounded text-[10px] font-bold cursor-pointer"
+                                        >
+                                          Cancel
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleContractorDispute(r.id)}
+                                          className="px-2 py-1 bg-amber-600 text-white rounded text-[10px] font-bold cursor-pointer"
+                                        >
+                                          Submit
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setDisputeRecordId(r.id);
+                                        setDisputeExplanation(r.contractorExplanation || "");
+                                      }}
+                                      className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-bold cursor-pointer shadow-2xs"
+                                    >
+                                      {r.contractorExplanation ? "Edit Clarification" : "Submit Clarification"}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

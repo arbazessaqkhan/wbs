@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser, requireRole } from "@/lib/session";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +91,19 @@ export async function PUT(
           status: "ARCHIVED",
         },
       });
+      // Notifications: project archived
+      try {
+        await notifyByRoles(["NODAL_OFFICER", "MANAGEMENT"], {
+          title: "\ud83d\udcc2 Project Archived",
+          message: `Project '${archived.title}' has been archived by ${user?.name || "Admin"}.`,
+          projectId,
+        }, user?.id);
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "\u26a0\ufe0f Your Project Has Been Archived",
+          message: `Project '${archived.title}' has been archived. Contact JKSPDC for further details.`,
+          projectId,
+        }, user?.id);
+      } catch (_) {}
       return NextResponse.json(archived);
     }
 
@@ -105,6 +119,19 @@ export async function PUT(
           status: "AWARD",
         },
       });
+      // Notifications: project restored
+      try {
+        await notifyByRoles(["NODAL_OFFICER", "MANAGEMENT"], {
+          title: "\u2705 Project Restored",
+          message: `Project '${restored.title}' has been restored and is active again.`,
+          projectId,
+        }, user?.id);
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "\u2705 Your Project Has Been Restored",
+          message: `Project '${restored.title}' has been reactivated. Work can resume as per schedule.`,
+          projectId,
+        }, user?.id);
+      } catch (_) {}
       return NextResponse.json(restored);
     }
 

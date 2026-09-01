@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser, requireRole } from "@/lib/session";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,43 @@ export async function PATCH(
       where: { id: paymentId },
       data: updateData,
     });
+
+    // Notifications: payment status change / release / rejection / audit
+    try {
+      const projTitle = (await db.project.findUnique({ where: { id: payment.projectId }, select: { title: true } }))?.title || payment.projectId;
+      const billNo = payment.raBillNumber || "RA Bill";
+      const amtStr = `₹${(payment.releasedAmount || payment.netDisbursableAmount || payment.amount || 0).toLocaleString("en-IN")}`;
+
+      if (body.status === "RELEASED") {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "✅ Payment Released",
+          message: `Payment ${amtStr} (${billNo}) for project '${projTitle}' has been released. Bank Ref: ${payment.bankTxnRef || "Disbursed"}.`,
+          projectId: payment.projectId,
+        }, user.id);
+        await notifyByRoles(["NODAL_OFFICER", "MANAGEMENT", "ADMIN"], {
+          title: "💰 Payment Released",
+          message: `Payment ${amtStr} (${billNo}) disbursed for project '${projTitle}'.`,
+          projectId: payment.projectId,
+        }, user.id);
+      } else if (body.status === "REJECTED") {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "❌ Payment Claim Rejected",
+          message: `Payment claim (${billNo}) for project '${projTitle}' was rejected. Reason: ${payment.pendingReason || "Audit notes"}.`,
+          projectId: payment.projectId,
+        }, user.id);
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "Payment Claim Rejected",
+          message: `Payment claim (${billNo}) rejected for project '${projTitle}'.`,
+          projectId: payment.projectId,
+        }, user.id);
+      } else if (body.financeAudited) {
+        await notifyByRoles(["NODAL_OFFICER", "CONTRACTOR", "ADMIN"], {
+          title: "🔍 Finance Audit Completed",
+          message: `Financial audit completed for payment claim (${billNo}) on project '${projTitle}' by ${user.name || user.role}.`,
+          projectId: payment.projectId,
+        }, user.id);
+      }
+    } catch (_) {}
 
     return NextResponse.json(payment);
   } catch (error: any) {

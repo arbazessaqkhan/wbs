@@ -94,6 +94,7 @@ model User {
   documents     Document[]      @relation("UploadedBy")
   approvedDocs  Document[]      @relation("ApprovedBy")
   sentMessages  Communication[] @relation("Sender")
+  chatMessages  ChatMessage[]   @relation("ChatSender")
   notifications Notification[]
 
   projectsAssigned ProjectUser[]
@@ -189,6 +190,7 @@ model Project {
   documents       Document[]
   payments        Payment[]
   communications  Communication[]
+  chatMessages    ChatMessage[]
   notifications   Notification[]
   pertNodes       PertNode[]
   delayAnalytics  DelayAnalytics[]
@@ -485,4 +487,22 @@ model PertNode {
   phase          Phase?   @relation(fields: [phaseId], references: [id], onDelete: SetNull)
 
   @@index([projectId])
+}
+
+model ChatMessage {
+  id           String   @id @default(cuid())
+  projectId    String
+  senderId     String
+  senderName   String
+  senderRole   String
+  content      String
+  taggedUserId String?
+  taggedName   String?
+  createdAt    DateTime @default(now())
+
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sender       User     @relation("ChatSender", fields: [senderId], references: [id])
+
+  @@index([projectId, createdAt])
+  @@index([taggedUserId])
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { ProjectStatus, PhaseStatus } from "@prisma/client";
+import { notifyByRoles, notifyUser } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -105,14 +106,20 @@ export async function POST(
         await syncDbFlags(true, currentNodalAgreed);
         await logWbsCommunication("[WBS Agreement] Contractor Signed & Agreed to WBS Schedule Baseline", remarkMsg);
 
-        await db.notification.create({
-          data: {
-            userId: user.id,
+        // Notify Nodal/Admin — action required
+        try {
+          await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+            title: "\ud83d\udd14 Contractor Signed WBS — Awaiting Your Approval",
+            message: `Contractor has signed and agreed to the WBS baseline for '${project.title}'. Please review and approve to proceed with baseline locking.`,
             projectId,
-            title: "Contractor Signed WBS Baseline",
-            message: `Contractor has signed and agreed to the WBS schedule baseline for ${project.title}.`,
-          },
-        });
+          }, user.id);
+          // Confirm to contractor themselves
+          await notifyUser(user.id, {
+            title: "\u2705 WBS Agreement Recorded",
+            message: `Your WBS sign-off has been recorded for '${project.title}'. Awaiting Nodal Officer approval.`,
+            projectId,
+          });
+        } catch (_) {}
 
         return NextResponse.json({
           message: "Contractor agreement & sign-off recorded successfully.",
@@ -132,6 +139,15 @@ export async function POST(
         // Reset BOTH flags — nodal/admin must re-approve after contractor revises & re-signs
         await syncDbFlags(false, false);
         await logWbsCommunication("[WBS Agreement] Contractor Requested Schedule Revision", remarkMsg);
+
+        // Notify Nodal/Admin of revision request
+        try {
+          await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+            title: "\ud83d\udd01 WBS Revision Requested by Contractor",
+            message: `Contractor has requested revisions to the WBS schedule for '${project.title}': "${remarkMsg}". Both sign-offs have been reset.`,
+            projectId,
+          }, user.id);
+        } catch (_) {}
 
         return NextResponse.json({
           message: "Contractor schedule revision request recorded. Nodal/Admin approval also reset.",
@@ -173,6 +189,35 @@ export async function POST(
           const { recalculateProjectCpm } = await import("@/lib/cpm");
           await recalculateProjectCpm(projectId);
 
+          // Notify ALL roles: baseline locked
+          try {
+            await notifyByRoles(["CONTRACTOR"], {
+              title: "\ud83d\udd12 WBS Baseline Locked — Execution Can Begin",
+              message: `Dual WBS agreement achieved for '${project.title}'. Baseline is now locked and project execution can commence.`,
+              projectId,
+            }, user.id);
+            await notifyByRoles(["SITE_ENGINEER"], {
+              title: "\ud83d\udd12 Baseline Locked — Site Verification Active",
+              message: `Project '${project.title}' baseline is locked. Sub-stage site verification can begin.`,
+              projectId,
+            }, user.id);
+            await notifyByRoles(["FINANCE_OFFICER"], {
+              title: "\ud83d\udd12 Baseline Locked — Payment Processing Active",
+              message: `Project '${project.title}' baseline is locked. Payment claims can now be processed upon milestone approvals.`,
+              projectId,
+            }, user.id);
+            await notifyByRoles(["MANAGEMENT"], {
+              title: "\ud83d\udd12 Project Execution Commenced",
+              message: `Dual WBS agreement achieved for '${project.title}'. Execution phase has started.`,
+              projectId,
+            }, user.id);
+            await notifyByRoles(["ADMIN"], {
+              title: "\ud83d\udd12 WBS Baseline Locked",
+              message: `Baseline locked for '${project.title}' by ${user.name || user.role}. PERT network recalculated.`,
+              projectId,
+            }, user.id);
+          } catch (_) {}
+
           return NextResponse.json({
             message: "Dual agreement established and baseline locked successfully!",
             project: { ...updatedProject, wbsContractorAgreed: currentContractorAgreed, wbsNodalAgreed: true },
@@ -191,6 +236,20 @@ export async function POST(
 
           await syncDbFlags(currentContractorAgreed, true);
           await logWbsCommunication("[WBS Agreement] Nodal Officer / Admin Approved WBS Schedule Baseline", remarkMsg);
+
+          // Notify contractor to sign if not yet done
+          try {
+            await notifyByRoles(["CONTRACTOR"], {
+              title: "\ud83d\udd14 WBS Approved by JKSPDC — Your Sign-off Required",
+              message: `JKSPDC Nodal Officer has approved the WBS schedule for '${project.title}'. Please sign your agreement to proceed.`,
+              projectId,
+            }, user.id);
+            await notifyByRoles(["ADMIN"], {
+              title: "WBS Approved by Nodal Officer",
+              message: `Nodal Officer approved WBS for '${project.title}'. Contractor sign-off ${currentContractorAgreed ? "also received" : "still pending"}.`,
+              projectId,
+            }, user.id);
+          } catch (_) {}
 
           return NextResponse.json({
             message: "Nodal Officer / Admin agreement recorded successfully.",
@@ -217,6 +276,20 @@ export async function POST(
           where: { projectId },
           data: { status: PhaseStatus.PENDING_REVISION },
         });
+
+        // Notify contractor — action required
+        try {
+          await notifyByRoles(["CONTRACTOR"], {
+            title: "\ud83d\udd14 WBS Revision Required by JKSPDC",
+            message: `JKSPDC has requested WBS schedule revisions for '${project.title}': "${remarkMsg}". Please revise and re-submit.`,
+            projectId,
+          }, user.id);
+          await notifyByRoles(["ADMIN"], {
+            title: "WBS Revision Requested",
+            message: `Nodal Officer requested WBS revision for '${project.title}'. Contractor must re-sign after revisions.`,
+            projectId,
+          }, user.id);
+        } catch (_) {}
 
         return NextResponse.json({
           message: "WBS revision request sent to contractor. Contractor sign-off also reset — contractor must revise and re-sign.",

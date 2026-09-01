@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getSessionUser, requireRole } from "@/lib/session";
 import { ProjectStatus } from "@prisma/client";
 import { getStorageProvider } from "@/lib/cloud/storage";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -146,6 +147,20 @@ export async function POST(req: NextRequest) {
       }
       await db.document.createMany({ data: docCreates });
     }
+
+    // Notifications: project created
+    try {
+      await notifyByRoles(["NODAL_OFFICER"], {
+        title: "🔔 New Project Registered — Action Required",
+        message: `New project '${project.title}' (LOA: ${project.loaNumber}, Contractor: ${project.contractorName}) has been registered. Please initiate WBS phase setup.`,
+        projectId: project.id,
+      }, user.id);
+      await notifyByRoles(["ADMIN", "MANAGEMENT"], {
+        title: "📋 New Project Onboarded",
+        message: `Project '${project.title}' (₹${project.contractValue.toLocaleString("en-IN")}, LOA: ${project.loaNumber}) has been registered by ${user.name || user.role}.`,
+        projectId: project.id,
+      }, user.id);
+    } catch (_) {}
 
     return NextResponse.json(project, { status: 201 });
   } catch (error: any) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,17 @@ export async function POST(
       new Date().toISOString(),
       documentId
     );
+
+    try {
+      const doc = await db.document.findUnique({ where: { id: documentId }, select: { title: true, projectId: true } });
+      if (doc) {
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "📄 Document Receipt Acknowledged",
+          message: `Contractor acknowledged receipt of document '${doc.title}'.`,
+          projectId: doc.projectId,
+        }, user.id);
+      }
+    } catch (_) {}
 
     return NextResponse.json({
       success: true,

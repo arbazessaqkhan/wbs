@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { can } from "@/lib/rbac";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -150,6 +151,70 @@ export async function PATCH(
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);
+    } catch (_) {}
+
+    // Notifications: milestone / sub-stage status updates
+    try {
+      const projTitle = (await db.project.findUnique({ where: { id: projectId }, select: { title: true } }))?.title || projectId;
+      const mTitle = milestone.title;
+
+      if (body.verifiedBySiteEng !== undefined && body.verifiedBySiteEng) {
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "🔍 Sub-stage Site Verified",
+          message: `Site Engineer verified sub-stage '${mTitle}' on-site for project '${projTitle}'.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "✅ Site Verification Logged",
+          message: `Sub-stage '${mTitle}' in project '${projTitle}' verified on-site by Site Engineer.`,
+          projectId,
+        }, user.id);
+      }
+
+      if (body.status === "APPROVED") {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "✅ Sub-stage Approved",
+          message: `Sub-stage '${mTitle}' in project '${projTitle}' has been approved by JKSPDC.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["SITE_ENGINEER"], {
+          title: "Sub-stage Approved",
+          message: `Sub-stage '${mTitle}' in project '${projTitle}' marked as approved.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["MANAGEMENT", "ADMIN"], {
+          title: "Sub-stage Approved",
+          message: `Sub-stage '${mTitle}' approved in project '${projTitle}' by ${user.name || user.role}.`,
+          projectId,
+        }, user.id);
+
+        if (milestone.isTriggerForPayment || milestone.amount) {
+          await notifyByRoles(["FINANCE_OFFICER"], {
+            title: "🔔 Payment Eligible Sub-stage Approved",
+            message: `Payment-triggering sub-stage '${mTitle}' in '${projTitle}' has been approved. Payment claim is now eligible.`,
+            projectId,
+          }, user.id);
+        }
+      } else if (body.status === "REJECTED" || body.status === "PENDING_REVISION") {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "🔄 Sub-stage Revision Requested",
+          message: `Sub-stage '${mTitle}' in '${projTitle}' requires revision. Remarks: ${body.siteEngRemarks || "Please review & re-submit."}`,
+          projectId,
+        }, user.id);
+      } else if (body.status === "COMPLETED" || body.status === "IN_PROGRESS") {
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "📌 Sub-stage Progress Update",
+          message: `Sub-stage '${mTitle}' in '${projTitle}' marked as ${body.status} by ${user.name || user.role}.`,
+          projectId,
+        }, user.id);
+        if (body.status === "COMPLETED") {
+          await notifyByRoles(["SITE_ENGINEER"], {
+            title: "🔍 Site Verification Needed",
+            message: `Sub-stage '${mTitle}' in '${projTitle}' marked complete by Contractor. Ready for site inspection.`,
+            projectId,
+          }, user.id);
+        }
+      }
     } catch (_) {}
 
     return NextResponse.json(milestone);

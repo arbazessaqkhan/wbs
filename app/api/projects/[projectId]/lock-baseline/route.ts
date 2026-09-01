@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import { ProjectStatus } from "@prisma/client";
 import { calculatePertNetwork } from "@/lib/pert";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,21 @@ export async function POST(
         });
       } catch (e) {}
 
+      // Notifications: baseline unlocked
+      try {
+        const proj = await db.project.findUnique({ where: { id: projectId }, select: { title: true } });
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "\u26a0\ufe0f Project Baseline Unlocked",
+          message: `Project '${proj?.title}' baseline has been unlocked by ${user.name || user.role}. WBS re-agreement is required before execution can continue.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "Baseline Unlocked",
+          message: `Baseline for '${proj?.title}' unlocked by ${user.name || user.role}. Dual WBS re-agreement must be completed.`,
+          projectId,
+        }, user.id);
+      } catch (_) {}
+
       return NextResponse.json({
         message: "Project baseline unlocked. WBS schedule, phase approvals, and dual agreement sign-offs reset to original state for re-review.",
         baselineLocked: false,
@@ -142,6 +158,36 @@ export async function POST(
         })),
       }),
     ]);
+
+    // Notifications: baseline locked
+    try {
+      const proj = await db.project.findUnique({ where: { id: projectId }, select: { title: true } });
+      await notifyByRoles(["CONTRACTOR"], {
+        title: "\ud83d\udd12 Project Baseline Locked — Execution Can Begin",
+        message: `Project '${proj?.title}' baseline has been locked. All phases are approved and execution can now commence.`,
+        projectId,
+      }, user.id);
+      await notifyByRoles(["SITE_ENGINEER"], {
+        title: "\ud83d\udd12 Baseline Locked — Site Verification Active",
+        message: `Project '${proj?.title}' baseline is now locked. Sub-stage site verification can begin.`,
+        projectId,
+      }, user.id);
+      await notifyByRoles(["FINANCE_OFFICER"], {
+        title: "\ud83d\udd12 Baseline Locked — Payment Processing Active",
+        message: `Project '${proj?.title}' baseline is locked. Payment claims can now be processed upon milestone approvals.`,
+        projectId,
+      }, user.id);
+      await notifyByRoles(["MANAGEMENT"], {
+        title: "\ud83d\udd12 Project Execution Commenced",
+        message: `Project '${proj?.title}' baseline is locked and execution has commenced.`,
+        projectId,
+      }, user.id);
+      await notifyByRoles(["ADMIN", "NODAL_OFFICER"], {
+        title: "\ud83d\udd12 Baseline Locked",
+        message: `Project '${proj?.title}' baseline has been locked successfully. PERT network generated.`,
+        projectId,
+      }, user.id);
+    } catch (_) {}
 
     return NextResponse.json({
       message: "Baseline locked and PERT network generated successfully.",

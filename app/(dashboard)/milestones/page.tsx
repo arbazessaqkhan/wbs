@@ -278,6 +278,134 @@ export default function MilestonesPage() {
                 </div>
               )}
 
+              {/* ============================================================ */}
+              {/* PROJECT-LEVEL LD BREAKDOWN (scope = ENTIRE_PROJECT records)   */}
+              {/* ============================================================ */}
+              {(() => {
+                const projLdRecords = allUniqueDelayRecords.filter(
+                  (r: any) =>
+                    r.projectId === proj.id &&
+                    r.scope === "ENTIRE_PROJECT" &&
+                    (r.ldApplied || r.requestStatus === "APPROVED_WITH_LD") &&
+                    r.requestStatus !== "WAIVED" &&
+                    r.requestStatus !== "REJECTED" &&
+                    (r.ldAmount || 0) > 0
+                );
+                if (projLdRecords.length === 0) return null;
+
+                const totalProjLd = projLdRecords.reduce((s: number, r: any) => s + (r.ldAmount || 0), 0);
+                const isExpanded = Boolean(openLdAccordions[`proj-${proj.id}`]);
+
+                return (
+                  <div className="mx-1 mb-1 border border-violet-200 bg-violet-50/40 rounded-xl overflow-hidden shadow-2xs font-sans">
+                    {/* Header */}
+                    <div
+                      onClick={() => toggleLdAccordion(`proj-${proj.id}`)}
+                      className="p-2.5 bg-violet-100/60 hover:bg-violet-100 flex items-center justify-between cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-2">
+                        <ShieldAlert className="w-4 h-4 text-violet-700 shrink-0" />
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-violet-950">
+                            🌐 Entire Project — Liquidated Damages Breakdown
+                          </span>
+                          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-violet-200 text-violet-900 border border-violet-300">
+                            {projLdRecords.length} Order(s)
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <span className="text-[9px] uppercase font-bold text-violet-700 block">Total Project LD</span>
+                          <span className="text-xs font-mono font-extrabold text-violet-900 bg-violet-200/80 px-2 py-0.5 rounded border border-violet-300">
+                            ₹{totalProjLd.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <button type="button" className="p-1 rounded-lg text-violet-700 hover:bg-violet-200/60 transition-colors">
+                          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Body */}
+                    {isExpanded && (
+                      <div className="p-3 bg-white border-t border-violet-200 space-y-2.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-violet-900 uppercase tracking-wider pb-1 border-b border-violet-100">
+                          <span>All Project-Level Imposed LD Orders ({projLdRecords.length})</span>
+                          <span>Cumulative Project LD: ₹{totalProjLd.toLocaleString("en-IN")}</span>
+                        </div>
+                        <div className="space-y-2">
+                          {projLdRecords.map((rec: any, index: number) => {
+                            const isInstant = rec.classification === "INSTANT_FLAT_LD_PENALTY";
+                            const isPending = !isInstant && rec.ldApplied;
+                            return (
+                              <div
+                                key={`proj-ld-${rec.id || index}`}
+                                className={`p-2.5 border rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                                  isInstant
+                                    ? "bg-green-50/70 border-green-300"
+                                    : "bg-amber-50/70 border-amber-300"
+                                }`}
+                              >
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-[10px] font-bold bg-violet-600 text-white px-1.5 py-0.5 rounded font-mono">
+                                      Order #{index + 1}
+                                    </span>
+                                    {isInstant ? (
+                                      <span className="text-[10px] font-extrabold bg-green-600 text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                                        ⚡ ACTIVE — IMPOSED NOW
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-extrabold bg-amber-500 text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                                        ⏳ PENDING — Awaits Project Deadline
+                                      </span>
+                                    )}
+                                    <span className="font-bold text-[#0d253d]">
+                                      {rec.createdAt ? format(new Date(rec.createdAt), "MMM dd, yyyy") : "Official Order"}
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 font-mono">(Entire Project)</span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-600 italic">
+                                    &ldquo;{rec.reason || "Formal LD Imposition Order"}&rdquo;
+                                  </p>
+                                  <div className="text-[10px] text-slate-500 font-mono">
+                                    Basis: Total Contract Value (₹{(proj.contractValue || 0).toLocaleString("en-IN")}) @ {rec.ldPercentage || 0}%/wk
+                                  </div>
+                                  <div className={`text-[10px] font-semibold px-2 py-1 rounded mt-0.5 ${
+                                    isInstant ? "text-green-800 bg-green-100" : "text-amber-800 bg-amber-100"
+                                  }`}>
+                                    {isInstant
+                                      ? "✅ This penalty was imposed immediately upon issuance — recovered from next payment disbursement."
+                                      : "📅 This penalty will activate & be deducted only after the overall project completion deadline lapses."}
+                                  </div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <span className="text-[9px] text-slate-500 uppercase font-bold block">Imposed Penalty</span>
+                                  <span className={`text-xs font-mono font-extrabold px-2 py-0.5 rounded border ${
+                                    isInstant
+                                      ? "text-green-800 bg-green-100 border-green-400"
+                                      : "text-rose-700 bg-rose-100 border-rose-300"
+                                  }`}>
+                                    ₹{(rec.ldAmount || 0).toLocaleString("en-IN")}
+                                  </span>
+                                  {isPending && (
+                                    <span className="text-[9px] text-amber-700 font-bold block mt-0.5">Pending Recovery</span>
+                                  )}
+                                  {isInstant && (
+                                    <span className="text-[9px] text-green-700 font-bold block mt-0.5">Recovered</span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {phases.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#64748d] italic">
                   No phases registered for this project yet.
@@ -496,16 +624,35 @@ export default function MilestonesPage() {
 
                                   {manualLdRecords.length > 0 ? (
                                     <div className="space-y-2">
-                                      {manualLdRecords.map((rec: any, index: number) => (
+                                      {manualLdRecords.map((rec: any, index: number) => {
+                                        const isInstant = rec.classification === "INSTANT_FLAT_LD_PENALTY";
+                                        const isPending = !isInstant && rec.ldApplied && (rec.classification === "JKSPDC_EXTENSION_WITH_LD" || rec.classification === "CONTRACTOR_DELAY_LD_IMPOSED");
+                                        return (
                                         <div
                                           key={`phase-ld-rec-${rec.id || "no-id"}-${index}`}
-                                          className="p-2.5 bg-rose-50/60 border border-rose-200 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                          className={`p-2.5 border rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                                            isInstant
+                                              ? "bg-green-50/70 border-green-300"
+                                              : isPending
+                                              ? "bg-amber-50/70 border-amber-300"
+                                              : "bg-rose-50/60 border-rose-200"
+                                          }`}
                                         >
-                                          <div className="space-y-0.5">
-                                            <div className="flex items-center gap-2">
-                                              <span className="text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.2 rounded font-mono">
+                                          <div className="space-y-1">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                              <span className="text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded font-mono">
                                                 Order #{index + 1}
                                               </span>
+                                              {/* STATUS BADGE — most important visual signal */}
+                                              {isInstant ? (
+                                                <span className="text-[10px] font-extrabold bg-green-600 text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                                                  ⚡ ACTIVE — IMPOSED NOW
+                                                </span>
+                                              ) : isPending ? (
+                                                <span className="text-[10px] font-extrabold bg-amber-500 text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                                                  ⏳ PENDING — Awaits Deadline
+                                                </span>
+                                              ) : null}
                                               <span className="font-bold text-[#0d253d]">
                                                 {rec.createdAt ? format(new Date(rec.createdAt), "MMM dd, yyyy") : "Official Order"}
                                               </span>
@@ -514,21 +661,44 @@ export default function MilestonesPage() {
                                               </span>
                                             </div>
                                             <p className="text-[11px] text-slate-600 italic">
-                                              "{rec.reason || "Formal LD Imposition Order"}"
+                                              &ldquo;{rec.reason || "Formal LD Imposition Order"}&rdquo;
                                             </p>
                                             <div className="text-[10px] text-slate-500 font-mono">
                                               Basis: {rec.ldCalculationBasis === "PHASE_VALUE" ? `Phase Value (₹${(rec.phaseValue || baseAmount).toLocaleString("en-IN")})` : `Contract Value (₹${(proj.contractValue || baseAmount).toLocaleString("en-IN")})`} @ {rec.ldPercentage || ldRatePct}%/wk
+                                            </div>
+                                            {/* TRIGGER CONDITION EXPLAINER */}
+                                            <div className={`text-[10px] font-semibold px-2 py-1 rounded mt-0.5 ${
+                                              isInstant
+                                                ? "text-green-800 bg-green-100"
+                                                : "text-amber-800 bg-amber-100"
+                                            }`}>
+                                              {isInstant
+                                                ? "✅ This penalty was imposed immediately upon issuance — no deadline wait required."
+                                                : rec.scope === "ENTIRE_PROJECT"
+                                                ? "📅 This penalty will activate & be deducted only after the overall project completion deadline lapses."
+                                                : `📌 This penalty will activate & be deducted only after Phase #${phase.sequenceOrder} deadline lapses.`}
                                             </div>
                                           </div>
 
                                           <div className="text-right shrink-0">
                                             <span className="text-[9px] text-slate-500 uppercase font-bold block">Imposed Penalty</span>
-                                            <span className="text-xs font-mono font-extrabold text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-300">
+                                            <span className={`text-xs font-mono font-extrabold px-2 py-0.5 rounded border ${
+                                              isInstant
+                                                ? "text-green-800 bg-green-100 border-green-400"
+                                                : "text-rose-700 bg-rose-100 border-rose-300"
+                                            }`}>
                                               ₹{(rec.ldAmount || 0).toLocaleString("en-IN")}
                                             </span>
+                                            {isPending && (
+                                              <span className="text-[9px] text-amber-700 font-bold block mt-0.5">Pending Recovery</span>
+                                            )}
+                                            {isInstant && (
+                                              <span className="text-[9px] text-green-700 font-bold block mt-0.5">Recovered</span>
+                                            )}
                                           </div>
                                         </div>
-                                      ))}
+                                        );
+                                      })}
                                     </div>
                                   ) : autoOverdueLdAmount > 0 ? (
                                     <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs flex items-center justify-between gap-2">
@@ -673,6 +843,7 @@ export default function MilestonesPage() {
           {selectedProjectId && (
             <DelayAnalyticsPanel
               projectId={selectedProjectId}
+              initialPhases={projects.find((p) => p.id === selectedProjectId)?.phases}
               contractValue={projects.find((p) => p.id === selectedProjectId)?.contractValue || 0}
               userRole={userRole}
               onSuccess={refetch}

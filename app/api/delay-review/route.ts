@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
+import { notifyByRoles, notifyUser } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -288,24 +289,11 @@ export async function POST(req: NextRequest) {
       } catch (_) { }
 
       try {
-        const nodalAdminUsers = await db.user.findMany({
-          where: {
-            role: { in: ["ADMIN", "NODAL_OFFICER"] },
-            isActive: true,
-          },
-          select: { id: true },
-        });
-
-        for (const targetUser of nodalAdminUsers) {
-          await db.notification.create({
-            data: {
-              userId: targetUser.id,
-              projectId,
-              title: `Contractor Clarification Note Received`,
-              message: `Contractor (${user.name}) submitted clarification on LD / Extension order: "${contractorExplanation.trim().slice(0, 100)}..."`,
-            },
-          });
-        }
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "💬 Contractor Dispute / Clarification Received",
+          message: `Contractor (${user.name}) submitted clarification on LD / Extension order: "${contractorExplanation.trim().slice(0, 100)}..."`,
+          projectId,
+        }, user.id);
       } catch (_) { }
 
       return NextResponse.json({ success: true, message: "Clarification note and document attachment submitted successfully for review!" });
@@ -390,18 +378,30 @@ export async function POST(req: NextRequest) {
         where: { id: phaseId },
         select: { id: true, phaseValue: true, plannedEnd: true, status: true },
       });
+      const parsedPhaseVal = parseFloat(String(phaseValue || 0)) || 0;
       if (ldCalculationBasis === "PHASE_VALUE" || ldCalculationBasis === "MILESTONE_VALUE") {
-        if (targetPhaseObj?.phaseValue && targetPhaseObj.phaseValue > 0) {
+        if (parsedPhaseVal > 0) {
+          baseValue = parsedPhaseVal;
+        } else if (targetPhaseObj?.phaseValue && targetPhaseObj.phaseValue > 0) {
           baseValue = targetPhaseObj.phaseValue;
-        } else if (phaseValue && parseFloat(String(phaseValue)) > 0) {
-          baseValue = parseFloat(String(phaseValue));
         }
       }
     }
 
     const maxCapAmount = (baseValue * (project.maxLdPercentage || 10.0)) / 100;
 
-    if (isForceMajeureEvent) {
+    if (actionType === "INSTANT_FLAT_LD") {
+      classification = "INSTANT_FLAT_LD_PENALTY";
+      const rawFlat = parseFloat(String(customLdAmount || 0));
+      if (rawFlat <= 0) {
+        return NextResponse.json({ error: "Please enter a valid flat LD penalty amount greater than ₹0." }, { status: 400 });
+      }
+      ldApplied = true;
+      computedLdAmount = Math.min(rawFlat, maxCapAmount);
+      computedLdAmount = Math.round(computedLdAmount * 100) / 100;
+      grantedExtensionDays = 0;
+      parsedLdPct = 0;
+    } else if (isForceMajeureEvent) {
       classification = "FORCE_MAJEURE_OR_EMPLOYER_DELAY_EOT";
       grantedExtensionDays = parsedExtDays;
       ldApplied = false;
@@ -411,31 +411,10 @@ export async function POST(req: NextRequest) {
       classification = "CONTRACTOR_DELAY_LD_IMPOSED";
       if (parsedLdPct > 0 || (customLdAmount && parseFloat(String(customLdAmount)) > 0)) {
         ldApplied = true;
-        let targetPlannedEnd: Date | null = null;
-        if (targetPhaseObj?.plannedEnd) {
-          targetPlannedEnd = new Date(targetPhaseObj.plannedEnd);
-        } else {
-          const projectPhases = await db.phase.findMany({
-            where: { projectId },
-            orderBy: { sequenceOrder: "asc" },
-            select: { plannedEnd: true },
-          });
-          const lastPhase = projectPhases.length > 0 ? projectPhases[projectPhases.length - 1] : null;
-          if (lastPhase?.plannedEnd) targetPlannedEnd = new Date(lastPhase.plannedEnd);
-        }
-
-        const now = new Date();
-        const isPastTargetDate = targetPlannedEnd ? now.getTime() > targetPlannedEnd.getTime() : false;
-        const delayDays = isPastTargetDate && targetPlannedEnd
-          ? Math.max(1, Math.ceil((now.getTime() - targetPlannedEnd.getTime()) / (1000 * 60 * 60 * 24)))
-          : 7;
-        const delayWeeks = Math.max(1, Math.ceil(delayDays / 7));
-
         if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
           computedLdAmount = parseFloat(String(customLdAmount));
         } else if (parsedLdPct > 0) {
-          const perWeekRate = (baseValue * parsedLdPct) / 100;
-          computedLdAmount = delayWeeks * perWeekRate;
+          computedLdAmount = (baseValue * parsedLdPct) / 100;
         }
         computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
         computedLdAmount = Math.round(computedLdAmount * 100) / 100;
@@ -443,27 +422,16 @@ export async function POST(req: NextRequest) {
         ldApplied = false;
         computedLdAmount = 0;
       }
-
-      if (phaseId && scope === "SPECIFIC_PHASE" && ldApplied) {
-        try {
-          await db.phase.update({
-            where: { id: phaseId },
-            data: { status: "LD_APPLICABLE" },
-          });
-        } catch (_) { }
-      }
     } else if (isJkspdcWithLd || isJkspdcWithoutLd || actionType === "ADMIN_DIRECT_EOT") {
       grantedExtensionDays = parsedExtDays;
       if (parsedLdPct > 0 || (customLdAmount && parseFloat(String(customLdAmount)) > 0)) {
         classification = "JKSPDC_EXTENSION_WITH_LD";
         ldApplied = true;
 
-        const delayWeeks = Math.max(1, Math.ceil(Math.abs(grantedExtensionDays) / 7));
         if (customLdAmount && parseFloat(String(customLdAmount)) > 0) {
           computedLdAmount = parseFloat(String(customLdAmount));
         } else {
-          const perWeekRate = (baseValue * parsedLdPct) / 100;
-          computedLdAmount = delayWeeks * perWeekRate;
+          computedLdAmount = (baseValue * parsedLdPct) / 100;
         }
         computedLdAmount = Math.min(computedLdAmount, maxCapAmount);
         computedLdAmount = Math.round(computedLdAmount * 100) / 100;
@@ -473,6 +441,20 @@ export async function POST(req: NextRequest) {
         computedLdAmount = 0;
         parsedLdPct = 0;
       }
+    }
+
+    if (phaseId && scope === "SPECIFIC_PHASE") {
+      try {
+        await db.phase.update({
+          where: { id: phaseId },
+          data: {
+            status: ldApplied ? "LD_APPLICABLE" : undefined,
+            customLdPercentage: parsedLdPct > 0 ? parsedLdPct : undefined,
+            ldCalculationBasis: ldCalculationBasis || undefined,
+            phaseValue: parseFloat(String(phaseValue || 0)) > 0 ? parseFloat(String(phaseValue)) : undefined,
+          },
+        });
+      } catch (_) { }
     }
 
     if (grantedExtensionDays !== 0 && scope === "SPECIFIC_PHASE" && phaseId) {
@@ -533,19 +515,58 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      const contractorUsers = await db.user.findMany({
-        where: { role: "CONTRACTOR", isActive: true },
-        select: { id: true },
-      });
-      for (const cUser of contractorUsers) {
-        await db.notification.create({
-          data: {
-            userId: cUser.id,
-            projectId,
-            title: `Formal Order Issued: ${classification.replace(/_/g, " ")}`,
-            message: `An official order was issued (${scope === "ENTIRE_PROJECT" ? "Entire Project" : "Phase WBS"}). Extension: +${grantedExtensionDays} Days, LD Penalty: ₹${computedLdAmount.toLocaleString("en-IN")}. You may view details and submit a clarification/justification if needed.`,
-          },
-        });
+      // Comprehensive Notifications by Role for LD / EOT Orders
+      const projTitle = (await db.project.findUnique({ where: { id: projectId }, select: { title: true } }))?.title || projectId;
+      const isInstant = classification === "INSTANT_FLAT_LD_PENALTY";
+      const hasLd = computedLdAmount > 0;
+      const scopeLabel = scope === "ENTIRE_PROJECT" ? "Entire Project" : "Phase WBS";
+
+      if (isInstant) {
+        // Instant Flat LD Penalty
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "⚡ Immediate LD Penalty Imposed",
+          message: `An immediate LD penalty of ₹${computedLdAmount.toLocaleString("en-IN")} has been imposed on ${scopeLabel} for project '${projTitle}'. Recovery applies to next payment.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["FINANCE_OFFICER"], {
+          title: "⚡ Action Required — Instant LD Deduction",
+          message: `Immediate LD penalty of ₹${computedLdAmount.toLocaleString("en-IN")} must be deducted from the next RA Bill for project '${projTitle}'.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN", "MANAGEMENT"], {
+          title: "⚡ Instant LD Issued",
+          message: `Instant LD penalty ₹${computedLdAmount.toLocaleString("en-IN")} issued on '${projTitle}' (${scopeLabel}) by ${user.name || user.role}.`,
+          projectId,
+        }, user.id);
+      } else if (hasLd) {
+        // Scheduled LD / EOT with LD
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "⚠️ Time Extension Granted with LD Penalty",
+          message: `Extension of +${grantedExtensionDays} days granted with LD penalty ₹${computedLdAmount.toLocaleString("en-IN")} on ${scopeLabel} for '${projTitle}'. Deducted if deadline lapses.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["FINANCE_OFFICER"], {
+          title: "📋 LD Deduction Tracking",
+          message: `Scheduled LD penalty ₹${computedLdAmount.toLocaleString("en-IN")} tracked for '${projTitle}' (${scopeLabel}). Active upon deadline expiry.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN", "MANAGEMENT"], {
+          title: "⚠️ EOT with LD Order Issued",
+          message: `Extension +${grantedExtensionDays}d with LD ₹${computedLdAmount.toLocaleString("en-IN")} issued for '${projTitle}'.`,
+          projectId,
+        }, user.id);
+      } else {
+        // EOT Without LD
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "⏱️ Time Extension Granted (No Penalty)",
+          message: `Time extension of +${grantedExtensionDays} day(s) granted for '${projTitle}' (${scopeLabel}) with zero financial penalty.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN", "MANAGEMENT", "FINANCE_OFFICER"], {
+          title: "⏱️ EOT Granted (No LD)",
+          message: `Time extension of +${grantedExtensionDays} day(s) granted for '${projTitle}' without LD penalty.`,
+          projectId,
+        }, user.id);
       }
     } catch (_) { }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -124,6 +125,29 @@ export async function POST(
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);
     } catch (_) { }
+
+    // Notifications: phase created
+    try {
+      const projTitle = (await db.project.findUnique({ where: { id: projectId }, select: { title: true } }))?.title || projectId;
+      if (user.role === "CONTRACTOR") {
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "\ud83d� New Phase Added — Review Required",
+          message: `Contractor added Phase #${phase.sequenceOrder}: '${phase.title}' to project '${projTitle}'. Please review the WBS schedule.`,
+          projectId,
+        }, user.id);
+      } else {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "\ud83d� Phase Added to Your Project",
+          message: `JKSPDC has added Phase #${phase.sequenceOrder}: '${phase.title}' to project '${projTitle}'. Please review.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["ADMIN"], {
+          title: "\ud83d� Phase Created",
+          message: `Phase #${phase.sequenceOrder}: '${phase.title}' added to '${projTitle}' by ${user.name || user.role}.`,
+          projectId,
+        }, user.id);
+      }
+    } catch (_) {}
 
     return NextResponse.json(phase, { status: 201 });
   } catch (error: any) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { canStartPhaseExecution } from "@/lib/state-machine";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -254,6 +255,48 @@ export async function PATCH(
       const { recalculateProjectCpm } = await import("@/lib/cpm");
       await recalculateProjectCpm(projectId);
     } catch (_) { }
+
+    // Notifications: phase status change
+    try {
+      const projTitle = (await db.project.findUnique({ where: { id: projectId }, select: { title: true } }))?.title || projectId;
+      const phaseRef = `Phase #${phase.sequenceOrder}: '${phase.title}'`;
+      if (body.status === "APPROVED") {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "\u2705 Phase Approved by JKSPDC",
+          message: `${phaseRef} in project '${projTitle}' has been officially approved.`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["MANAGEMENT", "ADMIN"], {
+          title: "\ud83c\udfaf Phase Approved",
+          message: `${phaseRef} approved by ${user.name || user.role} in '${projTitle}'.`,
+          projectId,
+        }, user.id);
+      } else if (body.status === "PENDING_REVISION" || body.status === "REJECTED") {
+        await notifyByRoles(["CONTRACTOR"], {
+          title: "\ud83d\udd04 Phase Revision Required",
+          message: `${phaseRef} in '${projTitle}' has been sent back for revision. Remarks: ${body.remarks || "Please review and re-submit."}`,
+          projectId,
+        }, user.id);
+        await notifyByRoles(["ADMIN"], {
+          title: "Phase Revision Requested",
+          message: `${phaseRef} sent for revision by ${user.name || user.role} in '${projTitle}'.`,
+          projectId,
+        }, user.id);
+      } else if (body.status === "COMPLETED" || body.status === "SUBMITTED" || body.status === "IN_PROGRESS") {
+        await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
+          title: "\ud83d\udccc Phase Status Updated — Review Required",
+          message: `${phaseRef} in '${projTitle}' has been marked as ${body.status} by ${user.name || user.role}. Please review.`,
+          projectId,
+        }, user.id);
+        if (body.status === "COMPLETED") {
+          await notifyByRoles(["SITE_ENGINEER"], {
+            title: "\ud83d\udccc Phase Ready for Site Verification",
+            message: `${phaseRef} in '${projTitle}' has been completed by the contractor. Physical site verification may be required.`,
+            projectId,
+          }, user.id);
+        }
+      }
+    } catch (_) {}
 
     return NextResponse.json(updatedPhase);
   } catch (error: any) {

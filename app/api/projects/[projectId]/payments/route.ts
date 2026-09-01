@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,29 @@ export async function POST(
         pendingReason: body.remarks || null,
       },
     });
+
+    // Notifications: RA Bill / payment submission
+    try {
+      const projTitle = (await db.project.findUnique({ where: { id: projectId }, select: { title: true } }))?.title || projectId;
+      const billNo = payment.raBillNumber || "RA Bill";
+      const amtStr = `₹${totalClaim.toLocaleString("en-IN")}`;
+
+      await notifyByRoles(["FINANCE_OFFICER"], {
+        title: "🔔 New RA Bill Submitted — Audit Required",
+        message: `RA Bill ${billNo} (${amtStr}) submitted for project '${projTitle}'. Pending financial audit and scrutiny.`,
+        projectId,
+      }, user.id);
+      await notifyByRoles(["NODAL_OFFICER"], {
+        title: "🔔 RA Bill Claim Submitted",
+        message: `RA Bill ${billNo} (${amtStr}) submitted for project '${projTitle}'.`,
+        projectId,
+      }, user.id);
+      await notifyByRoles(["ADMIN"], {
+        title: "Payment Submission Logged",
+        message: `RA Bill ${billNo} (${amtStr}) submitted by ${user.name || user.role} on '${projTitle}'.`,
+        projectId,
+      }, user.id);
+    } catch (_) {}
 
     return NextResponse.json(payment, { status: 201 });
   } catch (error: any) {

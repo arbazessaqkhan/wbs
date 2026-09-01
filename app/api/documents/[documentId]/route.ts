@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { notifyByRoles, notifyUser } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +60,18 @@ export async function PATCH(
       }
       const updated = await db.document.update({
         where: { id: documentId },
-        data: {
-          isLocked: true,
-          lockedAt: new Date(),
-        },
+        data: { isLocked: true, lockedAt: new Date() },
       });
+      // Notify contractor the document is locked
+      try {
+        if (document.uploadedById) {
+          await notifyUser(document.uploadedById, {
+            title: "\ud83d\udccc Document Locked by JKSPDC",
+            message: `Document '${document.title}' has been locked by JKSPDC and cannot be modified or deleted.`,
+            projectId: document.projectId,
+          });
+        }
+      } catch (_) {}
       return NextResponse.json(updated);
     }
 
@@ -150,38 +158,30 @@ export async function PATCH(
         },
       });
 
-      // Send in-app notification to the uploader
+      // Send full notifications by role
       try {
+        const emoji = action === "approve" ? "\u2705" : action === "reject" ? "\u274c" : "\ud83d\udd04";
+        const urgency = action === "approve" ? "approved" : action === "reject" ? "rejected" : "sent back for revision";
+
+        // Notify the uploader
         if (document.uploadedById) {
-          await db.notification.create({
-            data: {
-              userId: document.uploadedById,
-              projectId: document.projectId,
-              title: `Document ${statusTitle}: ${document.title}`,
-              message: notes ? `Notes: ${notes}` : `Your document '${document.title}' has been marked as ${statusTitle.toLowerCase()}.`,
-            },
+          const uploaderMsg = notes
+            ? `Your document '${document.title}' has been ${urgency} by JKSPDC. Notes: ${notes}`
+            : `Your document '${document.title}' has been ${urgency} by JKSPDC.`;
+          await notifyUser(document.uploadedById, {
+            title: `${emoji} Document ${statusTitle}: ${document.title}`,
+            message: uploaderMsg,
+            projectId: document.projectId,
           });
         }
-      } catch (e) {
-        console.error("Failed to send document review notification:", e);
-      }
 
-      // Log permanent communication entry for audit log history
-      try {
-        await db.communication.create({
-          data: {
-            projectId: document.projectId,
-            senderId: user.id,
-            recipientRole: updated.uploadedBy?.role || "CONTRACTOR",
-            subject: `[Document Review] ${statusTitle}: ${document.title}`,
-            message: notes
-              ? `Document: ${document.title} (v${document.version})\nReview Decision: ${statusTitle}\nTechnical Remarks: ${notes}`
-              : `Document: ${document.title} (v${document.version})\nReview Decision: ${statusTitle}`,
-          },
-        });
-      } catch (e) {
-        console.error("Failed to log document review communication:", e);
-      }
+        // Notify ADMIN for audit record
+        await notifyByRoles(["ADMIN"], {
+          title: `Document ${statusTitle}`,
+          message: `Document '${document.title}' ${urgency} by ${user.name || resolvedRole}.`,
+          projectId: document.projectId,
+        }, user.id);
+      } catch (_) {}
 
       return NextResponse.json({
         message: `Document successfully marked as ${statusTitle}`,
