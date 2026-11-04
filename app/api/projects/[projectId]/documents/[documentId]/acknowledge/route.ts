@@ -45,6 +45,15 @@ export async function POST(
     try {
       const doc = await db.document.findUnique({ where: { id: documentId }, select: { title: true, projectId: true } });
       if (doc) {
+        await db.communication.create({
+          data: {
+            projectId: doc.projectId,
+            senderId: user.id,
+            recipientRole: "NODAL_OFFICER",
+            subject: `[Document Acknowledged] Receipt Confirmed for '${doc.title}'`,
+            message: `Contractor (${user.name}) confirmed receipt and acknowledged official document '${doc.title}'.`,
+          },
+        });
         await notifyByRoles(["NODAL_OFFICER", "ADMIN"], {
           title: "📄 Document Receipt Acknowledged",
           message: `Contractor acknowledged receipt of document '${doc.title}'.`,

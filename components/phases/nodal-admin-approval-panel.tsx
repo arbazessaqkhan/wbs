@@ -24,6 +24,7 @@ interface NodalAdminApprovalPanelProps {
   phases: PhaseDTO[];
   contractValue?: number;
   userRole?: string;
+  isBaselineLocked?: boolean;
   onSuccess?: () => void;
 }
 
@@ -32,6 +33,7 @@ export function NodalAdminApprovalPanel({
   phases,
   contractValue = 0,
   userRole = "NODAL_OFFICER",
+  isBaselineLocked = false,
   onSuccess,
 }: NodalAdminApprovalPanelProps) {
   const [loadingAction, setLoadingAction] = useState<{ id: string; type: "APPROVE" | "REJECT" } | null>(null);
@@ -64,6 +66,12 @@ export function NodalAdminApprovalPanel({
   }
 
   const handleApproveSubStage = async (milestoneId: string) => {
+    if (!isBaselineLocked) {
+      alert(
+        "🔒 Baseline Schedule Not Locked!\n\nSub-stage approvals are disabled because the project baseline schedule has not yet been agreed and locked by both parties."
+      );
+      return;
+    }
     setLoadingAction({ id: milestoneId, type: "APPROVE" });
     setSuccessMsg(null);
     setErrorMsg(null);
@@ -94,6 +102,12 @@ export function NodalAdminApprovalPanel({
   };
 
   const handleRejectSubStage = async (milestoneId: string) => {
+    if (!isBaselineLocked) {
+      alert(
+        "🔒 Baseline Schedule Not Locked!\n\nExecution disapprovals or revisions are disabled because the project baseline schedule has not yet been agreed and locked."
+      );
+      return;
+    }
     const note = remarks[milestoneId];
     if (!note || !note.trim()) {
       alert("Please enter disapproval remarks or revision details for contractor.");
@@ -128,6 +142,12 @@ export function NodalAdminApprovalPanel({
   };
 
   const handleApprovePhase = async (phaseId: string) => {
+    if (!isBaselineLocked) {
+      alert(
+        "🔒 Baseline Schedule Not Locked!\n\nMain phase approvals are disabled because the project baseline schedule has not yet been agreed and locked."
+      );
+      return;
+    }
     setLoadingAction({ id: phaseId, type: "APPROVE" });
     setSuccessMsg(null);
     setErrorMsg(null);
@@ -159,6 +179,12 @@ export function NodalAdminApprovalPanel({
   };
 
   const handleRejectPhase = async (phaseId: string) => {
+    if (!isBaselineLocked) {
+      alert(
+        "🔒 Baseline Schedule Not Locked!\n\nPhase disapprovals are disabled because the project baseline schedule has not yet been agreed and locked."
+      );
+      return;
+    }
     const note = remarks[phaseId];
     if (!note || !note.trim()) {
       alert("Please enter disapproval remarks or revision details for contractor.");
@@ -197,8 +223,8 @@ export function NodalAdminApprovalPanel({
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#e3e8ee] pb-4">
         <div>
-          <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-[#533afd]" />
+          <span className="text-[10px] text-[#047857] uppercase font-bold tracking-wider flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-[#047857]" />
             Nodal Officer & System Admin Execution Sign-Off Gate
           </span>
           <h3 className="text-base font-bold text-[#0d253d]">Unified Work Review, Inspection & Approval Panel</h3>
@@ -207,6 +233,18 @@ export function NodalAdminApprovalPanel({
           </p>
         </div>
       </div>
+
+      {!isBaselineLocked && (
+        <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-start gap-3 shadow-2xs">
+          <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h4 className="font-bold text-amber-950">🔒 Baseline Schedule Pending Agreement & Lock</h4>
+            <p className="text-amber-800 leading-relaxed">
+              Execution review and approvals are disabled because the project baseline schedule has not yet been mutually agreed and locked. Please review and lock the baseline schedule under the <strong>WBS Agreement Gate / Nodal Review</strong> tab before approving execution works.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Feedback Banner Messages */}
       {successMsg && (
@@ -271,7 +309,7 @@ export function NodalAdminApprovalPanel({
                     <button type="button" className="text-slate-500 hover:text-slate-800">
                       {isExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
                     </button>
-                    <span className="w-7 h-7 rounded-xl bg-[#1c1e54] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-xl bg-[#06281e] text-white text-xs font-bold flex items-center justify-center shrink-0">
                       #{phase.sequenceOrder}
                     </span>
                     <div>
@@ -416,7 +454,7 @@ export function NodalAdminApprovalPanel({
                     {/* Phase Disapproval / Approval Remarks Display */}
                     {phase.remarks && (
                       <div className="p-2.5 bg-white border border-[#e2e8f0] rounded-lg text-[11px] text-[#334155] flex items-start gap-2 font-mono">
-                        <MessageSquare className="w-3.5 h-3.5 text-[#533afd] shrink-0 mt-0.5" />
+                        <MessageSquare className="w-3.5 h-3.5 text-[#047857] shrink-0 mt-0.5" />
                         <div>
                           <strong className="text-[#0d253d]">Phase Remarks:</strong> {phase.remarks}
                         </div>
@@ -427,7 +465,7 @@ export function NodalAdminApprovalPanel({
                     <div className="space-y-3">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                         <h5 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-                          <CheckSquare className="w-4 h-4 text-[#533afd]" />
+                          <CheckSquare className="w-4 h-4 text-[#047857]" />
                           Sub-Stage Steps Review in Phase #{phase.sequenceOrder} ({milestones.length})
                         </h5>
                         <span className="text-[10px] text-[#64748d]">
@@ -523,7 +561,7 @@ export function NodalAdminApprovalPanel({
                                 {/* Remarks Display */}
                                 {milestone.siteEngRemarks && (
                                   <div className="p-2.5 bg-white border border-[#e2e8f0] rounded-lg text-[11px] text-[#334155] flex items-start gap-2 font-mono">
-                                    <MessageSquare className="w-3.5 h-3.5 text-[#533afd] shrink-0 mt-0.5" />
+                                    <MessageSquare className="w-3.5 h-3.5 text-[#047857] shrink-0 mt-0.5" />
                                     <div>
                                       <strong className="text-[#0d253d]">Inspection & Review Remarks:</strong> {milestone.siteEngRemarks}
                                     </div>
@@ -535,17 +573,27 @@ export function NodalAdminApprovalPanel({
                                   <div className="space-y-3 pt-1">
                                     <input
                                       type="text"
-                                      placeholder="Add approval remarks or disapproval reason for contractor..."
+                                      disabled={isSubBusy || !isBaselineLocked}
+                                      placeholder={
+                                        !isBaselineLocked
+                                          ? "Approvals disabled until project baseline is locked..."
+                                          : "Add approval remarks or disapproval reason for contractor..."
+                                      }
                                       value={remarks[milestone.id] || ""}
                                       onChange={(e) => setRemarks({ ...remarks, [milestone.id]: e.target.value })}
-                                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
+                                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] disabled:opacity-60 disabled:cursor-not-allowed"
                                     />
 
                                     <div className="flex flex-wrap items-center justify-end gap-2.5">
                                       <button
                                         onClick={() => handleRejectSubStage(milestone.id)}
-                                        disabled={isSubBusy}
-                                        className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-4 py-1.5 rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                        disabled={isSubBusy || !isBaselineLocked}
+                                        title={
+                                          !isBaselineLocked
+                                            ? "Baseline schedule must be agreed and locked before requesting revision"
+                                            : undefined
+                                        }
+                                        className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-4 py-1.5 rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                       >
                                         {isSubRejecting ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" /> : <XCircle className="w-3.5 h-3.5 text-rose-600" />}
                                         Disapprove / Request Revision
@@ -553,8 +601,13 @@ export function NodalAdminApprovalPanel({
 
                                       <button
                                         onClick={() => handleApproveSubStage(milestone.id)}
-                                        disabled={isSubBusy}
-                                        className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-bold px-5 py-1.5 rounded-full transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                        disabled={isSubBusy || !isBaselineLocked}
+                                        title={
+                                          !isBaselineLocked
+                                            ? "Baseline schedule must be agreed and locked before approving works"
+                                            : undefined
+                                        }
+                                        className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold px-5 py-1.5 rounded-full transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                       >
                                         {isSubApproving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                                         Approve Sub-Stage Step
@@ -573,24 +626,34 @@ export function NodalAdminApprovalPanel({
                     {!isApproved && (
                       <div className="p-4 bg-[#f8fafc] border border-slate-200 rounded-xl space-y-3">
                         <h5 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-                          <Layers className="w-4 h-4 text-[#533afd]" />
+                          <Layers className="w-4 h-4 text-[#047857]" />
                           Sign-Off & Approve Main Phase #{phase.sequenceOrder}
                         </h5>
 
                         <div className="space-y-3">
                           <input
                             type="text"
-                            placeholder="Enter overall phase approval remarks or disapproval reason for contractor..."
+                            disabled={isBusy || !isBaselineLocked}
+                            placeholder={
+                              !isBaselineLocked
+                                ? "Phase approvals disabled until project baseline is locked..."
+                                : "Enter overall phase approval remarks or disapproval reason for contractor..."
+                            }
                             value={remarks[phase.id] || ""}
                             onChange={(e) => setRemarks({ ...remarks, [phase.id]: e.target.value })}
-                            className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                            className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d] disabled:opacity-60 disabled:cursor-not-allowed"
                           />
 
                           <div className="flex flex-wrap items-center justify-end gap-3">
                             <button
                               onClick={() => handleRejectPhase(phase.id)}
-                              disabled={isBusy}
-                              className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-4 py-2 rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              disabled={isBusy || !isBaselineLocked}
+                              title={
+                                !isBaselineLocked
+                                  ? "Baseline schedule must be agreed and locked before requesting revision"
+                                  : undefined
+                              }
+                              className="bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold px-4 py-2 rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               {isRejecting ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" /> : <XCircle className="w-3.5 h-3.5 text-rose-600" />}
                               Disapprove / Request Revision Phase
@@ -598,9 +661,13 @@ export function NodalAdminApprovalPanel({
 
                             <button
                               onClick={() => handleApprovePhase(phase.id)}
-                              disabled={isBusy}
-                              title="Approve Phase Execution & Release Mandatory Gate"
-                              className="bg-[#533afd] text-white hover:bg-[#4434d4] cursor-pointer text-xs font-bold px-6 py-2 rounded-full transition-all shadow-xs flex items-center gap-2 disabled:opacity-50"
+                              disabled={isBusy || !isBaselineLocked}
+                              title={
+                                !isBaselineLocked
+                                  ? "Baseline schedule must be agreed and locked before approving works"
+                                  : "Approve Phase Execution & Release Mandatory Gate"
+                              }
+                              className="bg-[#047857] text-white hover:bg-[#065f46] cursor-pointer text-xs font-bold px-6 py-2 rounded-full transition-all shadow-xs flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               {isApproving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
                               Approve Main Phase & Release Gate

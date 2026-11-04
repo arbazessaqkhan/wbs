@@ -50,15 +50,15 @@ export function ContractorDashboard({ projects }: ContractorDashboardProps) {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
-              Contractor Execution Workspace
+            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
+              Contractor Workspace
             </span>
             <span className="text-xs text-[#64748d]">Execution Team Portal</span>
           </div>
-          <h1 className="text-xl font-bold text-[#0d253d] mt-1">
-            Contractor Work Execution & Progress Portal
+          <h1 className="text-xl font-light text-[#0d253d] mt-1.5">
+            JKSPDC Contractor <span className="font-semibold text-emerald-700">Work Execution & Progress Portal</span>
           </h1>
-          <p className="text-xs text-[#64748d] mt-0.5">
+          <p className="text-xs text-[#64748d] mt-1 max-w-2xl">
             Submit WBS schedule proposals, upload milestone progress proof, track eligible billing payments, and submit EOT justifications
           </p>
         </div>
@@ -66,50 +66,50 @@ export function ContractorDashboard({ projects }: ContractorDashboardProps) {
 
       {/* Execution KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-[#533afd] transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Awarded Work Packages</span>
-            <Building2 className="w-4 h-4 text-[#533afd]" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Awarded Work Packages</span>
+            <Building2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-[#0d253d] mt-2">{projects.length}</p>
-          <span className="text-[10px] text-[#64748d] block mt-1 font-mono">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{projects.length}</p>
+          <span className="text-[11px] text-[#64748d] block mt-1 font-mono">
             Total Value: ₹{totalAwardedValue.toLocaleString("en-IN")}
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Eligible Unlocked Billing</span>
-            <IndianRupee className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Eligible Unlocked Billing</span>
+            <IndianRupee className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-emerald-600 mt-2">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
             ₹{eligiblePaymentAmount.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-emerald-700 font-semibold block mt-1">
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             Site-Verified Milestones Ready for Billing
           </span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Formal LD Orders Received</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Formal LD Orders Received</span>
             <ShieldAlert className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-amber-600 mt-2">{activeLdNotices.length}</p>
-          <span className="text-[10px] text-amber-700 font-semibold block mt-1">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{activeLdNotices.length}</p>
+          <span className="text-[11px] text-amber-700 font-medium block mt-1">
             Official Orders Open for Justification
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-blue-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Pending Document Proofs</span>
-            <FileText className="w-4 h-4 text-blue-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Pending Document Proofs</span>
+            <FileText className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-blue-700 mt-2">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
             {projects.reduce((sum, p) => sum + ((p.documents || []).length === 0 ? 1 : 0), 0)}
           </p>
-          <span className="text-[10px] text-blue-700 font-semibold block mt-1">
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             Required for Gate Sign-off
           </span>
         </div>
@@ -120,7 +120,7 @@ export function ContractorDashboard({ projects }: ContractorDashboardProps) {
         <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
           <div>
             <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
-              <Upload className="w-5 h-5 text-[#533afd]" />
+              <Upload className="w-5 h-5 text-[#047857]" />
               Active Work Execution Packages & Submission Entry
             </h2>
             <p className="text-xs text-[#64748d]">
@@ -169,7 +169,7 @@ export function ContractorDashboard({ projects }: ContractorDashboardProps) {
                     </div>
                     <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#533afd] transition-all duration-300"
+                        className="h-full bg-[#047857] transition-all duration-300"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -178,7 +178,7 @@ export function ContractorDashboard({ projects }: ContractorDashboardProps) {
                   <div className="flex items-center gap-2">
                     <Link
                       href={`/projects/${proj.id}`}
-                      className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-1.5 shadow-2xs"
+                      className="bg-[#047857] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#065f46] transition-all flex items-center gap-1.5 shadow-2xs"
                     >
                       <Upload className="w-3.5 h-3.5" /> Submit Progress & Docs
                     </Link>
@@ -235,7 +235,7 @@ export function ContractorDashboard({ projects }: ContractorDashboardProps) {
                   <span>Scope: {notice.scope === "ENTIRE_PROJECT" ? "Entire Project" : "Specific Phase"}</span>
                   <Link
                     href="/milestones"
-                    className="text-xs font-bold text-[#533afd] hover:underline flex items-center gap-1"
+                    className="text-xs font-bold text-[#047857] hover:underline flex items-center gap-1"
                   >
                     Submit Clarification / Justification <ArrowRight className="w-3 h-3" />
                   </Link>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PhaseDTO } from "@/types";
-import { Calendar, Save, CheckCircle, UploadCloud, FileText } from "lucide-react";
+import { Calendar, Save, CheckCircle, UploadCloud, FileText, Loader2 } from "lucide-react";
 
 interface WbsProposalFormProps {
   projectId: string;
@@ -86,7 +86,7 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
     <div className="bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider">Contractor WBS Action</span>
+          <span className="text-[10px] text-[#047857] uppercase font-bold tracking-wider">Contractor WBS Action</span>
           <h3 className="text-sm font-semibold text-[#0d253d]">Propose Work Breakdown Schedule (WBS) & Submission Documents</h3>
           <p className="text-xs text-[#64748d]">Submit phase-wise planned dates and upload required initial submission documents to Nodal Officer</p>
         </div>
@@ -98,11 +98,12 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
       </div>
 
       <form onSubmit={handleSaveWbs} className="space-y-4">
+        <fieldset disabled={loading} className="space-y-4 border-0 p-0 m-0 min-w-0">
         <div className="space-y-3">
           {phaseDates.map((phase, idx) => (
             <div key={phase.id} className="p-3 border border-[#e3e8ee] rounded-lg bg-[#f6f9fc] flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-[#1c1e54] text-white text-[11px] font-bold flex items-center justify-center">
+                <span className="w-5 h-5 rounded-full bg-[#06281e] text-white text-[11px] font-bold flex items-center justify-center">
                   {idx + 1}
                 </span>
                 <span className="text-xs font-medium text-[#0d253d]">{phase.title}</span>
@@ -137,7 +138,7 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
         {/* File attachment upload box */}
         <div className="p-4 border border-dashed border-[#a8c3de] rounded-xl bg-[#f6f9fc] space-y-2">
           <label className="block text-xs font-semibold text-[#0d253d] flex items-center gap-2">
-            <UploadCloud className="w-4 h-4 text-[#533afd]" /> Attach Submission Documents (WBS File, Quality Plan, Safety Plan, BG)
+            <UploadCloud className="w-4 h-4 text-[#047857]" /> Attach Submission Documents (WBS File, Quality Plan, Safety Plan, BG)
           </label>
           <input
             type="file"
@@ -150,7 +151,7 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
             className="w-full bg-white border border-[#a8c3de] rounded-lg p-2 text-xs text-[#0d253d]"
           />
           {wbsFiles.length > 0 && (
-            <p className="text-xs text-[#533afd] font-medium">{wbsFiles.length} file(s) selected for cloud upload</p>
+            <p className="text-xs text-[#047857] font-medium">{wbsFiles.length} file(s) selected for cloud upload</p>
           )}
         </div>
 
@@ -158,12 +159,13 @@ export function WbsProposalForm({ projectId, phases, onSuccess }: WbsProposalFor
           <button
             type="submit"
             disabled={loading}
-            className="bg-[#533afd] text-white text-xs font-semibold px-6 py-2.5 rounded-full hover:bg-[#4434d4] transition-all flex items-center gap-2 shadow-sm"
+            className="bg-[#047857] text-white text-xs font-semibold px-6 py-2.5 rounded-full hover:bg-[#065f46] transition-all flex items-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" />
+            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             {loading ? "Submitting WBS & Documents..." : "Submit WBS Schedule & Documents to Nodal Officer"}
           </button>
         </div>
+        </fieldset>
       </form>
     </div>
   );

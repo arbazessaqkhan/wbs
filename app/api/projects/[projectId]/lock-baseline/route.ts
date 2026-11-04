@@ -159,6 +159,19 @@ export async function POST(
       }),
     ]);
 
+    // Log communication audit record for baseline lock
+    try {
+      await db.communication.create({
+        data: {
+          projectId,
+          senderId: user.id,
+          recipientRole: "CONTRACTOR",
+          subject: "[WBS Baseline Locked] Project Baseline Officially Locked",
+          message: `Project baseline has been approved and officially locked by ${user.name || user.role} (${user.role}). WBS execution phase has started.`,
+        },
+      });
+    } catch (e) {}
+
     // Notifications: baseline locked
     try {
       const proj = await db.project.findUnique({ where: { id: projectId }, select: { title: true } });

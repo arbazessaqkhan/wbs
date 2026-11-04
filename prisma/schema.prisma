@@ -84,10 +84,22 @@ model User {
   emailVerified Boolean         @default(false)
   image         String?
   role          String          @default("CONTRACTOR")
+  userType      String          @default("INTERNAL_EMPLOYEE") // INTERNAL_EMPLOYEE | EXTERNAL_CONTRACTOR
+  employeeId    String?
+  designation   String?
+  department    String?
+  phone         String?
   isActive      Boolean         @default(true)
   isArchived    Boolean         @default(false)
+  archivedAt    DateTime?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
+
+  companyId     String?
+  company       Company?        @relation(fields: [companyId], references: [id])
+
+  customRoleId  String?
+  customRole    CustomRole?     @relation(fields: [customRoleId], references: [id])
 
   sessions      Session[]
   accounts      Account[]
@@ -101,6 +113,9 @@ model User {
 
   @@index([email])
   @@index([role])
+  @@index([companyId])
+  @@index([userType])
+  @@index([isArchived])
 }
 
 model Session {
@@ -196,10 +211,14 @@ model Project {
   delayAnalytics  DelayAnalytics[]
   assignedUsers   ProjectUser[]
   bankGuarantees  BankGuarantee[]
+  companyId       String?
+  company         Company?        @relation(fields: [companyId], references: [id])
+  consortiumCompanies ProjectCompany[]
 
   @@index([status])
   @@index([code])
   @@index([isArchived])
+  @@index([companyId])
 }
 
 model Phase {
@@ -233,6 +252,13 @@ model Phase {
   ldCalculationBasis   String?       @default("TOTAL_CONTRACT_VALUE")
   phaseValue           Float?
 
+  createdById          String?
+  createdByName        String?
+  createdByRole        String?
+  updatedById          String?
+  updatedByName        String?
+  updatedByRole        String?
+
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -262,6 +288,13 @@ model Milestone {
   verifiedBySiteEng    Boolean     @default(false)
   siteEngRemarks       String?
   siteEngVerifiedAt    DateTime?
+
+  createdById          String?
+  createdByName        String?
+  createdByRole        String?
+  updatedById          String?
+  updatedByName        String?
+  updatedByRole        String?
 
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
@@ -505,4 +538,73 @@ model ChatMessage {
 
   @@index([projectId, createdAt])
   @@index([taggedUserId])
+}
+
+model Company {
+  id          String    @id @default(cuid())
+  name        String
+  code        String    @unique
+  regNumber   String?
+  email       String?
+  phone       String?
+  address     String?
+  status      String    @default("ACTIVE") // ACTIVE, INACTIVE, BLACKLISTED
+  isArchived  Boolean   @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  users       User[]
+  projects    Project[]
+  projectConsortiums ProjectCompany[]
+
+  @@index([name])
+  @@index([status])
+  @@index([isArchived])
+}
+
+model CustomRole {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@index([name])
+}
+
+model RolePermission {
+  id         String     @id @default(cuid())
+  roleId     String
+  module     String
+  canView    Boolean    @default(false)
+  canAdd     Boolean    @default(false)
+  canEdit    Boolean    @default(false)
+  canDelete  Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  role       CustomRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, module])
+}
+
+model ProjectCompany {
+  id              String   @id @default(cuid())
+  projectId       String
+  companyId       String
+  role            String   @default("CONTRACTOR") // CONTRACTOR, CONSORTIUM_PARTNER, SUBCONTRACTOR
+  sharePercentage Float?
+  assignedAt      DateTime @default(now())
+
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, companyId])
+  @@index([projectId])
+  @@index([companyId])
 }

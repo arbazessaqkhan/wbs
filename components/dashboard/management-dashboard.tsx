@@ -63,26 +63,24 @@ export function ManagementDashboard({ projects }: ManagementDashboardProps) {
   return (
     <div className="space-y-8 font-sans">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-[#1c1e54] to-[#2a2d7c] p-6 rounded-2xl text-white shadow-lg">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-indigo-500/30 text-indigo-200 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-indigo-400/30">
-              Executive Suite Mode
+            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
+              Executive Suite
             </span>
-            <span className="text-xs text-indigo-300 font-mono font-semibold">
-              Live Monitoring & PERT Variance
-            </span>
+            <span className="text-xs text-[#64748d]">Live Telemetry & Strategic PERT Deviations</span>
           </div>
-          <h1 className="text-2xl font-bold mt-1">
-            Managing Director Strategic Oversight Portal
+          <h1 className="text-xl font-light text-[#0d253d] mt-1.5">
+            JKSPDC Managing Director <span className="font-semibold text-emerald-700">Strategic Oversight Portal</span>
           </h1>
-          <p className="text-xs text-indigo-200 mt-1 max-w-2xl">
+          <p className="text-xs text-[#64748d] mt-1 max-w-2xl">
             State-wide project portfolio health, critical path schedule deviations, contractual LD exposure, and executive performance analytics across all hydro-electric & capital works.
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span className="text-xs font-semibold bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-xl border border-white/20 backdrop-blur-xs flex items-center gap-2">
-            <Activity className="w-4 h-4 text-emerald-400 animate-pulse" />
+          <span className="text-xs font-semibold bg-emerald-50 text-emerald-800 px-3.5 py-2 rounded-xl border border-emerald-200 flex items-center gap-2 shadow-2xs">
+            <Activity className="w-4 h-4 text-emerald-700 animate-pulse" />
             {projects.length} Monitored Contracts
           </span>
         </div>
@@ -90,67 +88,67 @@ export function ManagementDashboard({ projects }: ManagementDashboardProps) {
 
       {/* Strategic KPI Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-[#533afd] transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Total Portfolio Value</span>
-            <Building2 className="w-4 h-4 text-[#533afd]" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Total Portfolio Value</span>
+            <Building2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-[#0d253d] mt-2">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
             ₹{totalPortfolioValue.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-[#64748d] block mt-1">
+          <span className="text-[11px] text-[#64748d] block mt-1">
             Across {activeProjectsCount} Monitored Projects
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">On-Track Contracts</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">On-Track Contracts</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-emerald-600 mt-2">
-            {onTrackCount} / {activeProjectsCount}
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
+            {onTrackCount} <span className="text-sm font-normal text-[#64748d]">/ {activeProjectsCount}</span>
           </p>
-          <span className="text-[10px] text-emerald-700 font-semibold block mt-1">
-            {activeProjectsCount > 0 ? Math.round((onTrackCount / activeProjectsCount) * 100) : 0}% Baseline Schedule Compliance
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
+            {activeProjectsCount > 0 ? Math.round((onTrackCount / activeProjectsCount) * 100) : 0}% Baseline Compliance
           </span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Delayed Contracts</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Delayed Contracts</span>
             <AlertTriangle className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-amber-600 mt-2">
-            {delayedProjects.length} Projects
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
+            {delayedProjects.length} <span className="text-sm font-normal text-[#64748d]">Projects</span>
           </p>
-          <span className="text-[10px] text-amber-700 font-semibold block mt-1">
+          <span className="text-[11px] text-amber-700 font-medium block mt-1">
             Requiring Nodal / MD Review
           </span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-rose-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Imposed LD Exposure</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Imposed LD Exposure</span>
             <ShieldAlert className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-rose-600 mt-2">
+          <p className="text-2xl font-bold font-tabular text-rose-700 mt-1">
             ₹{totalLdExposure.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-rose-700 font-semibold block mt-1">
+          <span className="text-[11px] text-rose-700 font-medium block mt-1">
             Liquidated Damages Recoverable
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-blue-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Total EOT Granted</span>
-            <Clock className="w-4 h-4 text-blue-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Total EOT Granted</span>
+            <Clock className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-blue-700 mt-2">
-            +{totalEotDaysGranted} Days
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
+            +{totalEotDaysGranted} <span className="text-sm font-normal text-[#64748d]">Days</span>
           </p>
-          <span className="text-[10px] text-blue-700 font-semibold block mt-1">
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             Approved Extension Buffers
           </span>
         </div>
@@ -161,14 +159,14 @@ export function ManagementDashboard({ projects }: ManagementDashboardProps) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#e3e8ee] pb-4">
           <div>
             <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-[#533afd]" />
+              <BarChart3 className="w-5 h-5 text-emerald-700" />
               State-Wide Project Execution & Health Matrix
             </h2>
             <p className="text-xs text-[#64748d]">
               Live breakdown of active projects, contract values, phase completion, and LD status
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-[#533afd] bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 self-start sm:self-auto">
+          <span className="text-xs font-mono font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 self-start sm:self-auto">
             {projects.length} Total Registered Contracts
           </span>
         </div>
@@ -195,7 +193,7 @@ export function ManagementDashboard({ projects }: ManagementDashboardProps) {
               <div key={`mgmt-proj-${proj.id}-${projIdx}`} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 p-3 rounded-xl transition-all">
                 <div className="space-y-1 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-xs font-bold text-[#0d253d] hover:text-[#533afd]">
+                    <h3 className="text-xs font-bold text-[#0d253d] hover:text-emerald-700">
                       {proj.title}
                     </h3>
                     <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
@@ -227,7 +225,7 @@ export function ManagementDashboard({ projects }: ManagementDashboardProps) {
                     </div>
                     <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#533afd] transition-all duration-300"
+                        className="h-full bg-emerald-700 transition-all duration-300"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -236,7 +234,7 @@ export function ManagementDashboard({ projects }: ManagementDashboardProps) {
                   {/* Financial & EOT Metrics */}
                   <div className="text-right font-mono text-xs">
                     {projEotDays !== 0 && (
-                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full block mb-0.5">
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full block mb-0.5">
                         {projEotDays > 0 ? `+${projEotDays}` : projEotDays}d EOT
                       </span>
                     )}
@@ -251,7 +249,7 @@ export function ManagementDashboard({ projects }: ManagementDashboardProps) {
 
                   <Link
                     href={`/projects/${proj.id}`}
-                    className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-1.5 shadow-2xs shrink-0"
+                    className="bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-emerald-800 transition-all flex items-center gap-1.5 shadow-2xs shrink-0 cursor-pointer"
                   >
                     Inspect PERT & Schedule <ArrowRight className="w-3.5 h-3.5" />
                   </Link>

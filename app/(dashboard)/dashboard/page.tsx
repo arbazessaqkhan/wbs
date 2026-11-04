@@ -30,7 +30,7 @@ export default function DashboardPage() {
   if (isProjectsLoading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#533afd] animate-spin" />
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
       </div>
     );
   }

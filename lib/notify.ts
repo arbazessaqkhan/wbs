@@ -31,7 +31,6 @@ export async function notifyByRoles(
         title: payload.title,
         message: payload.message,
       })),
-      skipDuplicates: true,
     });
   } catch (err) {
     // Notifications are non-critical — never crash the main request

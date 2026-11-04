@@ -1,34 +1,97 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ShieldAlert, Sparkles, UserCheck, Shield } from "lucide-react";
+import { Lock, Mail, ShieldAlert, Sparkles, Shield, Loader2, UserCheck, ArrowRight, CheckCircle2 } from "lucide-react";
+
+interface RoleOption {
+  id: string;
+  name: string;
+  label: string;
+  description?: string;
+  isSystem: boolean;
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loadingRole, setLoadingRole] = useState<string | null>(null);
+  const [availableRoles, setAvailableRoles] = useState<RoleOption[]>([]);
+  const [rolesLoading, setRolesLoading] = useState(true);
   const router = useRouter();
 
-  const handleDemoLogin = async (role: string) => {
+  useEffect(() => {
+    async function loadRoles() {
+      try {
+        const res = await fetch("/api/roles");
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.roles)) {
+            setAvailableRoles(data.roles);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load dynamic roles", err);
+      } finally {
+        setRolesLoading(false);
+      }
+    }
+    loadRoles();
+  }, []);
+
+  const handleRoleSignIn = async (roleName: string) => {
     setError("");
     setLoading(true);
+    setLoadingRole(roleName);
     try {
       const res = await fetch("/api/demo-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ role: roleName }),
       });
 
       const data = await res.json();
       if (res.ok) {
         window.location.href = "/dashboard";
       } else {
-        setError(data.error || "Failed to log in with demo account.");
+        setError(data.error || "Failed to log in with selected role.");
       }
     } catch (err: any) {
-      setError("Demo auth error: " + err.message);
+      setError("Sign-in error: " + err.message);
+    } finally {
+      setLoading(false);
+      setLoadingRole(null);
+    }
+  };
+
+  const handleCredentialLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) {
+      setError("Please enter your official email address.");
+      return;
+    }
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/demo-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password: password,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        window.location.href = "/dashboard";
+      } else {
+        setError(data.error || "Authentication failed. Please verify your credentials.");
+      }
+    } catch (err: any) {
+      setError("Authentication error: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -37,73 +100,19 @@ export default function LoginPage() {
   return (
     <div className="w-full max-w-md bg-white border border-[#e3e8ee] rounded-2xl p-8 shadow-xl space-y-6">
       <div className="text-center">
-        <div className="w-12 h-12 rounded-full bg-[#533afd] text-white font-bold text-lg flex items-center justify-center mx-auto mb-3 shadow-md">
-          JK
+        <div className="w-28 h-16 mx-auto mb-3 flex items-center justify-center p-1 bg-white rounded-xl border border-slate-100 shadow-xs">
+          <img
+            src="/jkspdc-logo.png"
+            alt="JKSPDC Official Logo"
+            className="w-full h-full object-contain"
+          />
         </div>
         <h1 className="text-xl font-light tracking-tight text-[#0d253d]">
-          JKSPDC <span className="font-semibold text-[#533afd]">Tracking System</span>
+          JKSPDC <span className="font-semibold text-emerald-700">Tracking System</span>
         </h1>
         <p className="text-xs text-[#64748d] mt-1">
-          End-to-End Enterprise Project Lifecycle & Financial Control
+          End-to-End Enterprise Project Lifecycle &amp; Access Control
         </p>
-      </div>
-
-      {/* Instant Demo Role Login Selector */}
-      <div className="bg-[#f6f9fc] border border-[#b9b9f9] rounded-xl p-4 space-y-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4434d4]">
-          <Sparkles className="w-3.5 h-3.5 text-[#533afd]" />
-          <span>Quick Demo Access (Select Role to Login)</span>
-        </div>
-        <p className="text-[11px] text-[#64748d]">
-          Click any role below to switch session role and test specific workspace:
-        </p>
-
-        <div className="grid grid-cols-1 gap-1.5 pt-1">
-          <button
-            type="button"
-            onClick={() => handleDemoLogin("ADMIN")}
-            className="w-full bg-[#4527a0] text-white text-xs font-semibold py-2 rounded-full hover:bg-[#311b92] transition-all flex items-center justify-center gap-2 shadow-xs"
-          >
-            <Shield className="w-3.5 h-3.5 text-purple-200" /> Sign in as Admin (Master CRUDs & User Control)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDemoLogin("NODAL_OFFICER")}
-            className="w-full bg-[#533afd] text-white text-xs font-medium py-2 rounded-full hover:bg-[#4434d4] transition-all flex items-center justify-center gap-2 shadow-xs"
-          >
-            <UserCheck className="w-3.5 h-3.5" /> Sign in as Nodal Officer (Technical & Baseline Gatekeeper)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDemoLogin("CONTRACTOR")}
-            className="w-full bg-[#1c1e54] text-white text-xs font-medium py-2 rounded-full hover:bg-[#0d253d] transition-all flex items-center justify-center gap-2"
-          >
-            Sign in as Contractor (Submissions & Progress)
-          </button>
-          <div className="grid grid-cols-3 gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={() => handleDemoLogin("FINANCE_OFFICER")}
-              className="bg-emerald-600 text-white text-[11px] font-medium py-1.5 rounded-full hover:bg-emerald-700 transition-all text-center"
-            >
-              Finance Officer
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDemoLogin("SITE_ENGINEER")}
-              className="bg-amber-600 text-white text-[11px] font-medium py-1.5 rounded-full hover:bg-amber-700 transition-all text-center"
-            >
-              Site Engineer
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDemoLogin("MANAGEMENT")}
-              className="bg-[#64748d] text-white text-[11px] font-medium py-1.5 rounded-full hover:bg-[#0d253d] transition-all text-center"
-            >
-              MD Reviewer
-            </button>
-          </div>
-        </div>
       </div>
 
       {error && (
@@ -113,56 +122,117 @@ export default function LoginPage() {
         </div>
       )}
 
+      {/* Dynamic Role Quick Access (Driven from database CustomRoles & System Roles) */}
+      <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-4 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
+            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Select Active Role to Sign In</span>
+          </div>
+          <span className="text-[10px] text-emerald-800 bg-emerald-100 font-bold px-2 py-0.5 rounded-full">
+            {availableRoles.length} Roles Active
+          </span>
+        </div>
+
+        <p className="text-[11px] text-[#64748d]">
+          All roles configured in Role Management are dynamically available for sign-in:
+        </p>
+
+        {rolesLoading ? (
+          <div className="py-4 flex items-center justify-center gap-2 text-xs text-[#64748d]">
+            <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
+            <span>Loading active roles...</span>
+          </div>
+        ) : (
+          <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+            {availableRoles.map((r) => {
+              const isSelectedLoading = loadingRole === r.name;
+              return (
+                <button
+                  key={r.id || r.name}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleRoleSignIn(r.name)}
+                  className={`w-full text-left p-2.5 rounded-xl border text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
+                    r.isSystem
+                      ? "bg-white hover:bg-emerald-50/80 border-[#cbd5e1] hover:border-emerald-500 text-[#0d253d]"
+                      : "bg-emerald-50/70 hover:bg-emerald-100/80 border-emerald-300 text-emerald-950 shadow-2xs"
+                  } disabled:opacity-50`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <Shield className={`w-3.5 h-3.5 shrink-0 ${r.isSystem ? "text-slate-600" : "text-emerald-700"}`} />
+                    <span className="truncate">{r.label || r.name.replace(/_/g, " ")}</span>
+                    {!r.isSystem && (
+                      <span className="text-[9px] bg-emerald-200/80 text-emerald-900 px-1.5 py-0.2 rounded font-bold uppercase shrink-0">
+                        Custom Role
+                      </span>
+                    )}
+                  </div>
+                  {isSelectedLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 text-emerald-700 animate-spin shrink-0" />
+                  ) : (
+                    <ArrowRight className="w-3 h-3 text-[#64748d] shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       <div className="relative flex py-1 items-center">
         <div className="flex-grow border-t border-[#e3e8ee]"></div>
         <span className="flex-shrink mx-3 text-[10px] text-[#64748d] uppercase tracking-wider font-semibold">
-          Or Enter Credentials
+          Or Enter Registered Credentials
         </span>
         <div className="flex-grow border-t border-[#e3e8ee]"></div>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleDemoLogin("ADMIN");
-        }}
-        className="space-y-3"
-      >
-        <div>
-          <label className="block text-xs font-medium text-[#64748d] mb-1">Official Email</label>
-          <div className="relative">
-            <Mail className="w-4 h-4 text-[#64748d] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@jkspdc.in"
-              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg pl-9 pr-4 py-2 text-xs text-[#0d253d]"
-            />
+      <form onSubmit={handleCredentialLogin} className="space-y-3">
+        <fieldset disabled={loading} className="space-y-3 border-0 p-0 m-0 min-w-0">
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">Official Email Address</label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-[#64748d] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="e.g. farooq.ahmad@jkspdc.in"
+                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl pl-9 pr-4 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700"
+              />
+            </div>
           </div>
-        </div>
 
-        <div>
-          <label className="block text-xs font-medium text-[#64748d] mb-1">Password</label>
-          <div className="relative">
-            <Lock className="w-4 h-4 text-[#64748d] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg pl-9 pr-4 py-2 text-xs text-[#0d253d]"
-            />
+          <div>
+            <label className="block text-xs font-medium text-[#64748d] mb-1">Password</label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-[#64748d] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl pl-9 pr-4 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700"
+              />
+            </div>
           </div>
-        </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-[#533afd] text-white text-xs font-medium py-2.5 rounded-full hover:bg-[#4434d4] transition-all"
-        >
-          {loading ? "Authenticating..." : "Sign In"}
-        </button>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-emerald-700 text-white text-xs font-semibold py-2.5 rounded-xl hover:bg-emerald-800 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
+          >
+            {loading && !loadingRole ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Authenticating...
+              </>
+            ) : (
+              "Sign In with Credentials"
+            )}
+          </button>
+        </fieldset>
       </form>
     </div>
   );

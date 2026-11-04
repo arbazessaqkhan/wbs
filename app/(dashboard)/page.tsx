@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { useSession } from "@/lib/auth-client";
 import { useProjects } from "@/hooks/use-projects";
 import { Role } from "@prisma/client";
@@ -14,16 +15,26 @@ import { Loader2 } from "lucide-react";
 export default function DashboardPage() {
   const { data: session, isPending: isAuthLoading } = useSession();
   const { data: projects = [], isLoading: isProjectsLoading } = useProjects();
+  const [role, setRole] = useState<string>("CONTRACTOR");
+
+  useEffect(() => {
+    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
+      const [key, val] = cookie.trim().split("=");
+      if (key && val) acc[key] = decodeURIComponent(val);
+      return acc;
+    }, {});
+
+    const activeRole = cookies.demo_role || (session?.user as any)?.role || "CONTRACTOR";
+    setRole(activeRole);
+  }, [session]);
 
   if (isAuthLoading || isProjectsLoading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#533afd] animate-spin" />
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
       </div>
     );
   }
-
-  const role = (session?.user as any)?.role || Role.CONTRACTOR;
 
   switch (role) {
     case Role.NODAL_OFFICER:

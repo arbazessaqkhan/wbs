@@ -51,16 +51,67 @@ export async function PATCH(
 
     const project = await db.project.findUnique({
       where: { id: projectId },
-      select: { baselineLocked: true },
+      select: {
+        baselineLocked: true,
+        assignedUsers: {
+          select: { userId: true, role: true },
+        },
+      },
     });
 
-    if (body.status === "IN_PROGRESS" || body.status === "COMPLETED" || body.status === "APPROVED") {
-      if (!project?.baselineLocked) {
-        return NextResponse.json(
-          { error: "Cannot execute sub-stage: Project baseline schedule must be agreed and locked first." },
-          { status: 400 }
-        );
-      }
+    if (!project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    const isAdmin = user.role === "ADMIN" || user.role === "MANAGEMENT";
+    const hasAssignedUsers = (project.assignedUsers?.length || 0) > 0;
+    const isAssignedNodal = user.role === "NODAL_OFFICER" && project.assignedUsers?.some(
+      (au) => au.userId === user.id && (au.role === "NODAL_OFFICER" || au.role.includes("NODAL"))
+    );
+    const canManageSubStageStructure = isAdmin || isAssignedNodal || (!hasAssignedUsers && user.role === "NODAL_OFFICER");
+
+    const isStructuralSubStageEdit = Boolean(
+      body.title !== undefined ||
+      body.plannedDate !== undefined ||
+      body.amount !== undefined ||
+      body.weightage !== undefined ||
+      body.isGateMilestone !== undefined ||
+      body.isTriggerForPayment !== undefined
+    );
+
+    if (isStructuralSubStageEdit && !canManageSubStageStructure) {
+      return NextResponse.json(
+        { error: "Access denied. Only the assigned Nodal Officer for this project or System Admin can edit sub-stage terms." },
+        { status: 403 }
+      );
+    }
+
+    const isExecutionOrApproval =
+      body.status === "SUBMITTED" ||
+      body.status === "IN_PROGRESS" ||
+      body.status === "COMPLETED" ||
+      body.status === "APPROVED" ||
+      body.status === "REJECTED" ||
+      body.actualDate !== undefined;
+
+    if (isExecutionOrApproval && !project?.baselineLocked) {
+      return NextResponse.json(
+        { error: "Cannot submit or approve sub-stage: Project baseline schedule must be agreed and locked first." },
+        { status: 400 }
+      );
+    }
+
+    const existingMilestone = await db.milestone.findUnique({
+      where: { id: milestoneId },
+      include: {
+        phase: {
+          select: { id: true, phaseValue: true, title: true },
+        },
+      },
+    });
+
+    if (!existingMilestone) {
+      return NextResponse.json({ error: "Sub-stage milestone not found" }, { status: 404 });
     }
 
     const updateData: any = {};
@@ -72,16 +123,80 @@ export async function PATCH(
     if (body.status) updateData.status = body.status;
     if (body.actualDate) updateData.actualDate = new Date(body.actualDate);
 
-    if (body.amount !== undefined && body.amount !== null && body.amount !== "") {
-      const amtNum = parseFloat(body.amount);
-      if (!isNaN(amtNum)) {
+    if (body.amount !== undefined) {
+      if (body.amount === null || body.amount === "") {
+        updateData.amount = null;
+      } else {
+        const amtNum = parseFloat(body.amount);
+        if (isNaN(amtNum) || amtNum < 0) {
+          return NextResponse.json({ error: "Sub-stage cost must be a non-negative number." }, { status: 400 });
+        }
+
+        if (amtNum > 0) {
+          const phaseBudget = existingMilestone.phase?.phaseValue ?? 0;
+          if (phaseBudget <= 0) {
+            return NextResponse.json(
+              {
+                error: `Cannot assign cost of ₹${amtNum.toLocaleString("en-IN")} because phase '${existingMilestone.phase?.title}' has a valuation of ₹0. Please configure the phase valuation budget first.`,
+              },
+              { status: 400 }
+            );
+          }
+
+          const sisterMilestones = await db.milestone.findMany({
+            where: {
+              phaseId: existingMilestone.phaseId,
+              id: { not: milestoneId },
+            },
+            select: { amount: true },
+          });
+          const otherTotal = sisterMilestones.reduce((sum, m) => sum + (m.amount || 0), 0);
+          const remainingPhaseBudget = Math.max(0, phaseBudget - otherTotal);
+
+          if (otherTotal + amtNum > phaseBudget) {
+            return NextResponse.json(
+              {
+                error: `Sub-stage cost of ₹${amtNum.toLocaleString("en-IN")} exceeds the phase valuation of ₹${phaseBudget.toLocaleString("en-IN")}. Available unallocated budget for this phase is ₹${remainingPhaseBudget.toLocaleString("en-IN")}.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
         updateData.amount = amtNum;
       }
     }
 
-    if (body.weightage !== undefined && body.weightage !== null && body.weightage !== "") {
-      const wtNum = parseFloat(body.weightage);
-      if (!isNaN(wtNum)) {
+    if (body.weightage !== undefined) {
+      if (body.weightage === null || body.weightage === "") {
+        updateData.weightage = null;
+      } else {
+        const wtNum = parseFloat(body.weightage);
+        if (isNaN(wtNum) || wtNum < 0) {
+          return NextResponse.json({ error: "Weightage must be a non-negative number." }, { status: 400 });
+        }
+
+        if (wtNum > 0) {
+          const sisterMilestones = await db.milestone.findMany({
+            where: {
+              phaseId: existingMilestone.phaseId,
+              id: { not: milestoneId },
+            },
+            select: { weightage: true },
+          });
+          const otherWtTotal = sisterMilestones.reduce((sum, m) => sum + (m.weightage || 0), 0);
+          const remainingWeightage = Math.max(0, 100 - otherWtTotal);
+
+          if (otherWtTotal + wtNum > 100) {
+            return NextResponse.json(
+              {
+                error: `Sub-stage weightage of ${wtNum}% exceeds the 100% total limit for this phase. Available weightage: ${remainingWeightage}%.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
         updateData.weightage = wtNum;
       }
     }
@@ -106,10 +221,51 @@ export async function PATCH(
       }
     }
 
+    const updaterName = user.name || user.email || user.role;
+    updateData.updatedById = user.id;
+    updateData.updatedByName = updaterName;
+    updateData.updatedByRole = user.role;
+
     const milestone = await db.milestone.update({
       where: { id: milestoneId },
       data: updateData,
     });
+
+    // Communication audit record: site inspection verification or milestone approval
+    try {
+      if (body.verifiedBySiteEng !== undefined && body.verifiedBySiteEng) {
+        await db.communication.create({
+          data: {
+            projectId,
+            senderId: user.id,
+            recipientRole: "NODAL_OFFICER",
+            subject: `[Site Inspection] Sub-stage '${milestone.title}' Verified on Site`,
+            message: `Physical on-site inspection verified and cleared by ${user.name || user.role} (${user.role}). Inspection Remarks: ${body.siteEngRemarks || "Site conditions and physical execution verified and confirmed."}`,
+          },
+        });
+      }
+      if (body.status === "APPROVED") {
+        await db.communication.create({
+          data: {
+            projectId,
+            senderId: user.id,
+            recipientRole: "CONTRACTOR",
+            subject: `[Sub-stage Approval] '${milestone.title}' Approved`,
+            message: `Sub-stage '${milestone.title}' was formally reviewed and approved by ${user.name || user.role} (${user.role}). Milestone execution status cleared.`,
+          },
+        });
+      } else if (body.status === "REJECTED" || body.status === "PENDING_REVISION") {
+        await db.communication.create({
+          data: {
+            projectId,
+            senderId: user.id,
+            recipientRole: "CONTRACTOR",
+            subject: `[Sub-stage Revision Requested] '${milestone.title}'`,
+            message: `Sub-stage '${milestone.title}' was returned for revision by ${user.name || user.role} (${user.role}). Remarks: ${body.siteEngRemarks || "Please make required corrections and re-submit."}`,
+          },
+        });
+      }
+    } catch (_) {}
 
     // Check if linked payment becomes eligible upon approval
     if (body.status === "APPROVED" || body.status === "COMPLETED") {
@@ -233,15 +389,45 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
-    const allowedRoles = ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"];
-    if (!allowedRoles.includes(user.role)) {
+    const { projectId, milestoneId } = await params;
+
+    const project = await db.project.findUnique({
+      where: { id: projectId },
+      select: {
+        baselineLocked: true,
+        assignedUsers: {
+          select: { userId: true, role: true },
+        },
+      },
+    });
+
+    if (!project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    const isAdmin = user.role === "ADMIN" || user.role === "MANAGEMENT";
+    const hasAssignedUsers = (project.assignedUsers?.length || 0) > 0;
+    const isAssignedNodal = user.role === "NODAL_OFFICER" && project.assignedUsers?.some(
+      (au) => au.userId === user.id && (au.role === "NODAL_OFFICER" || au.role.includes("NODAL"))
+    );
+
+    // Only Admin or the assigned Nodal Officer of this project can delete sub-stages
+    if (!isAdmin && !(isAssignedNodal || (!hasAssignedUsers && user.role === "NODAL_OFFICER"))) {
       return NextResponse.json(
-        { error: "Access denied. Only Contractor, Nodal Officer, or Admin can delete sub-stages." },
+        { error: "Access denied. Only the assigned Nodal Officer for this project or System Admin can delete sub-stages." },
         { status: 403 }
       );
     }
 
-    const { projectId, milestoneId } = await params;
+    if (project?.baselineLocked) {
+      return NextResponse.json(
+        { error: "Project baseline is locked. Sub-stages cannot be deleted unless unlocked by Nodal Officer." },
+        { status: 403 }
+      );
+    }
+
+    const milestone = await db.milestone.findUnique({ where: { id: milestoneId }, select: { title: true } });
+    const deleterName = user.name || user.email || user.role;
 
     // Safely unlink relations before deleting milestone
     await db.payment.updateMany({
@@ -256,6 +442,18 @@ export async function DELETE(
     await db.milestone.delete({
       where: { id: milestoneId },
     });
+
+    try {
+      await db.communication.create({
+        data: {
+          projectId,
+          senderId: user.id,
+          recipientRole: "ALL",
+          subject: `Sub-stage Deleted: ${milestone?.title || milestoneId}`,
+          message: `${deleterName} (${user.role.replace(/_/g, " ")}) removed sub-stage '${milestone?.title || milestoneId}'.`,
+        },
+      });
+    } catch (_) {}
 
     try {
       const { recalculateProjectCpm } = await import("@/lib/cpm");

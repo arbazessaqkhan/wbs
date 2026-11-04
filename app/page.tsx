@@ -22,7 +22,7 @@ export default function RootPage() {
   return (
     <div className="min-h-screen flex items-center justify-center stripi-mesh-bg">
       <div className="text-center space-y-4">
-        <Loader2 className="w-8 h-8 text-[#533afd] animate-spin mx-auto" />
+        <Loader2 className="w-8 h-8 text-[#047857] animate-spin mx-auto" />
         <p className="text-xs text-[#0d253d] font-medium">Loading JKSPDC Tracking System...</p>
       </div>
     </div>

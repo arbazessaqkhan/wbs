@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
 import { 
   LayoutDashboard, 
   FolderKanban, 
@@ -10,7 +11,8 @@ import {
   ShieldCheck, 
   BarChart3, 
   MessageSquare,
-  Users
+  Settings,
+  Loader2,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -19,6 +21,12 @@ interface SidebarProps {
 
 export function Sidebar({ userRole = "CONTRACTOR" }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [navigatingHref, setNavigatingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNavigatingHref(null);
+  }, [pathname]);
 
   const navigation = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ["ALL"] },
@@ -28,56 +36,93 @@ export function Sidebar({ userRole = "CONTRACTOR" }: SidebarProps) {
     { name: "Documents", href: "/documents", icon: FileText, roles: ["ALL"] },
     { name: "Communications", href: "/communications", icon: MessageSquare, roles: ["ALL"] },
     { name: "Historical Analytics", href: "/analytics", icon: BarChart3, roles: ["MANAGEMENT", "NODAL_OFFICER", "ADMIN"] },
-    { name: "User & Master Mgmt", href: "/admin", icon: Users, roles: ["ADMIN"] },
+    { name: "Administration & Governance", href: "/admin", icon: Settings, roles: ["ADMIN", "MANAGEMENT", "NODAL_OFFICER"] },
   ];
 
-  const filteredNav = navigation.filter(
-    (item) => item.roles.includes("ALL") || item.roles.includes(userRole as string)
-  );
+  const isDefaultSystemRole = [
+    "ADMIN",
+    "NODAL_OFFICER",
+    "SITE_ENGINEER",
+    "FINANCE_OFFICER",
+    "CONTRACTOR",
+    "MANAGEMENT",
+  ].includes(userRole);
+
+  const filteredNav = navigation.filter((item) => {
+    if (item.roles.includes("ALL")) return true;
+    if (item.roles.includes(userRole)) return true;
+    // For custom roles created by administrator: permit operational tabs except system administration
+    if (!isDefaultSystemRole) {
+      if (item.href === "/admin") {
+        return userRole.toUpperCase().includes("ADMIN");
+      }
+      return true;
+    }
+    return false;
+  });
 
   return (
-    <aside className="w-64 h-screen sticky top-0 bg-[#1c1e54] text-white flex flex-col border-r border-[#273951] shrink-0 z-30">
-      <div className="p-6 border-b border-[#273951] flex items-center justify-between shrink-0">
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-full bg-[#533afd] flex items-center justify-center font-bold text-white text-sm">
-            JK
+    <aside className="w-64 h-screen sticky top-0 bg-[#f0fdf4] flex flex-col border-r border-emerald-200/80 shrink-0 z-30 font-sans">
+      <div className="p-4 border-b border-emerald-200/70 flex items-center justify-between shrink-0 bg-white/40">
+        <Link href="/dashboard" className="flex items-center gap-3 w-full">
+          <div className="h-10 w-12 rounded-xl bg-white border border-emerald-200/80 flex items-center justify-center p-1 shadow-xs shrink-0 overflow-hidden">
+            <img
+              src="/jkspdc-logo.png"
+              alt="JKSPDC Official Logo"
+              className="w-full h-full object-contain"
+            />
           </div>
-          <div>
-            <h1 className="font-semibold tracking-tight text-white text-sm leading-none">JKSPDC Tracker</h1>
-            <span className="text-[10px] text-[#a8c3de] tracking-wider uppercase font-medium">Enterprise Monitoring</span>
+          <div className="min-w-0 flex-1">
+            <h1 className="font-bold tracking-tight text-emerald-950 text-xs leading-tight truncate">
+              JKSPDC Tracker
+            </h1>
+            <span className="text-[9px] text-emerald-700 tracking-wider font-semibold block truncate">
+              A Govt. of J&K PSU
+            </span>
           </div>
         </Link>
       </div>
 
-      <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
+      <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
         {filteredNav.map((item) => {
           const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+          const isPending = navigatingHref === item.href && !isActive;
           const Icon = item.icon;
           return (
             <Link
               key={item.name}
               href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-full text-sm font-light transition-all ${
+              onClick={() => {
+                if (!isActive) {
+                  setNavigatingHref(item.href);
+                }
+              }}
+              className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs transition-all ${
                 isActive
-                  ? "bg-[#533afd] text-white font-normal shadow-sm"
-                  : "text-[#a8c3de] hover:bg-[#273951] hover:text-white"
+                  ? "bg-emerald-700 text-white font-semibold shadow-xs"
+                  : isPending
+                  ? "bg-emerald-100 text-emerald-950 font-semibold shadow-xs ring-1 ring-emerald-300"
+                  : "text-emerald-900/80 hover:bg-emerald-100/70 hover:text-emerald-950 font-medium"
               }`}
             >
-              <Icon className="w-4 h-4" />
-              <span>{item.name}</span>
+              <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-emerald-700"}`} />
+              <span className="truncate flex-1">{item.name}</span>
+              {isPending && (
+                <Loader2 className="w-3 h-3 text-emerald-700 animate-spin shrink-0" />
+              )}
             </Link>
           );
         })}
       </nav>
 
-      <div className="p-4 border-t border-[#273951] bg-[#0d253d]/80 shrink-0">
-        <div className="flex items-center gap-3 px-2">
-          <div className="w-8 h-8 rounded-full bg-[#533afd]/30 border border-[#533afd] flex items-center justify-center text-xs font-semibold text-white">
+      <div className="p-3.5 border-t border-emerald-200/70 bg-emerald-100/40 shrink-0">
+        <div className="flex items-center gap-2.5 px-1.5">
+          <div suppressHydrationWarning className="w-8 h-8 rounded-full bg-emerald-700 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0">
             {userRole.substring(0, 2)}
           </div>
           <div className="overflow-hidden">
-            <p className="text-xs font-medium text-white truncate">{userRole.replace("_", " ")}</p>
-            <p className="text-[10px] text-[#64748d]">JKSPDC Portal</p>
+            <p suppressHydrationWarning className="text-xs font-semibold text-emerald-950 truncate">{userRole.replace("_", " ")}</p>
+            <p className="text-[10px] text-emerald-700 font-medium">JKSPDC Portal</p>
           </div>
         </div>
       </div>

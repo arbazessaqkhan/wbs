@@ -52,8 +52,44 @@ export async function PATCH(
 
     const project = await db.project.findUnique({
       where: { id: projectId },
-      select: { baselineLocked: true },
+      select: {
+        baselineLocked: true,
+        contractValue: true,
+        assignedUsers: {
+          select: { userId: true, role: true },
+        },
+      },
     });
+
+    if (!project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    const isAdmin = user.role === "ADMIN" || user.role === "MANAGEMENT";
+    const hasAssignedUsers = (project.assignedUsers?.length || 0) > 0;
+    const isAssignedNodal = user.role === "NODAL_OFFICER" && project.assignedUsers?.some(
+      (au) => au.userId === user.id && (au.role === "NODAL_OFFICER" || au.role.includes("NODAL"))
+    );
+    const canManagePhaseStructure = isAdmin || isAssignedNodal || (!hasAssignedUsers && user.role === "NODAL_OFFICER");
+
+    const isStructuralUpdate = Boolean(
+      body.title !== undefined ||
+      body.plannedStart !== undefined ||
+      body.plannedEnd !== undefined ||
+      body.isGatePhase !== undefined ||
+      body.pathOverride !== undefined ||
+      body.phaseValue !== undefined ||
+      body.customLdPercentage !== undefined ||
+      body.ldCalculationBasis !== undefined ||
+      body.type !== undefined
+    );
+
+    if (isStructuralUpdate && !canManagePhaseStructure) {
+      return NextResponse.json(
+        { error: "Access denied. Only the assigned Nodal Officer for this project or System Admin can modify phase definitions or LD terms." },
+        { status: 403 }
+      );
+    }
 
     if (project?.baselineLocked && (body.title || body.plannedStart || body.plannedEnd || body.isGatePhase || body.pathOverride)) {
       return NextResponse.json(
@@ -78,10 +114,21 @@ export async function PATCH(
         );
       }
 
-      // Execution status updates (IN_PROGRESS, COMPLETED, APPROVED) require baseline to be locked
-      if ((body.status === "IN_PROGRESS" || body.status === "COMPLETED" || body.status === "APPROVED" || body.actualStart) && !project?.baselineLocked) {
+      // Execution status updates (SUBMITTED, STARTED, IN_PROGRESS, COMPLETED, APPROVED, gateApproved, actual dates) require baseline to be locked
+      const isExecutionOrApproval =
+        body.status === "SUBMITTED" ||
+        body.status === "STARTED" ||
+        body.status === "IN_PROGRESS" ||
+        body.status === "COMPLETED" ||
+        body.status === "APPROVED" ||
+        body.status === "REJECTED" ||
+        body.gateApproved !== undefined ||
+        body.actualStart !== undefined ||
+        body.actualEnd !== undefined;
+
+      if (isExecutionOrApproval && !project?.baselineLocked) {
         return NextResponse.json(
-          { error: "Cannot execute phase: Project baseline schedule must be agreed and locked first." },
+          { error: "Cannot submit or approve phase works: Project baseline schedule must be agreed and locked first." },
           { status: 400 }
         );
       }
@@ -162,7 +209,53 @@ export async function PATCH(
 
     if (body.customLdPercentage !== undefined) updateData.customLdPercentage = body.customLdPercentage !== null ? parseFloat(body.customLdPercentage) : null;
     if (body.ldCalculationBasis !== undefined) updateData.ldCalculationBasis = body.ldCalculationBasis;
-    if (body.phaseValue !== undefined) updateData.phaseValue = body.phaseValue !== null ? parseFloat(body.phaseValue) : null;
+    
+    if (body.phaseValue !== undefined) {
+      if (body.phaseValue === null || body.phaseValue === "") {
+        updateData.phaseValue = null;
+      } else {
+        const newPhaseVal = parseFloat(body.phaseValue);
+        if (isNaN(newPhaseVal) || newPhaseVal < 0) {
+          return NextResponse.json({ error: "Phase valuation must be a non-negative number." }, { status: 400 });
+        }
+
+        const contractVal = project?.contractValue ?? 0;
+        if (contractVal > 0 && newPhaseVal > 0) {
+          const otherPhases = await db.phase.findMany({
+            where: { projectId, id: { not: phaseId } },
+            select: { phaseValue: true },
+          });
+          const otherAllocated = otherPhases.reduce((sum, p) => sum + (p.phaseValue || 0), 0);
+          const remainingBudget = Math.max(0, contractVal - otherAllocated);
+
+          if (otherAllocated + newPhaseVal > contractVal) {
+            return NextResponse.json(
+              {
+                error: `Phase valuation of ₹${newPhaseVal.toLocaleString("en-IN")} exceeds the total project contract value of ₹${contractVal.toLocaleString("en-IN")}. Available unallocated budget for this phase is ₹${remainingBudget.toLocaleString("en-IN")}.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
+        // Check if existing sub-stages in this phase exceed the new proposed valuation
+        const existingMilestones = await db.milestone.findMany({
+          where: { phaseId },
+          select: { amount: true },
+        });
+        const currentMilestonesTotal = existingMilestones.reduce((sum, m) => sum + (m.amount || 0), 0);
+        if (currentMilestonesTotal > newPhaseVal) {
+          return NextResponse.json(
+            {
+              error: `Cannot reduce phase valuation to ₹${newPhaseVal.toLocaleString("en-IN")} because existing sub-stages already sum to ₹${currentMilestonesTotal.toLocaleString("en-IN")}. Please adjust sub-stage costs first.`,
+            },
+            { status: 400 }
+          );
+        }
+
+        updateData.phaseValue = newPhaseVal;
+      }
+    }
     if (body.nextResponsibleRole !== undefined) updateData.nextResponsibleRole = body.nextResponsibleRole;
 
     if (body.status === "APPROVED") {
@@ -174,10 +267,28 @@ export async function PATCH(
       updateData.gateApproved = false;
     }
 
+    const updaterName = user.name || user.email || user.role;
+    updateData.updatedById = user.id;
+    updateData.updatedByName = updaterName;
+    updateData.updatedByRole = user.role;
+
     const updatedPhase = await db.phase.update({
       where: { id: phaseId },
       data: updateData,
     });
+
+    // Log update action to project Communication / Audit trail
+    try {
+      await db.communication.create({
+        data: {
+          projectId,
+          senderId: user.id,
+          recipientRole: "ALL",
+          subject: `WBS Phase Updated: ${updatedPhase.title}`,
+          message: `${updaterName} (${user.role.replace(/_/g, " ")}) updated WBS Phase #${updatedPhase.sequenceOrder}: '${updatedPhase.title}' (Status: ${updatedPhase.status}).`,
+        },
+      });
+    } catch (_) {}
 
     // Two-Way Approval & Submission Synchronization:
     // 1. If Phase is APPROVED, mark all sub-stages as APPROVED and site-verified
@@ -315,20 +426,35 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
-    const allowedRoles = ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"];
-    if (!allowedRoles.includes(user.role)) {
-      return NextResponse.json(
-        { error: "Access denied. Only Contractor, Nodal Officer, or Admin can delete phases." },
-        { status: 403 }
-      );
-    }
-
     const { projectId, phaseId } = await params;
 
     const project = await db.project.findUnique({
       where: { id: projectId },
-      select: { baselineLocked: true },
+      select: {
+        baselineLocked: true,
+        assignedUsers: {
+          select: { userId: true, role: true },
+        },
+      },
     });
+
+    if (!project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    const isAdmin = user.role === "ADMIN" || user.role === "MANAGEMENT";
+    const hasAssignedUsers = (project.assignedUsers?.length || 0) > 0;
+    const isAssignedNodal = user.role === "NODAL_OFFICER" && project.assignedUsers?.some(
+      (au) => au.userId === user.id && (au.role === "NODAL_OFFICER" || au.role.includes("NODAL"))
+    );
+
+    // Only Admin or the assigned Nodal Officer of this project can delete phases
+    if (!isAdmin && !(isAssignedNodal || (!hasAssignedUsers && user.role === "NODAL_OFFICER"))) {
+      return NextResponse.json(
+        { error: "Access denied. Only the assigned Nodal Officer for this project or System Admin can delete phases." },
+        { status: 403 }
+      );
+    }
 
     if (project?.baselineLocked) {
       return NextResponse.json(
@@ -377,6 +503,19 @@ export async function DELETE(
     });
 
     // 5. Delete the phase (milestones are cascade-deleted)
+    const deleterName = user.name || user.email || user.role;
+    try {
+      await db.communication.create({
+        data: {
+          projectId,
+          senderId: user.id,
+          recipientRole: "ALL",
+          subject: `WBS Phase Deleted: ${phase.title}`,
+          message: `${deleterName} (${user.role.replace(/_/g, " ")}) deleted WBS Phase #${phase.sequenceOrder}: '${phase.title}'.`,
+        },
+      });
+    } catch (_) {}
+
     await db.phase.delete({
       where: { id: phaseId },
     });

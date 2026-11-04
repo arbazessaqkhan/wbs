@@ -44,7 +44,7 @@ export default function PaymentsPage() {
     return (
       <div className="min-h-[400px] flex items-center justify-center font-sans">
         <div className="flex flex-col items-center gap-2">
-          <Loader2 className="w-8 h-8 text-[#533afd] animate-spin" />
+          <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
           <p className="text-xs text-[#64748d]">Loading Full-Fledged Financial & Disbursement Engine...</p>
         </div>
       </div>
@@ -137,7 +137,7 @@ export default function PaymentsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
+            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
               Finance Officer Portal
             </span>
             <span className="text-xs text-[#64748d]">RA Billing, Statutory Deductions & Sanction Order Engine</span>
@@ -153,7 +153,7 @@ export default function PaymentsPage() {
         <div className="flex items-center gap-3 shrink-0">
           <button
             onClick={() => setShowRaBillModal(true)}
-            className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+            className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> Submit RA Bill / Claim
           </button>
@@ -162,7 +162,7 @@ export default function PaymentsPage() {
             onClick={() => refetch()}
             className="bg-slate-100 hover:bg-slate-200 text-[#0d253d] text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-slate-300 transition-all flex items-center gap-1.5"
           >
-            <RefreshCw className="w-4 h-4 text-[#533afd]" /> Refresh
+            <RefreshCw className="w-4 h-4 text-emerald-700" /> Refresh
           </button>
         </div>
       </div>
@@ -177,7 +177,7 @@ export default function PaymentsPage() {
             onClick={() => setActiveTab("ALL")}
             className={`text-xs font-bold px-3.5 py-2 rounded-xl transition-all ${
               activeTab === "ALL"
-                ? "bg-[#533afd] text-white shadow-2xs"
+                ? "bg-emerald-700 text-white shadow-2xs"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
@@ -200,7 +200,7 @@ export default function PaymentsPage() {
             onClick={() => setActiveTab("APPROVED_RELEASE")}
             className={`text-xs font-bold px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
               activeTab === "APPROVED_RELEASE"
-                ? "bg-[#533afd] text-white shadow-2xs"
+                ? "bg-emerald-700 text-white shadow-2xs"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
@@ -224,7 +224,7 @@ export default function PaymentsPage() {
             onClick={() => setActiveTab("BANK_GUARANTEES")}
             className={`text-xs font-bold px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
               activeTab === "BANK_GUARANTEES"
-                ? "bg-indigo-600 text-white shadow-2xs"
+                ? "bg-emerald-700 text-white shadow-2xs"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
@@ -240,7 +240,7 @@ export default function PaymentsPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search RA No, voucher, title..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#f6f9fc] border border-[#a8c3de] rounded-xl text-[#0d253d] focus:outline-none focus:border-[#533afd]"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#f6f9fc] border border-[#a8c3de] rounded-xl text-[#0d253d] focus:outline-none focus:border-emerald-700"
             />
           </div>
         )}
@@ -254,7 +254,7 @@ export default function PaymentsPage() {
           <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
             <div>
               <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-[#533afd]" />
+                <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
                 Running Account (RA) Billing & Disbursement Ledger
               </h2>
               <p className="text-xs text-[#64748d]">
@@ -289,7 +289,7 @@ export default function PaymentsPage() {
                             ✓ RELEASED #{payment.voucherNumber || "VOUCH"}
                           </span>
                         ) : payment.status === "APPROVED_FOR_RELEASE" ? (
-                          <span className="text-[10px] font-extrabold bg-indigo-100 text-[#533afd] px-2 py-0.5 rounded font-mono border border-indigo-300">
+                          <span className="text-[10px] font-extrabold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-mono border border-emerald-300">
                             PASSED FOR DISBURSEMENT
                           </span>
                         ) : payment.status === "PENDING_DOCUMENTATION" ? (
@@ -330,7 +330,7 @@ export default function PaymentsPage() {
                         {/* Audit Button */}
                         <button
                           onClick={() => setActiveAuditPayment(payment)}
-                          className="bg-indigo-50 hover:bg-indigo-100 text-[#533afd] text-xs font-semibold px-3 py-1.5 rounded-xl border border-indigo-200 transition-all flex items-center gap-1"
+                          className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold px-3 py-1.5 rounded-xl border border-emerald-200 transition-all flex items-center gap-1"
                         >
                           <Calculator className="w-3.5 h-3.5" /> Scrutinize & Audit
                         </button>

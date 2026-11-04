@@ -25,14 +25,14 @@ export function ChatBubbleButton({ onClick, unreadCount, isOpen }: ChatBubbleBut
     <div className="fixed bottom-6 right-6 z-40 flex flex-col items-center gap-1.5">
       {/* Tooltip */}
       {!isOpen && (
-        <div className="bg-[#1c1e54] text-white text-[10px] font-medium px-2.5 py-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 whitespace-nowrap pointer-events-none select-none animate-fade-in">
+        <div className="bg-[#06281e] text-white text-[10px] font-medium px-2.5 py-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 whitespace-nowrap pointer-events-none select-none animate-fade-in">
           Project Chat
         </div>
       )}
 
       {/* Pulse ring when new messages */}
       {pulse && (
-        <span className="absolute inset-0 rounded-full animate-ping bg-[#533afd]/40 pointer-events-none" />
+        <span className="absolute inset-0 rounded-full animate-ping bg-[#047857]/40 pointer-events-none" />
       )}
 
       <button
@@ -40,8 +40,8 @@ export function ChatBubbleButton({ onClick, unreadCount, isOpen }: ChatBubbleBut
         title={isOpen ? "Close Chat" : "Open Project Chat"}
         className={`relative w-14 h-14 rounded-full shadow-xl flex items-center justify-center transition-all duration-300 active:scale-90 group ${
           isOpen
-            ? "bg-[#1c1e54] text-white"
-            : "bg-[#533afd] hover:bg-[#4434d4] text-white hover:scale-110"
+            ? "bg-[#06281e] text-white"
+            : "bg-[#047857] hover:bg-[#065f46] text-white hover:scale-110"
         }`}
         style={{
           boxShadow: isOpen

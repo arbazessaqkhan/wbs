@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useProjects } from "@/hooks/use-projects";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
-import { FolderKanban, Plus, ArrowRight, Loader2 } from "lucide-react";
+import { FolderKanban, Plus, ArrowRight, Loader2, Archive } from "lucide-react";
 import { format } from "date-fns";
 import { can } from "@/lib/rbac";
 
@@ -29,7 +29,7 @@ export default function ProjectsListPage() {
   if (isLoading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#533afd] animate-spin" />
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
       </div>
     );
   }
@@ -38,22 +38,32 @@ export default function ProjectsListPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-light text-[#0d253d]">
-            JKSPDC <span className="font-semibold text-[#533afd]">Projects Registry</span>
+            JKSPDC <span className="font-semibold text-emerald-700">Projects Registry</span>
           </h1>
           <p className="text-xs text-[#64748d]">All awarded works, LOA references, and lifecycle execution status</p>
         </div>
 
-        {canCreate && (
+        <div className="flex items-center gap-2.5">
           <Link
-            href="/projects/new"
-            className="bg-[#533afd] text-white text-xs font-medium px-4 py-2 rounded-full hover:bg-[#4434d4] transition-all shadow-sm flex items-center gap-2"
+            href="/admin?tab=archive&type=PROJECT"
+            className="bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold px-3.5 py-2 rounded-full hover:bg-amber-100 transition-all shadow-xs flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" /> Initiate New Project
+            <Archive className="w-3.5 h-3.5 text-amber-700" />
+            <span>Archived Projects Vault</span>
           </Link>
-        )}
+
+          {canCreate && (
+            <Link
+              href="/projects/new"
+              className="bg-emerald-700 text-white text-xs font-medium px-4 py-2 rounded-full hover:bg-emerald-800 transition-all shadow-sm flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Initiate New Project
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="bg-white border border-[#e3e8ee] rounded-xl overflow-hidden shadow-xs">
@@ -113,7 +123,7 @@ export default function ProjectsListPage() {
                     <td className="p-4 text-right">
                       <Link
                         href={`/projects/${proj.id}`}
-                        className="inline-flex items-center gap-1 text-[#533afd] font-medium hover:underline"
+                        className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:underline"
                       >
                         Inspect <ArrowRight className="w-3 h-3" />
                       </Link>

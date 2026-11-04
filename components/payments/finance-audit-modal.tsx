@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, CheckCircle2, ShieldAlert, FileText, Calculator, Building2, CheckSquare, Square, Wallet, AlertCircle } from "lucide-react";
+import { X, CheckCircle2, ShieldAlert, FileText, Calculator, Building2, CheckSquare, Square, Wallet, AlertCircle, Loader2 } from "lucide-react";
 import { PaymentDTO } from "@/types";
 
 interface FinanceAuditModalProps {
@@ -45,7 +45,8 @@ export function FinanceAuditModal({
   );
   const [bankTxnRef, setBankTxnRef] = useState(payment.bankTxnRef || "");
   const [remarks, setRemarks] = useState(payment.pendingReason || "");
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<string | null>(null);
+  const submitting = submittingAction !== null;
 
   if (!isOpen) return null;
 
@@ -60,7 +61,7 @@ export function FinanceAuditModal({
   const isAllDocsVerified = chkInvoice && chkMbRecord && chkNodalApproval && chkStatutoryDocs;
 
   const handleAuditAction = async (targetStatus: "APPROVED_FOR_RELEASE" | "RELEASED" | "PENDING_DOCUMENTATION" | "REJECTED") => {
-    setSubmitting(true);
+    setSubmittingAction(targetStatus);
     try {
       const res = await fetch(`/api/projects/${payment.projectId}/payments/${payment.id}`, {
         method: "PATCH",
@@ -102,7 +103,7 @@ export function FinanceAuditModal({
     } catch (err: any) {
       alert("Error: " + err.message);
     } finally {
-      setSubmitting(false);
+      setSubmittingAction(null);
     }
   };
 
@@ -127,16 +128,18 @@ export function FinanceAuditModal({
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+            disabled={submitting}
+            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        <fieldset disabled={submitting} className="space-y-5 border-0 p-0 m-0 min-w-0">
         {/* Section 1: Document Completeness Audit Checklist */}
         <div className="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl p-4 space-y-3">
           <h4 className="text-xs font-bold text-[#0d253d] uppercase tracking-wider flex items-center gap-2">
-            <CheckSquare className="w-4 h-4 text-[#533afd]" />
+            <CheckSquare className="w-4 h-4 text-[#047857]" />
             1. Document & Verification Audit Checklist
           </h4>
 
@@ -146,7 +149,7 @@ export function FinanceAuditModal({
                 type="checkbox"
                 checked={chkInvoice}
                 onChange={(e) => setChkInvoice(e.target.checked)}
-                className="w-4 h-4 text-[#533afd] rounded"
+                className="w-4 h-4 text-[#047857] rounded"
               />
               <div>
                 <span className="font-semibold block">Contractor Tax Invoice</span>
@@ -159,7 +162,7 @@ export function FinanceAuditModal({
                 type="checkbox"
                 checked={chkMbRecord}
                 onChange={(e) => setChkMbRecord(e.target.checked)}
-                className="w-4 h-4 text-[#533afd] rounded"
+                className="w-4 h-4 text-[#047857] rounded"
               />
               <div>
                 <span className="font-semibold block">Site Eng MB Inspection Record</span>
@@ -174,7 +177,7 @@ export function FinanceAuditModal({
                 type="checkbox"
                 checked={chkNodalApproval}
                 onChange={(e) => setChkNodalApproval(e.target.checked)}
-                className="w-4 h-4 text-[#533afd] rounded"
+                className="w-4 h-4 text-[#047857] rounded"
               />
               <div>
                 <span className="font-semibold block">Nodal Officer Milestone Gate</span>
@@ -187,7 +190,7 @@ export function FinanceAuditModal({
                 type="checkbox"
                 checked={chkStatutoryDocs}
                 onChange={(e) => setChkStatutoryDocs(e.target.checked)}
-                className="w-4 h-4 text-[#533afd] rounded"
+                className="w-4 h-4 text-[#047857] rounded"
               />
               <div>
                 <span className="font-semibold block">Labour Welfare / PF Clearance</span>
@@ -219,7 +222,7 @@ export function FinanceAuditModal({
             </div>
             <div>
               <span className="text-[10px] text-[#64748d] block font-sans">GST Claim ({gstRate}%):</span>
-              <strong className="text-indigo-700 font-extrabold text-sm">+ ₹{gstAmt.toLocaleString("en-IN")}</strong>
+              <strong className="text-emerald-700 font-extrabold text-sm">+ ₹{gstAmt.toLocaleString("en-IN")}</strong>
             </div>
           </div>
 
@@ -376,6 +379,7 @@ export function FinanceAuditModal({
             />
           </div>
         </div>
+        </fieldset>
 
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-[#e3e8ee]">
@@ -383,16 +387,20 @@ export function FinanceAuditModal({
             type="button"
             onClick={() => handleAuditAction("PENDING_DOCUMENTATION")}
             disabled={submitting}
-            className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all"
+            className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Flag Missing Documents / Query Contractor
+            {submittingAction === "PENDING_DOCUMENTATION" && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            )}
+            <span>Flag Missing Documents / Query Contractor</span>
           </button>
 
           <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-all"
+              disabled={submitting}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
@@ -401,19 +409,26 @@ export function FinanceAuditModal({
               type="button"
               onClick={() => handleAuditAction("APPROVED_FOR_RELEASE")}
               disabled={submitting}
-              className="bg-[#533afd] hover:bg-[#4434d4] text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-xs flex items-center gap-1 disabled:opacity-50"
+              className="bg-[#047857] hover:bg-[#065f46] text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Pass & Approve Bill
+              {submittingAction === "APPROVED_FOR_RELEASE" && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              )}
+              <span>{submittingAction === "APPROVED_FOR_RELEASE" ? "Passing Bill..." : "Pass & Approve Bill"}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleAuditAction("RELEASED")}
               disabled={submitting}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-md flex items-center gap-1.5 disabled:opacity-50"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-md flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Wallet className="w-3.5 h-3.5" />
-              Disburse Net Payment Now
+              {submittingAction === "RELEASED" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Wallet className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{submittingAction === "RELEASED" ? "Disbursing..." : "Disburse Net Payment Now"}</span>
             </button>
           </div>
         </div>

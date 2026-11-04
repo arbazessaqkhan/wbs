@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useProjects } from "@/hooks/use-projects";
 import { MessageSquare, Send, Paperclip, Loader2 } from "lucide-react";
 import { format } from "date-fns";
+import { Select } from "@/components/ui/select";
 
 export default function CommunicationsPage() {
   const { data: projects = [], isLoading, refetch } = useProjects();
@@ -15,7 +16,7 @@ export default function CommunicationsPage() {
   if (isLoading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#533afd] animate-spin" />
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
       </div>
     );
   }
@@ -69,7 +70,7 @@ export default function CommunicationsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-light text-[#0d253d]">
-            Formal Project <span className="font-semibold text-[#533afd]">Communication Log</span>
+            Formal Project <span className="font-semibold text-emerald-700">Communication Log</span>
           </h1>
           <p className="text-xs text-[#64748d]">Internal audit trail of official correspondence between JKSPDC and contractors</p>
         </div>
@@ -78,16 +79,19 @@ export default function CommunicationsPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-1 bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-4">
           <h2 className="text-xs font-semibold text-[#0d253d] flex items-center gap-2">
-            <Send className="w-4 h-4 text-[#533afd]" /> Log Official Communication
+            <Send className="w-4 h-4 text-emerald-700" /> Log Official Communication
           </h2>
 
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit}>
+            <fieldset disabled={loading} className="space-y-3 border-0 p-0 m-0 min-w-0">
             <div>
               <label className="block text-xs font-medium text-[#64748d] mb-1">Target Project</label>
-              <select
+              <Select
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="w-full bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                placeholder="-- Select Project --"
+                className="w-full"
+                triggerClassName="bg-[#f6f9fc] border border-[#e3e8ee] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
               >
                 <option value="">-- Select Project --</option>
                 {projects.map((p) => (
@@ -95,7 +99,7 @@ export default function CommunicationsPage() {
                     {p.code} - {p.title}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
@@ -125,16 +129,18 @@ export default function CommunicationsPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#533afd] text-white text-xs font-medium py-2.5 rounded-full hover:bg-[#4434d4] transition-all flex items-center justify-center gap-2"
+              className="w-full bg-emerald-700 text-white text-xs font-medium py-2.5 rounded-full hover:bg-emerald-800 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? "Logging..." : "Log Official Letter"}
+              {loading && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+              <span>{loading ? "Logging..." : "Log Official Letter"}</span>
             </button>
+            </fieldset>
           </form>
         </div>
 
         <div className="md:col-span-2 bg-white border border-[#e3e8ee] rounded-xl p-6 shadow-xs space-y-4">
           <h2 className="text-xs font-semibold text-[#0d253d] flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-[#533afd]" /> Official Audit Log ({allComms.length})
+            <MessageSquare className="w-4 h-4 text-emerald-700" /> Official Audit Log ({allComms.length})
           </h2>
 
           {allComms.length === 0 ? (

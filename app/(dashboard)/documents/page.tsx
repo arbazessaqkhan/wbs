@@ -23,7 +23,7 @@ export default function DocumentsPage() {
     }, {});
     
     const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
-    const activeUserId = cookies.demo_role ? `demo-${cookies.demo_role}` : session?.user?.id;
+    const activeUserId = cookies.demo_user_id || (cookies.demo_role ? `demo-${cookies.demo_role}` : session?.user?.id);
 
     setUserRole(activeRole);
     setUserId(activeUserId);
@@ -32,13 +32,13 @@ export default function DocumentsPage() {
   if (isLoading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#533afd] animate-spin" />
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
       </div>
     );
   }
 
-  // Upload option only available to Nodal Officer, Contractor, and Admin
-  const canUpload = userRole === "NODAL_OFFICER" || userRole === "CONTRACTOR" || userRole === "ADMIN";
+  // Upload option available to any user with project assignments, contractors, engineers, and administrators
+  const canUpload = userRole !== "VIEWER" && projects.length > 0;
 
   // Flatten documents across all projects
   const allDocuments = projects.flatMap((proj) =>
@@ -55,17 +55,17 @@ export default function DocumentsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs">
         <div>
           <h1 className="text-xl font-light text-[#0d253d]">
-            Project Documents & <span className="font-semibold text-[#533afd]">Cloud Version Vault</span>
+            Official Correspondence & <span className="font-semibold text-emerald-700">Document Portal</span>
           </h1>
           <p className="text-xs text-[#64748d]">
-            Centralized cloud storage for LOA tenders, corrigendums, contractor WBS schedules, designs, and EWS certificates
+            Official contractual correspondence, site directives, technical submittals, drawings, and enclosures exchanged between JKSPDC and Contractors
           </p>
         </div>
 
         {canUpload && (
           <button
             onClick={() => setShowUploadModal(true)}
-            className="bg-[#533afd] text-white hover:bg-[#4434d4] text-xs font-semibold px-6 py-3 rounded-full transition-all shadow-sm flex items-center gap-2 shrink-0"
+            className="bg-emerald-700 text-white hover:bg-emerald-800 text-xs font-semibold px-6 py-3 rounded-full transition-all shadow-sm flex items-center gap-2 shrink-0"
           >
             <UploadCloud className="w-4 h-4" />
             Upload Document Batch to Cloud

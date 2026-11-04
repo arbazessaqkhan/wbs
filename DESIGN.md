@@ -1,23 +1,23 @@
 ---
-version: alpha
-name: Stripi-design-analysis
-description: An inspired interpretation of Stripi's design language — a financial-infrastructure brand built on a deep navy ink, an electric indigo primary, and a recurring atmospheric gradient mesh that occupies the upper third of nearly every marketing page. The system pairs the proprietary Sohne family at thin (300) weights with negative letter-spacing for editorial-density display headlines, and uses tabular-figure body type where money and numerics matter. Buttons are tight-radius pills, cards live on near-white surfaces, and the dashboard track flips polarity to a familiar dark-app shell.
+version: 2.0-psu
+name: JKSPDC-Government-PSU-Design-System
+description: Official design system for JKSPDC (Jammu & Kashmir State Power Development Corporation) Project Tracking System. Built on a rich government PSU emerald green palette (#047857), deep forest command shell (#06281e), high-contrast readability typography, and structured enterprise lifecycle controls.
 
 colors:
-  primary: "#533afd"
-  primary-deep: "#4434d4"
-  primary-press: "#2e2b8c"
-  primary-soft: "#665efd"
-  primary-bg-subdued-hover: "#b9b9f9"
-  brand-dark-900: "#1c1e54"
+  primary: "#047857"
+  primary-deep: "#065f46"
+  primary-press: "#064e3b"
+  primary-soft: "#10b981"
+  primary-bg-subdued-hover: "#a7f3d0"
+  brand-dark-900: "#06281e"
   ink: "#0d253d"
-  ink-secondary: "#273951"
+  ink-secondary: "#0e3b2d"
   ink-mute: "#64748d"
   ink-mute-2: "#61718a"
   on-primary: "#ffffff"
   canvas: "#ffffff"
   canvas-soft: "#f6f9fc"
-  canvas-cream: "#f5e9d4"
+  canvas-cream: "#f4fbf7"
   hairline: "#e3e8ee"
   hairline-input: "#a8c3de"
   ruby: "#ea2261"

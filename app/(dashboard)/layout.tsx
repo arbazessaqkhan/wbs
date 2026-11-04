@@ -1,37 +1,15 @@
-"use client";
+import { cookies } from "next/headers";
+import { DashboardClientLayout } from "@/components/layout/dashboard-client-layout";
 
-import { useSession } from "@/lib/auth-client";
-import { Sidebar } from "@/components/layout/sidebar";
-import { Topbar } from "@/components/layout/topbar";
-import { useEffect, useState } from "react";
-
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { data: session } = useSession();
-  const [userRole, setUserRole] = useState("NODAL_OFFICER");
-  const [userName, setUserName] = useState("Officer");
-
-  useEffect(() => {
-    // Read demo cookies if set
-    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
-      const [key, val] = cookie.trim().split("=");
-      if (key && val) acc[key] = decodeURIComponent(val);
-      return acc;
-    }, {});
-
-    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
-    const activeName = cookies.demo_name || session?.user?.name || "Er. Ramesh Kumar";
-
-    setUserRole(activeRole);
-    setUserName(activeName);
-  }, [session]);
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const initialRole = cookieStore.get("demo_role")?.value || "NODAL_OFFICER";
+  const initialName = cookieStore.get("demo_name")?.value || "Er. Ramesh Kumar";
+  const initialUserId = cookieStore.get("demo_user_id")?.value || "";
 
   return (
-    <div className="flex min-h-screen bg-[#f6f9fc]">
-      <Sidebar userRole={userRole} />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Topbar userName={userName} userRole={userRole} />
-        <main className="flex-1 p-8 overflow-y-auto">{children}</main>
-      </div>
-    </div>
+    <DashboardClientLayout initialRole={initialRole} initialName={initialName} initialUserId={initialUserId}>
+      {children}
+    </DashboardClientLayout>
   );
 }

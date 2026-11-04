@@ -16,7 +16,7 @@ export function PhaseStatusBadge({ status }: { status: string }) {
       case "REJECTED":
         return "bg-rose-50 text-rose-700 border-rose-200";
       case "EXTENDED":
-        return "bg-purple-50 text-purple-700 border-purple-200";
+        return "bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold";
       default:
         return "bg-slate-50 text-slate-600 border-slate-200";
     }

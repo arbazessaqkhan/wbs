@@ -17,13 +17,16 @@ import {
   Send,
   RotateCcw,
   UserCheck,
+  Loader2,
 } from "lucide-react";
 import { format } from "date-fns";
+import { Select } from "@/components/ui/select";
 
 interface ProgressUpdateModalProps {
   projectId: string;
   phases: PhaseDTO[];
   userRole?: string;
+  isBaselineLocked?: boolean;
   onSuccess?: () => void;
 }
 
@@ -31,6 +34,7 @@ export function ProgressUpdateModal({
   projectId,
   phases,
   userRole = "CONTRACTOR",
+  isBaselineLocked = false,
   onSuccess,
 }: ProgressUpdateModalProps) {
   const canUpdateProgress = can(userRole, "updateProgress");
@@ -119,6 +123,12 @@ export function ProgressUpdateModal({
   // Submit Phase
   const handlePhaseSubmit = async (phase: PhaseDTO, e: React.FormEvent) => {
     e.preventDefault();
+    if (!isBaselineLocked) {
+      alert(
+        "🔒 Baseline Schedule Not Locked!\n\nPhase progress cannot be submitted for approval until the project baseline schedule has been mutually agreed and locked by the Nodal Officer / Admin."
+      );
+      return;
+    }
     const form = getPhaseForm(phase);
 
     const phaseMilestones = phase.milestones || [];
@@ -164,6 +174,12 @@ export function ProgressUpdateModal({
   // Submit Sub-Stage (Milestone)
   const handleSubStageSubmit = async (phase: PhaseDTO, milestone: MilestoneDTO, e: React.FormEvent) => {
     e.preventDefault();
+    if (!isBaselineLocked) {
+      alert(
+        "🔒 Baseline Schedule Not Locked!\n\nSub-stage steps cannot be submitted for approval until the project baseline schedule has been mutually agreed and locked by the Nodal Officer / Admin."
+      );
+      return;
+    }
     const form = getSubStageForm(milestone);
 
     setLoadingId(milestone.id);
@@ -209,8 +225,8 @@ export function ProgressUpdateModal({
       {/* Header Banner */}
       <div className="border-b border-[#e3e8ee] pb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-[#533afd]" />
+          <span className="text-[10px] text-[#047857] uppercase font-bold tracking-wider flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-[#047857]" />
             Contractor Execution Progress & Submission Gate
           </span>
           <h3 className="text-base font-bold text-[#0d253d]">Unified Project Phases & Sub-Stages Control</h3>
@@ -219,6 +235,18 @@ export function ProgressUpdateModal({
           </p>
         </div>
       </div>
+
+      {!isBaselineLocked && (
+        <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-start gap-3 shadow-2xs">
+          <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h4 className="font-bold text-amber-950">🔒 Baseline Schedule Pending Agreement & Lock</h4>
+            <p className="text-amber-800 leading-relaxed">
+              Progress submissions and execution updates are disabled because the project baseline schedule has not yet been mutually agreed and locked. Contractors cannot send works for approval until the baseline schedule is finalized and locked by the Nodal Officer / Admin.
+            </p>
+          </div>
+        </div>
+      )}
 
       {phases.length === 0 ? (
         <div className="p-8 text-center text-xs text-[#64748d] italic bg-[#f8fafc] rounded-xl border border-[#e2e8f0]">
@@ -262,7 +290,7 @@ export function ProgressUpdateModal({
                     <button type="button" className="text-slate-500 hover:text-slate-800">
                       {isExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
                     </button>
-                    <span className="w-7 h-7 rounded-xl bg-[#1c1e54] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-xl bg-[#06281e] text-white text-xs font-bold flex items-center justify-center shrink-0">
                       #{phase.sequenceOrder}
                     </span>
                     <div>
@@ -326,7 +354,7 @@ export function ProgressUpdateModal({
                     <div className="space-y-3">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                         <h5 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-                          <CheckSquare className="w-4 h-4 text-[#533afd]" />
+                          <CheckSquare className="w-4 h-4 text-[#047857]" />
                           Sub-Stage Steps in Phase #{phase.sequenceOrder} ({milestones.length})
                         </h5>
                         <span className="text-[10px] text-[#64748d]">
@@ -408,7 +436,7 @@ export function ProgressUpdateModal({
                                 {/* Rejection / Revision Notes if any */}
                                 {m.siteEngRemarks && (
                                   <div className="p-2 bg-white border border-slate-200 rounded-lg text-[11px] text-[#334155] font-mono flex items-start gap-1.5">
-                                    <MessageSquare className="w-3.5 h-3.5 text-[#533afd] shrink-0 mt-0.5" />
+                                    <MessageSquare className="w-3.5 h-3.5 text-[#047857] shrink-0 mt-0.5" />
                                     <span>
                                       <strong>Notes / Remarks:</strong> {m.siteEngRemarks}
                                     </span>
@@ -417,58 +445,66 @@ export function ProgressUpdateModal({
 
                                 {/* Sub-stage Form Action (Only if not already approved) */}
                                 {!isSubApproved && (
-                                  <form
-                                    onSubmit={(e) => handleSubStageSubmit(phase, m, e)}
-                                    className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
-                                  >
-                                    <div className="w-full sm:w-44 shrink-0">
-                                      <select
-                                        value={subForm.status}
-                                        onChange={(e) => setSubStageForm(m.id, { status: e.target.value })}
-                                        className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-2.5 py-1.5 text-xs text-[#0d253d] font-semibold"
-                                      >
-                                        <option value="IN_PROGRESS">IN_PROGRESS (Working)</option>
-                                        <option value="COMPLETED">
-                                          {isSubRejected ? "COMPLETED (Resubmit)" : "COMPLETED (Submit)"}
-                                        </option>
-                                      </select>
-                                    </div>
-
-                                    <div className="flex-1">
-                                      <input
-                                        type="text"
-                                        value={subForm.remarks}
-                                        onChange={(e) => setSubStageForm(m.id, { remarks: e.target.value })}
-                                        placeholder={
-                                          isSubRejected
-                                            ? "Explain corrections made for Nodal Officer resubmission..."
-                                            : "Add execution notes or site submission remarks..."
-                                        }
-                                        className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
-                                      />
-                                    </div>
-
-                                    <button
-                                      type="submit"
+                                  <form onSubmit={(e) => handleSubStageSubmit(phase, m, e)}>
+                                    <fieldset
                                       disabled={isSubLoading}
-                                      className={`text-xs font-bold px-4 py-1.5 rounded-full transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 ${
-                                        isSubRejected
-                                          ? "bg-rose-600 hover:bg-rose-700 text-white"
-                                          : "bg-[#533afd] hover:bg-[#4434d4] text-white"
-                                      }`}
+                                      className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 border-0 p-0 m-0 min-w-0"
                                     >
-                                      {isSubRejected ? (
-                                        <>
-                                          <RotateCcw className="w-3.5 h-3.5" />
-                                          {isSubLoading ? "Resubmitting..." : "Resubmit Sub-Stage for Approval"}
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Send className="w-3.5 h-3.5" />
-                                          {isSubLoading ? "Submitting..." : "Submit Sub-Stage for Approval"}
-                                        </>
-                                      )}
-                                    </button>
+                                      <div className="w-full sm:w-44 shrink-0">
+                                        <Select
+                                          value={subForm.status}
+                                          onChange={(e) => setSubStageForm(m.id, { status: e.target.value })}
+                                          className="w-full"
+                                          triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-2.5 py-1.5 text-xs text-[#0d253d] font-semibold"
+                                        >
+                                          <option value="IN_PROGRESS">IN_PROGRESS (Working)</option>
+                                          <option value="COMPLETED">
+                                            {isSubRejected ? "COMPLETED (Resubmit)" : "COMPLETED (Submit)"}
+                                          </option>
+                                        </Select>
+                                      </div>
+
+                                      <div className="flex-1">
+                                        <input
+                                          type="text"
+                                          value={subForm.remarks}
+                                          onChange={(e) => setSubStageForm(m.id, { remarks: e.target.value })}
+                                          placeholder={
+                                            isSubRejected
+                                              ? "Explain corrections made for Nodal Officer resubmission..."
+                                              : "Add execution notes or site submission remarks..."
+                                          }
+                                          className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
+                                        />
+                                      </div>
+
+                                      <button
+                                        type="submit"
+                                        disabled={isSubLoading}
+                                        className={`text-xs font-bold px-4 py-1.5 rounded-full transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                                          isSubRejected
+                                            ? "bg-rose-600 hover:bg-rose-700 text-white"
+                                            : "bg-[#047857] hover:bg-[#065f46] text-white"
+                                        }`}
+                                      >
+                                        {isSubLoading ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                        ) : isSubRejected ? (
+                                          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                        ) : (
+                                          <Send className="w-3.5 h-3.5 shrink-0" />
+                                        )}
+                                        <span>
+                                          {isSubLoading
+                                            ? isSubRejected
+                                              ? "Resubmitting..."
+                                              : "Submitting..."
+                                            : isSubRejected
+                                            ? "Resubmit Sub-Stage for Approval"
+                                            : "Submit Sub-Stage for Approval"}
+                                        </span>
+                                      </button>
+                                    </fieldset>
                                   </form>
                                 )}
                               </div>
@@ -482,25 +518,27 @@ export function ProgressUpdateModal({
                     {!isPhaseApproved && (
                       <div className="p-4 bg-[#f8fafc] border border-slate-200 rounded-xl space-y-3">
                         <h5 className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-                          <Layers className="w-4 h-4 text-[#533afd]" />
+                          <Layers className="w-4 h-4 text-[#047857]" />
                           Submit / Update Main Phase #{phase.sequenceOrder} Execution
                         </h5>
 
-                        <form onSubmit={(e) => handlePhaseSubmit(phase, e)} className="space-y-3">
+                        <form onSubmit={(e) => handlePhaseSubmit(phase, e)}>
+                          <fieldset disabled={isPhaseLoading} className="space-y-3 border-0 p-0 m-0 min-w-0">
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div>
                               <label className="block text-[11px] font-semibold text-[#64748d] mb-1">Target Phase Status</label>
-                              <select
+                              <Select
                                 value={phaseForm.status}
                                 onChange={(e) => setPhaseForm(phase.id, { status: e.target.value })}
-                                className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold"
+                                className="w-full"
+                                triggerClassName="bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold"
                               >
                                 <option value="STARTED">STARTED</option>
                                 <option value="IN_PROGRESS">IN_PROGRESS</option>
                                 <option value="COMPLETED">
                                   {isPhaseRejected ? "COMPLETED (Resubmit for Approval)" : "COMPLETED (Submit for Approval)"}
                                 </option>
-                              </select>
+                              </Select>
                             </div>
 
                             <div>
@@ -545,25 +583,31 @@ export function ProgressUpdateModal({
                             <button
                               type="submit"
                               disabled={isPhaseLoading}
-                              className={`text-xs font-bold px-6 py-2 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs ${
+                              className={`text-xs font-bold px-6 py-2 rounded-full transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs ${
                                 isPhaseRejected
                                   ? "bg-rose-600 hover:bg-rose-700 text-white"
-                                  : "bg-[#533afd] hover:bg-[#4434d4] text-white"
+                                  : "bg-[#047857] hover:bg-[#065f46] text-white"
                               }`}
                             >
-                              {isPhaseRejected ? (
-                                <>
-                                  <RotateCcw className="w-4 h-4" />
-                                  {isPhaseLoading ? "Resubmitting Phase..." : "Resubmit Phase for Approval"}
-                                </>
+                              {isPhaseLoading ? (
+                                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                              ) : isPhaseRejected ? (
+                                <RotateCcw className="w-4 h-4 shrink-0" />
                               ) : (
-                                <>
-                                  <Send className="w-4 h-4" />
-                                  {isPhaseLoading ? "Submitting Phase..." : "Submit Phase for Approval"}
-                                </>
+                                <Send className="w-4 h-4 shrink-0" />
                               )}
+                              <span>
+                                {isPhaseLoading
+                                  ? isPhaseRejected
+                                    ? "Resubmitting Phase..."
+                                    : "Submitting Phase..."
+                                  : isPhaseRejected
+                                  ? "Resubmit Phase for Approval"
+                                  : "Submit Phase for Approval"}
+                              </span>
                             </button>
                           </div>
+                          </fieldset>
                         </form>
                       </div>
                     )}

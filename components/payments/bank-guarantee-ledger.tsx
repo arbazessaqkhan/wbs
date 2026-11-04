@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ShieldCheck, AlertTriangle, Plus, Building2, Calendar, Lock, CheckCircle2, RefreshCw } from "lucide-react";
+import { ShieldCheck, AlertTriangle, Plus, Building2, Calendar, Lock, CheckCircle2, RefreshCw, Loader2 } from "lucide-react";
 import { ProjectDTO, BankGuaranteeDTO } from "@/types";
+import { Select } from "@/components/ui/select";
 
 interface BankGuaranteeLedgerProps {
   projects: ProjectDTO[];
@@ -92,13 +93,13 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#e3e8ee] pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
+            <span className="bg-[#047857]/10 text-[#047857] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#047857]/20">
               Contractual Security & BG Ledger
             </span>
             <span className="text-xs text-[#64748d]">Performance & Advance Bank Guarantees Monitoring</span>
           </div>
           <h2 className="text-base font-bold text-[#0d253d] mt-1 flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#533afd]" />
+            <ShieldCheck className="w-5 h-5 text-[#047857]" />
             Bank Guarantee (BG) & Security Cover Ledger
           </h2>
         </div>
@@ -111,7 +112,7 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
 
           <button
             onClick={() => setShowAddModal(true)}
-            className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+            className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> Register New BG
           </button>
@@ -125,7 +126,7 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
           <p>No Bank Guarantees registered yet in the project security ledger.</p>
           <button
             onClick={() => setShowAddModal(true)}
-            className="text-xs font-bold text-[#533afd] hover:underline"
+            className="text-xs font-bold text-[#047857] hover:underline"
           >
             Click here to record a Performance BG or Mobilization Guarantee
           </button>
@@ -145,13 +146,13 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
                     ? "bg-rose-50/60 border-rose-200"
                     : isExpiringSoon
                     ? "bg-amber-50/60 border-amber-200"
-                    : "bg-white border-[#e3e8ee] hover:border-[#533afd]"
+                    : "bg-white border-[#e3e8ee] hover:border-[#047857]"
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-extrabold uppercase bg-indigo-50 text-[#533afd] px-2 py-0.5 rounded border border-indigo-200 font-mono">
+                      <span className="text-[10px] font-extrabold uppercase bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded border border-emerald-200 font-mono">
                         {bg.type.replace("_", " ")}
                       </span>
                       {isExpired ? (
@@ -205,7 +206,7 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
           <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
               <div>
-                <span className="text-[10px] uppercase font-bold text-[#533afd] bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200 font-mono">
+                <span className="text-[10px] uppercase font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 font-mono">
                   Financial Security Portal
                 </span>
                 <h3 className="text-base font-bold text-[#0d253d] mt-1">
@@ -220,20 +221,22 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
               </button>
             </div>
 
-            <form onSubmit={handleSubmitBg} className="space-y-4 text-xs text-[#0d253d]">
+            <form onSubmit={handleSubmitBg} className="text-xs text-[#0d253d]">
+              <fieldset disabled={submitting} className="space-y-4 border-0 p-0 m-0 min-w-0">
               <div>
                 <label className="block font-semibold mb-1">Select Project</label>
-                <select
+                <Select
                   value={effectiveProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3 py-2 font-semibold"
+                  className="w-full"
+                  triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3 py-2 font-semibold"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.code} - {p.title}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -251,15 +254,16 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
 
                 <div>
                   <label className="block font-semibold mb-1">Guarantee Type</label>
-                  <select
+                  <Select
                     value={type}
                     onChange={(e) => setType(e.target.value)}
-                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3 py-2 font-mono"
+                    className="w-full"
+                    triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3 py-2 font-mono"
                   >
                     <option value="PERFORMANCE_BG">Performance BG (PBG)</option>
                     <option value="ADVANCE_BG">Mobilization Advance BG</option>
                     <option value="EMD">Earnest Money Deposit (EMD)</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -327,7 +331,8 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 transition-all"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -335,11 +340,13 @@ export function BankGuaranteeLedger({ projects, onRefresh }: BankGuaranteeLedger
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-[#533afd] hover:bg-[#4434d4] text-white px-5 py-2 rounded-xl font-semibold transition-all shadow-md disabled:opacity-50"
+                  className="bg-[#047857] hover:bg-[#065f46] text-white px-5 py-2 rounded-xl font-semibold transition-all shadow-md flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {submitting ? "Saving BG..." : "Save Bank Guarantee"}
+                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{submitting ? "Saving BG..." : "Save Bank Guarantee"}</span>
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>

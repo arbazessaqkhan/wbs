@@ -10,12 +10,42 @@ export async function GET(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
+    const user = await getSessionUser(req);
     const { projectId } = await params;
+
+    const isAdminOrManagement =
+      !user ||
+      user.role === "ADMIN" ||
+      user.role === "MANAGEMENT" ||
+      user.role.toUpperCase().includes("ADMIN");
+
+    if (!isAdminOrManagement && user) {
+      const assignment = await db.projectUser.findFirst({
+        where: { projectId, userId: user.id },
+      });
+      const project = await db.project.findUnique({
+        where: { id: projectId },
+        select: { companyId: true, contractorEmail: true },
+      });
+      const isCompany = user.companyId && project?.companyId === user.companyId;
+      const isEmail =
+        project?.contractorEmail &&
+        user.email &&
+        project.contractorEmail.toLowerCase() === user.email.toLowerCase();
+
+      if (!assignment && !isCompany && !isEmail) {
+        return NextResponse.json(
+          { error: "Access denied. You are not assigned to this project." },
+          { status: 403 }
+        );
+      }
+    }
+
     const documents = await db.document.findMany({
       where: { projectId },
       include: {
-        uploadedBy: { select: { name: true, role: true, email: true } },
-        approvedBy: { select: { name: true, role: true } },
+        uploadedBy: { select: { id: true, name: true, role: true, email: true } },
+        approvedBy: { select: { id: true, name: true, role: true, email: true } },
       },
       orderBy: [{ title: "asc" }, { version: "desc" }],
     });
@@ -36,15 +66,35 @@ export async function POST(
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
-    const allowedRoles = ["CONTRACTOR", "NODAL_OFFICER", "ADMIN"];
-    if (!allowedRoles.includes(user.role)) {
-      return NextResponse.json(
-        { error: "Only Contractor, Nodal Officer, or Admin can upload documents." },
-        { status: 403 }
-      );
-    }
-
     const { projectId } = await params;
+
+    // Verify user assignment to project
+    const isAdminOrManagement =
+      user.role === "ADMIN" ||
+      user.role === "MANAGEMENT" ||
+      user.role.toUpperCase().includes("ADMIN");
+
+    if (!isAdminOrManagement) {
+      const assignment = await db.projectUser.findFirst({
+        where: { projectId, userId: user.id },
+      });
+      const project = await db.project.findUnique({
+        where: { id: projectId },
+        select: { companyId: true, contractorEmail: true },
+      });
+      const isCompany = user.companyId && project?.companyId === user.companyId;
+      const isEmail =
+        project?.contractorEmail &&
+        user.email &&
+        project.contractorEmail.toLowerCase() === user.email.toLowerCase();
+
+      if (!assignment && !isCompany && !isEmail) {
+        return NextResponse.json(
+          { error: "Access denied. You are not assigned to this project." },
+          { status: 403 }
+        );
+      }
+    }
     const body = await req.json();
     const { title, category, fileUrl, phaseId, milestoneId } = body;
 
@@ -78,6 +128,19 @@ export async function POST(
         uploadedById: user?.id || "system",
       },
     });
+
+    // Communication audit record: document uploaded
+    try {
+      await db.communication.create({
+        data: {
+          projectId,
+          senderId: user.id,
+          recipientRole: user.role === "CONTRACTOR" ? "NODAL_OFFICER" : "CONTRACTOR",
+          subject: `[Document Upload] '${document.title}' (v${document.version}.0)`,
+          message: `Document '${document.title}' (Category: ${document.category}, Version: v${document.version}.0) was uploaded by ${user.name || user.role} (${user.role}).`,
+        },
+      });
+    } catch (_) {}
 
     // Notifications: document uploaded
     try {

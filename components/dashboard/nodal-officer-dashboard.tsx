@@ -47,21 +47,21 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
+            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
               Authority Portal
             </span>
             <span className="text-xs text-[#64748d]">Nodal Officer & System Admin Command Center</span>
           </div>
-          <h1 className="text-xl font-bold text-[#0d253d] mt-1">
-            Nodal Officer Approval & Governance Portal
+          <h1 className="text-xl font-light text-[#0d253d] mt-1.5">
+            JKSPDC Nodal Officer <span className="font-semibold text-emerald-700">Approval & Governance Portal</span>
           </h1>
-          <p className="text-xs text-[#64748d] mt-0.5">
+          <p className="text-xs text-[#64748d] mt-1 max-w-2xl">
             Project baseline gatekeeping, WBS approval, gatekeeper sign-offs, and formal EOT/LD imposition orders
           </p>
         </div>
         <Link
           href="/projects/new"
-          className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-[#4434d4] transition-all shadow-sm flex items-center gap-2 shrink-0"
+          className="bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-emerald-800 transition-all shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Initiate New Project
         </Link>
@@ -69,42 +69,42 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
 
       {/* Control KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-[#533afd] transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Total Monitored Projects</span>
-            <Building2 className="w-4 h-4 text-[#533afd]" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Total Monitored Projects</span>
+            <Building2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-[#0d253d] mt-2">{projects.length}</p>
-          <span className="text-[10px] text-[#64748d] block mt-1">Active Monitored Contracts</span>
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{projects.length}</p>
+          <span className="text-[11px] text-[#64748d] block mt-1">Active Monitored Contracts</span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Pending Baseline Locks</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Pending Baseline Locks</span>
             <Lock className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-amber-600 mt-2">{pendingBaselineProjects.length}</p>
-          <span className="text-[10px] text-amber-700 font-semibold block mt-1">Awaiting Nodal WBS Review</span>
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{pendingBaselineProjects.length}</p>
+          <span className="text-[11px] text-amber-700 font-medium block mt-1">Awaiting Nodal WBS Review</span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Active Execution Works</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Active Execution Works</span>
+            <ShieldCheck className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-emerald-600 mt-2">{activeProjects.length}</p>
-          <span className="text-[10px] text-emerald-700 font-semibold block mt-1">Locked Baseline Schedule</span>
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{activeProjects.length}</p>
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">Locked Baseline Schedule</span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-rose-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Gate & EOT Review Queue</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Gate & EOT Review Queue</span>
             <ShieldAlert className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-rose-600 mt-2">
+          <p className="text-2xl font-bold font-tabular text-rose-700 mt-1">
             {gatePhasesPending.length + delayReviewsPending.length}
           </p>
-          <span className="text-[10px] text-rose-700 font-semibold block mt-1">Pending Gatekeeper Orders</span>
+          <span className="text-[11px] text-rose-700 font-medium block mt-1">Pending Gatekeeper Orders</span>
         </div>
       </div>
 
@@ -113,7 +113,7 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
         <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
           <div>
             <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#533afd]" />
+              <ShieldCheck className="w-5 h-5 text-[#047857]" />
               WBS Baseline Verification & Locking Queue
             </h2>
             <p className="text-xs text-[#64748d]">
@@ -149,7 +149,7 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
                 </div>
                 <Link
                   href={`/projects/${proj.id}`}
-                  className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-1.5 shadow-2xs shrink-0 self-start md:self-auto"
+                  className="bg-[#047857] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#065f46] transition-all flex items-center gap-1.5 shadow-2xs shrink-0 self-start md:self-auto"
                 >
                   Review WBS & Lock Baseline <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
@@ -193,7 +193,7 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
                 <div className="pt-2 border-t border-amber-200/80 flex justify-end">
                   <Link
                     href={`/milestones`}
-                    className="text-xs font-bold text-[#533afd] hover:underline flex items-center gap-1"
+                    className="text-xs font-bold text-[#047857] hover:underline flex items-center gap-1"
                   >
                     Inspect Gate Sign-Off <ArrowRight className="w-3 h-3" />
                   </Link>
@@ -209,7 +209,7 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
         <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
           <div>
             <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
-              <Layers className="w-5 h-5 text-[#533afd]" />
+              <Layers className="w-5 h-5 text-[#047857]" />
               Active Project Execution Heatmap
             </h2>
             <p className="text-xs text-[#64748d]">
@@ -253,7 +253,7 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
                     </div>
                     <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#533afd] transition-all duration-300"
+                        className="h-full bg-[#047857] transition-all duration-300"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -261,7 +261,7 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
 
                   <Link
                     href={`/projects/${proj.id}`}
-                    className="text-xs font-semibold text-[#533afd] hover:underline flex items-center gap-1"
+                    className="text-xs font-semibold text-[#047857] hover:underline flex items-center gap-1"
                   >
                     View Details & PERT <ArrowRight className="w-3.5 h-3.5" />
                   </Link>

@@ -24,12 +24,12 @@ export function PaymentEligibilityCard({
   const netAmount = Math.max(0, grossAmount - ldDeduction);
 
   return (
-    <div className="bg-white border border-[#e3e8ee] rounded-2xl p-5 shadow-xs space-y-4 font-sans hover:border-[#533afd]/40 transition-all">
+    <div className="bg-white border border-[#e3e8ee] rounded-2xl p-5 shadow-xs space-y-4 font-sans hover:border-[#047857]/40 transition-all">
       {/* Card Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e3e8ee] pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-[#533afd] uppercase font-bold tracking-wider bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+            <span className="text-[10px] text-emerald-800 uppercase font-bold tracking-wider bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
               Milestone Payment
             </span>
             {payment.projectCode && (
@@ -124,7 +124,7 @@ export function PaymentEligibilityCard({
               ✅ Released (₹{(payment.releasedAmount || netAmount).toLocaleString("en-IN")})
             </span>
           ) : isEligible ? (
-            <span className="text-xs font-bold text-[#533afd] bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
+            <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
               Eligible for Release
             </span>
           ) : (
@@ -140,7 +140,7 @@ export function PaymentEligibilityCard({
             disabled={!isEligible}
             className={`text-xs px-4 py-2 rounded-xl font-bold transition-all shadow-2xs ${
               isEligible
-                ? "bg-[#533afd] text-white hover:bg-[#4434d4]"
+                ? "bg-[#047857] text-white hover:bg-[#065f46]"
                 : "bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200"
             }`}
           >

@@ -16,9 +16,15 @@ import {
   Loader2,
   X,
   FileCode,
+  Users,
+  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
 import { useSession } from "@/lib/auth-client";
+import { Select } from "@/components/ui/select";
+import { SearchableCompanyMultiSelect, CompanyOption } from "@/components/projects/searchable-company-multiselect";
+import { SearchableEmployeeMultiSelect, EmployeeOption } from "@/components/projects/searchable-employee-multiselect";
+import { WorkTypeManagementModal, WorkTypeItem } from "@/components/projects/work-type-management-modal";
 
 export default function CreateProjectPage() {
   const router = useRouter();
@@ -26,6 +32,35 @@ export default function CreateProjectPage() {
   const [userRole, setUserRole] = useState<string | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const { data: session } = useSession();
+
+  const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<string[]>([]);
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
+
+  const [workTypes, setWorkTypes] = useState<WorkTypeItem[]>([
+    { value: "CAPITAL_WORKS", label: "Capital Works (New Project)", description: "Full lifecycle new capital development", count: 0, isDefault: true },
+    { value: "OPERATIONS_MAINTENANCE", label: "Operations & Maintenance (O&M)", description: "Routine maintenance and upkeep works", count: 0, isDefault: true },
+    { value: "INFRASTRUCTURE", label: "Civil Infrastructure & Modernization", description: "Civil upgrades, retrofitting & revamping", count: 0, isDefault: true },
+    { value: "ELECTRICAL_SITC", label: "Electrical & SITC Works", description: "Supply, installation, testing & commissioning", count: 0, isDefault: true },
+  ]);
+  const [showWorkTypeModal, setShowWorkTypeModal] = useState(false);
+
+  const refreshWorkTypes = async () => {
+    try {
+      const res = await fetch("/api/work-types");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          setWorkTypes(data);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load work types", err);
+    }
+  };
+
+  useEffect(() => {
+    refreshWorkTypes();
+  }, []);
 
   useEffect(() => {
     const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
@@ -49,7 +84,10 @@ export default function CreateProjectPage() {
     contractorEmail: "",
     contractValue: "",
     isEwsProject: false,
+    companyId: "",
   });
+
+
 
   if (userRole && !can(userRole, "createProject")) {
     return (
@@ -61,7 +99,7 @@ export default function CreateProjectPage() {
         </p>
         <Link
           href="/projects"
-          className="inline-block bg-[#0d253d] text-white text-xs font-medium px-5 py-2.5 rounded-xl hover:bg-[#1c1e54] transition-all"
+          className="inline-block bg-[#0d253d] text-white text-xs font-medium px-5 py-2.5 rounded-xl hover:bg-[#06281e] transition-all"
         >
           Return to Projects Registry
         </Link>
@@ -80,6 +118,25 @@ export default function CreateProjectPage() {
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleCompaniesSelect = (ids: string[], companies: CompanyOption[]) => {
+    setSelectedCompanyIds(ids);
+    if (companies.length > 0) {
+      const combinedName = companies.map((c) => c.name).join(", ");
+      setFormData((prev) => ({
+        ...prev,
+        companyId: companies[0].id,
+        contractorName: combinedName,
+        contractorEmail: companies[0].email || prev.contractorEmail,
+      }));
+    } else {
+      setFormData((prev) => ({
+        ...prev,
+        companyId: "",
+        contractorName: "",
+      }));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -89,6 +146,9 @@ export default function CreateProjectPage() {
       Object.entries(formData).forEach(([key, value]) => {
         form.append(key, String(value));
       });
+      form.append("assignedCompanyIds", JSON.stringify(selectedCompanyIds));
+      form.append("assignedEmployeeIds", JSON.stringify(assignedEmployeeIds));
+
       selectedFiles.forEach((file) => {
         form.append("documents", file);
       });
@@ -100,7 +160,9 @@ export default function CreateProjectPage() {
 
       const data = await res.json();
       if (res.ok) {
-        router.push(`/projects/${data.id}`);
+        alert("✅ Project created successfully!");
+        router.push("/projects");
+        router.refresh();
       } else {
         alert(data.error || "Failed to create project shell");
       }
@@ -111,137 +173,123 @@ export default function CreateProjectPage() {
     }
   };
 
+  const generateProjectCode = () => {
+    const year = new Date().getFullYear();
+    const rand = Math.floor(100 + Math.random() * 900);
+    return `JKSPDC-HEP-${year}-${rand}`;
+  };
+
   const formattedContractValue = formData.contractValue
     ? Number(formData.contractValue).toLocaleString("en-IN")
     : "";
 
   return (
-    <div className="space-y-8 w-full font-sans">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
-              Admin & Nodal Officer Portal
-            </span>
-            <span className="text-xs text-[#64748d]">JKSPDC Award of Work & Project Shell Setup</span>
-          </div>
-          <h1 className="text-xl font-bold text-[#0d253d] mt-1 flex items-center gap-2">
-            <FolderPlus className="w-6 h-6 text-[#533afd]" />
-            Initiate New Project Shell
-          </h1>
-          <p className="text-xs text-[#64748d] mt-0.5">
-            Step 1: Record LOA Tender details, contract value, contractor specifications, and initial tender documents
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
+    <div className="space-y-8 w-full font-sans pb-40">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
           <Link
             href="/projects"
-            className="bg-slate-100 hover:bg-slate-200 text-[#0d253d] text-xs font-semibold px-4 py-2.5 rounded-xl border border-slate-300 transition-all flex items-center gap-2"
+            className="p-2 border border-[#a8c3de] rounded-xl hover:bg-[#f6f9fc] transition-all text-[#0d253d]"
           >
-            <ArrowLeft className="w-4 h-4 text-[#533afd]" /> Back to Projects
+            <ArrowLeft className="w-4 h-4" />
           </Link>
-        </div>
-      </div>
-
-      {/* Stepper Process Card */}
-      <div className="bg-white border border-[#e3e8ee] p-4 rounded-2xl shadow-xs">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="flex items-center gap-3 p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl">
-            <div className="w-8 h-8 rounded-full bg-[#533afd] text-white flex items-center justify-center font-bold text-xs">
-              1
-            </div>
-            <div>
-              <p className="text-xs font-bold text-[#0d253d]">LOA & Project Shell</p>
-              <p className="text-[10px] text-[#64748d]">Register LOA and Award Details</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl opacity-75">
-            <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-xs">
-              2
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-700">WBS & Default Phases</p>
-              <p className="text-[10px] text-slate-500">Auto-created on Project Shell Save</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl opacity-75">
-            <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-xs">
-              3
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-700">PERT Network & Baseline</p>
-              <p className="text-[10px] text-slate-500">Lock Baseline & Critical Path</p>
-            </div>
+          <div>
+            <h1 className="text-xl font-light text-[#0d253d]">
+              New Project <span className="font-semibold text-emerald-700">Initiation Shell</span>
+            </h1>
+            <p className="text-xs text-[#64748d]">Sanctioned work registration, LOA award, contractor company & team assignment</p>
           </div>
         </div>
       </div>
 
-      {/* Full-Width Form Card */}
-      <form onSubmit={handleSubmit} className="bg-white border border-[#e3e8ee] rounded-2xl p-6 sm:p-8 shadow-xs space-y-8 w-full">
-        {/* Section 1: Basic Project Identification */}
+      <form
+        onSubmit={handleSubmit}
+        className="bg-white border border-[#e3e8ee] rounded-2xl p-6 md:p-8 space-y-8 shadow-xs"
+      >
+        {/* Section 1: Basic Work Classification */}
         <div className="space-y-4">
           <div className="border-b border-[#e3e8ee] pb-3 flex items-center gap-2">
-            <FileText className="w-5 h-5 text-[#533afd]" />
+            <FolderPlus className="w-5 h-5 text-emerald-700" />
             <div>
-              <h2 className="text-sm font-bold text-[#0d253d]">Basic Project Identification</h2>
-              <p className="text-[11px] text-[#64748d]">Project work title, tracking code, and classification scope</p>
+              <h2 className="text-sm font-bold text-[#0d253d]">Work Classification & Identity</h2>
+              <p className="text-[11px] text-[#64748d]">Official title, tracking code, and engineering category</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="md:col-span-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="md:col-span-2">
               <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
                 Project Work Title <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 required
+                disabled={loading}
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 placeholder="e.g. Design, Supply, SITC of Early Warning System at HEP Powerhouse"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-[#533afd] focus:ring-1 focus:ring-[#533afd]"
+                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700 focus:ring-1 focus:ring-emerald-700 disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
-                Project Code <span className="text-rose-500">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-[#0d253d]">
+                  Project Code <span className="text-rose-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({ ...prev, code: generateProjectCode() }))}
+                  className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" /> Auto-Generate
+                </button>
+              </div>
               <input
                 type="text"
                 required
+                disabled={loading}
                 value={formData.code}
-                onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
                 placeholder="e.g. JKSPDC-HEP-2026-01"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-mono focus:outline-none focus:border-[#533afd]"
+                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-mono focus:outline-none focus:border-emerald-700 disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">Project Work Type</label>
-              <select
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-[#0d253d]">Project Work Type</label>
+                <button
+                  type="button"
+                  onClick={() => setShowWorkTypeModal(true)}
+                  className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Manage Work Types
+                </button>
+              </div>
+              <Select
                 value={formData.workType}
+                disabled={loading}
                 onChange={(e) => setFormData({ ...formData, workType: e.target.value })}
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-semibold focus:outline-none focus:border-[#533afd]"
+                className="w-full"
+                triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-semibold"
               >
-                <option value="CAPITAL_WORKS">Capital Works (New Project)</option>
-                <option value="OPERATIONS_MAINTENANCE">Operations & Maintenance (O&M)</option>
-                <option value="INFRASTRUCTURE">Civil Infrastructure & Modernization</option>
-                <option value="ELECTRICAL_SITC">Electrical & SITC Works</option>
-              </select>
+                {workTypes.map((wt) => (
+                  <option key={wt.value} value={wt.value}>
+                    {wt.label}
+                  </option>
+                ))}
+              </Select>
             </div>
 
-            <div className="flex items-center">
-              <label className="flex items-center gap-3 p-3 bg-indigo-50/50 border border-indigo-200 rounded-xl cursor-pointer w-full hover:bg-indigo-50 transition-all">
+            <div className="flex items-center md:col-span-2">
+              <label className="flex items-center gap-3 p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl cursor-pointer w-full hover:bg-emerald-50 transition-all">
                 <input
                   type="checkbox"
+                  disabled={loading}
                   checked={formData.isEwsProject}
                   onChange={(e) => setFormData({ ...formData, isEwsProject: e.target.checked })}
-                  className="w-4 h-4 rounded text-[#533afd] focus:ring-[#533afd]"
+                  className="w-4 h-4 rounded text-emerald-700 focus:ring-emerald-700"
                 />
                 <div>
                   <span className="text-xs font-bold text-[#0d253d] block">Hydro Electric Project (HEP) EWS</span>
@@ -255,7 +303,7 @@ export default function CreateProjectPage() {
         {/* Section 2: LOA Award & Financial Matrix */}
         <div className="space-y-4">
           <div className="border-b border-[#e3e8ee] pb-3 flex items-center gap-2">
-            <IndianRupee className="w-5 h-5 text-[#533afd]" />
+            <IndianRupee className="w-5 h-5 text-emerald-700" />
             <div>
               <h2 className="text-sm font-bold text-[#0d253d]">Award of Work (LOA) & Financial Valuation</h2>
               <p className="text-[11px] text-[#64748d]">Official LOA reference number, award date, and sanctioned project budget</p>
@@ -270,10 +318,11 @@ export default function CreateProjectPage() {
               <input
                 type="text"
                 required
+                disabled={loading}
                 value={formData.loaNumber}
                 onChange={(e) => setFormData({ ...formData, loaNumber: e.target.value })}
                 placeholder="e.g. LOA/JKSPDC/2026/884"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-mono focus:outline-none focus:border-[#533afd]"
+                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-mono focus:outline-none focus:border-emerald-700 disabled:opacity-60"
               />
             </div>
 
@@ -284,9 +333,10 @@ export default function CreateProjectPage() {
               <input
                 type="date"
                 required
+                disabled={loading}
                 value={formData.loaDate}
                 onChange={(e) => setFormData({ ...formData, loaDate: e.target.value })}
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-[#533afd]"
+                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700 disabled:opacity-60"
               />
             </div>
 
@@ -297,10 +347,11 @@ export default function CreateProjectPage() {
               <input
                 type="number"
                 required
+                disabled={loading}
                 value={formData.contractValue}
                 onChange={(e) => setFormData({ ...formData, contractValue: e.target.value })}
                 placeholder="e.g. 25000000"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
+                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-emerald-700 disabled:opacity-60"
               />
               {formattedContractValue && (
                 <span className="text-[10px] font-mono text-emerald-700 font-bold mt-1 block">
@@ -311,48 +362,103 @@ export default function CreateProjectPage() {
           </div>
         </div>
 
-        {/* Section 3: Contractor & Executing Firm Details */}
+        {/* Section 3: Contractor Company Selection (Requirement 4) */}
         <div className="space-y-4">
-          <div className="border-b border-[#e3e8ee] pb-3 flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-[#533afd]" />
-            <div>
-              <h2 className="text-sm font-bold text-[#0d253d]">Executing Agency & Contractor Specifications</h2>
-              <p className="text-[11px] text-[#64748d]">Awardee contractor firm details and official point of contact</p>
+          <div className="border-b border-[#e3e8ee] pb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-emerald-700" />
+              <div>
+                <h2 className="text-sm font-bold text-[#0d253d]">Contractor & Company Assignment</h2>
+                <p className="text-[11px] text-[#64748d]">Search and select an onboarded contractor company or provide custom details</p>
+              </div>
             </div>
+            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+              Multi-Select
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
-                Contractor / Firm Name <span className="text-rose-500">*</span>
+                Select Contractor Firm(s) <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="text"
-                required
-                value={formData.contractorName}
-                onChange={(e) => setFormData({ ...formData, contractorName: e.target.value })}
-                placeholder="e.g. HydroTech Engineering Pvt Ltd"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-[#533afd]"
+              <SearchableCompanyMultiSelect
+                value={selectedCompanyIds}
+                onChange={handleCompaniesSelect}
+                disabled={loading}
               />
+              <p className="text-[10px] text-[#64748d] mt-1">
+                Select one or more contractor firms assigned to execute this project.
+              </p>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">Contractor Contact Email</label>
-              <input
-                type="email"
-                value={formData.contractorEmail}
-                onChange={(e) => setFormData({ ...formData, contractorEmail: e.target.value })}
-                placeholder="e.g. contact@hydrotech.com"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-[#533afd]"
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
+                  Contractor Firm Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  disabled={loading}
+                  value={formData.contractorName}
+                  onChange={(e) => setFormData({ ...formData, contractorName: e.target.value })}
+                  placeholder="e.g. HydroTech Engineering Pvt Ltd"
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700 disabled:opacity-60"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
+                  Contractor Official Email
+                </label>
+                <input
+                  type="email"
+                  disabled={loading}
+                  value={formData.contractorEmail}
+                  onChange={(e) => setFormData({ ...formData, contractorEmail: e.target.value })}
+                  placeholder="e.g. contact@hydrotech.in"
+                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700 disabled:opacity-60"
+                />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Section 4: Scope Summary & LOA Documents Attachment */}
+        {/* Section 4: JKSPDC Team Assignment (Requirement 4) */}
+        <div className="space-y-4">
+          <div className="border-b border-[#e3e8ee] pb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="w-5 h-5 text-emerald-700" />
+              <div>
+                <h2 className="text-sm font-bold text-[#0d253d]">JKSPDC Team Assignment</h2>
+                <p className="text-[11px] text-[#64748d]">Search and assign JKSPDC Nodal Officers, Site Engineers, and Finance staff</p>
+              </div>
+            </div>
+            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+              Multi-Select
+            </span>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
+              Assigned JKSPDC Staff Members
+            </label>
+            <SearchableEmployeeMultiSelect
+              value={assignedEmployeeIds}
+              onChange={(ids) => setAssignedEmployeeIds(ids)}
+              disabled={loading}
+            />
+            <p className="text-[10px] text-[#64748d] mt-1">
+              Assigned JKSPDC engineers will receive real-time notifications for milestone inspections, WBS updates, and bill reviews.
+            </p>
+          </div>
+        </div>
+
+        {/* Section 5: Scope Summary & LOA Documents Attachment */}
         <div className="space-y-4">
           <div className="border-b border-[#e3e8ee] pb-3 flex items-center gap-2">
-            <UploadCloud className="w-5 h-5 text-[#533afd]" />
+            <UploadCloud className="w-5 h-5 text-emerald-700" />
             <div>
               <h2 className="text-sm font-bold text-[#0d253d]">Project Scope & Tender Attachments</h2>
               <p className="text-[11px] text-[#64748d]">Scope overview summary and scanned LOA / Corrigendum documents</p>
@@ -363,49 +469,53 @@ export default function CreateProjectPage() {
             <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">Project Description & Scope Summary</label>
             <textarea
               rows={4}
+              disabled={loading}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Detailed scope including mandatory field markings, equipment supply, SITC, and testing..."
-              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl p-3.5 text-xs text-[#0d253d] focus:outline-none focus:border-[#533afd]"
+              placeholder="Provide a comprehensive summary of project deliverables, technical scope, powerhouse coordinates, and milestones..."
+              className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl p-3.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700 disabled:opacity-60"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
-              Upload LOA Documents (Tender, Corrigendum, Agreement)
-            </label>
-            <div className="relative border-2 border-dashed border-[#a8c3de] bg-[#f6f9fc] hover:bg-indigo-50/30 rounded-2xl p-6 text-center transition-all">
+            <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">Attach Official LOA Documents</label>
+            <div className="border-2 border-dashed border-[#a8c3de] rounded-2xl p-6 text-center hover:bg-[#f6f9fc] transition-all relative">
               <input
                 type="file"
                 multiple
-                accept="application/pdf,.pdf,.doc,.docx"
+                disabled={loading}
                 onChange={handleFileChange}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
               />
-              <UploadCloud className="w-8 h-8 text-[#533afd] mx-auto mb-2" />
-              <p className="text-xs font-bold text-[#0d253d]">Click or drag & drop files here to upload</p>
-              <p className="text-[10px] text-[#64748d]">Supports PDF, DOC, DOCX documents (Tender, LOA, Technical Specs)</p>
+              <UploadCloud className="w-8 h-8 text-emerald-700 mx-auto mb-2" />
+              <p className="text-xs font-bold text-[#0d253d]">Click or drag & drop scanned LOA files here</p>
+              <p className="text-[10px] text-[#64748d] mt-1">Accepts PDF, Word, Excel, and scanned images up to 50MB</p>
             </div>
 
             {selectedFiles.length > 0 && (
               <div className="mt-3 space-y-2">
-                <span className="text-xs font-bold text-[#0d253d] flex items-center gap-1.5">
-                  <FileCode className="w-4 h-4 text-[#533afd]" /> Attached Documents ({selectedFiles.length})
+                <span className="text-[11px] font-semibold text-[#0d253d] block">
+                  Files staged for upload ({selectedFiles.length}):
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                <div className="flex flex-wrap gap-2">
                   {selectedFiles.map((file, idx) => (
                     <div
-                      key={`file-${idx}`}
-                      className="flex items-center justify-between p-2.5 bg-slate-100 rounded-xl border border-slate-200 text-xs font-mono text-[#0d253d]"
+                      key={idx}
+                      className="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3 py-1.5 flex items-center gap-2 text-xs text-[#0d253d]"
                     >
-                      <span className="truncate max-w-[180px]">{file.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeFile(idx)}
-                        className="text-slate-400 hover:text-rose-600 p-1 transition-colors"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <FileText className="w-3.5 h-3.5 text-emerald-700" />
+                      <span className="truncate max-w-[180px] font-mono text-[11px]">{file.name}</span>
+                      <span className="text-[10px] text-[#64748d]">({(file.size / 1024).toFixed(0)} KB)</span>
+                      {!loading && (
+                        <button
+                          type="button"
+                          onClick={() => removeFile(idx)}
+                          className="text-[#64748d] hover:text-rose-500 ml-1 p-0.5 rounded-full"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -414,33 +524,43 @@ export default function CreateProjectPage() {
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="pt-6 border-t border-[#e3e8ee] flex flex-col sm:flex-row items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-semibold text-xs text-[#64748d] hover:bg-slate-100 transition-all text-center"
+        {/* Submit Action */}
+        <div className="flex items-center justify-end gap-4 pt-4 border-t border-[#e3e8ee]">
+          <Link
+            href="/projects"
+            className="px-5 py-2.5 rounded-xl border border-[#a8c3de] text-xs font-semibold text-[#0d253d] hover:bg-[#f6f9fc] transition-all"
           >
             Cancel
-          </button>
-
+          </Link>
           <button
             type="submit"
             disabled={loading}
-            className="w-full sm:w-auto bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-8 py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
+            className="bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-xs font-semibold hover:bg-emerald-800 transition-all shadow-md hover:shadow-emerald-700/25 flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Creating Project Shell...
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
+                <span>Registering Project Shell...</span>
               </>
             ) : (
               <>
-                <Plus className="w-4 h-4" /> Create Project & Setup Default Phases
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Initiate Sanctioned Project</span>
               </>
             )}
           </button>
         </div>
       </form>
+
+      {/* Manage / Edit / Delete / Create Work Types Modal */}
+      <WorkTypeManagementModal
+        isOpen={showWorkTypeModal}
+        onClose={() => setShowWorkTypeModal(false)}
+        workTypes={workTypes}
+        currentSelectedValue={formData.workType}
+        onSelectWorkType={(val) => setFormData((prev) => ({ ...prev, workType: val }))}
+        onRefreshWorkTypes={refreshWorkTypes}
+      />
     </div>
   );
 }

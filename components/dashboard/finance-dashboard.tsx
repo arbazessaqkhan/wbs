@@ -65,15 +65,15 @@ export function FinanceDashboard({ projects }: FinanceDashboardProps) {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
-              Finance & Billing Portal
+            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
+              Finance & Billing
             </span>
             <span className="text-xs text-[#64748d]">Disbursement & Billing Compliance Engine</span>
           </div>
-          <h1 className="text-xl font-bold text-[#0d253d] mt-1">
-            Finance Officer Milestone Disbursement & Recovery Engine
+          <h1 className="text-xl font-light text-[#0d253d] mt-1.5">
+            JKSPDC Finance & Accounts <span className="font-semibold text-emerald-700">Disbursement & Recovery Engine</span>
           </h1>
-          <p className="text-xs text-[#64748d] mt-0.5">
+          <p className="text-xs text-[#64748d] mt-1 max-w-2xl">
             Running Account (RA) Billing Scrutiny, TDS / Retention / LD Recovery Matrix, and Bank Guarantee Security Cover
           </p>
         </div>
@@ -81,7 +81,7 @@ export function FinanceDashboard({ projects }: FinanceDashboardProps) {
         <div className="flex items-center gap-3">
           <Link
             href="/payments"
-            className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-2 shadow-xs"
+            className="bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-emerald-800 transition-all flex items-center gap-2 shadow-xs cursor-pointer"
           >
             <Calculator className="w-4 h-4" /> Open Financial Release Portal <ArrowRight className="w-3.5 h-3.5" />
           </Link>
@@ -90,65 +90,65 @@ export function FinanceDashboard({ projects }: FinanceDashboardProps) {
 
       {/* Financial Control KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-[#533afd] transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Total Contract Portfolio</span>
-            <Building2 className="w-4 h-4 text-[#533afd]" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Total Contract Portfolio</span>
+            <Building2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-[#0d253d] mt-2">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
             ₹{totalPortfolioValue.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-[#64748d] block mt-1">Total Contract Value</span>
+          <span className="text-[11px] text-[#64748d] block mt-1">Total Contract Value</span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Eligible Unlocked Payments</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Eligible Unlocked Payments</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-emerald-600 mt-2">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
             ₹{eligibleAmount.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-emerald-700 font-semibold block mt-1">
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             Site-Verified Milestones Ready
           </span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Payments Held (Gate Blocked)</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Payments Held (Gate Blocked)</span>
             <Lock className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-amber-600 mt-2">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
             ₹{heldAmount.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-amber-700 font-semibold block mt-1">
+          <span className="text-[11px] text-amber-700 font-medium block mt-1">
             Pending Site Verification
           </span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-rose-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Total LD Recoverable</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Total LD Recoverable</span>
             <ShieldAlert className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-rose-600 mt-2">
+          <p className="text-2xl font-bold font-tabular text-rose-700 mt-1">
             ₹{totalLdRecoverable.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-rose-700 font-semibold block mt-1">
+          <span className="text-[11px] text-rose-700 font-medium block mt-1">
             Deductions from Disbursements
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-blue-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Net Disbursable Amount</span>
-            <Wallet className="w-4 h-4 text-blue-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Net Disbursable Amount</span>
+            <Wallet className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-xl font-extrabold font-mono text-blue-700 mt-2">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
             ₹{netDisbursableAmount.toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-blue-700 font-semibold block mt-1">
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             Eligible Billing Net of LD
           </span>
         </div>
@@ -199,7 +199,7 @@ export function FinanceDashboard({ projects }: FinanceDashboardProps) {
 
                   <Link
                     href="/payments"
-                    className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-1.5 shadow-2xs shrink-0"
+                    className="bg-[#047857] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#065f46] transition-all flex items-center gap-1.5 shadow-2xs shrink-0"
                   >
                     Inspect & Audit Claim <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
@@ -215,7 +215,7 @@ export function FinanceDashboard({ projects }: FinanceDashboardProps) {
         <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
           <div>
             <h2 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-[#533afd]" />
+              <FileSpreadsheet className="w-5 h-5 text-[#047857]" />
               Project Financial Health & LD Recovery Ledger
             </h2>
             <p className="text-xs text-[#64748d]">
@@ -266,7 +266,7 @@ export function FinanceDashboard({ projects }: FinanceDashboardProps) {
 
                   <Link
                     href="/payments"
-                    className="text-xs font-semibold text-[#533afd] hover:underline flex items-center gap-1"
+                    className="text-xs font-semibold text-[#047857] hover:underline flex items-center gap-1"
                   >
                     View Billing Audit <ArrowRight className="w-3.5 h-3.5" />
                   </Link>

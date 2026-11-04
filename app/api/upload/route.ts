@@ -39,6 +39,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "At least one file and projectId are required" }, { status: 400 });
     }
 
+    // Verify user assignment to project
+    const isAdminOrManagement =
+      !user ||
+      user.role === "ADMIN" ||
+      user.role === "MANAGEMENT" ||
+      user.role.toUpperCase().includes("ADMIN");
+
+    if (!isAdminOrManagement && user) {
+      const assignment = await db.projectUser.findFirst({
+        where: { projectId, userId: user.id },
+      });
+      const project = await db.project.findUnique({
+        where: { id: projectId },
+        select: { companyId: true, contractorEmail: true },
+      });
+      const isCompany = user.companyId && project?.companyId === user.companyId;
+      const isEmail =
+        project?.contractorEmail &&
+        user.email &&
+        project.contractorEmail.toLowerCase() === user.email.toLowerCase();
+
+      if (!assignment && !isCompany && !isEmail) {
+        return NextResponse.json(
+          { error: "Access denied. You are not assigned to this project." },
+          { status: 403 }
+        );
+      }
+    }
+
     const storage = getStorageProvider();
     const createdDocuments: any[] = [];
 

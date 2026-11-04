@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { X, Send, AtSign, MessageCircle, Clock } from "lucide-react";
+import { X, Send, AtSign, MessageCircle, Clock, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
 interface ChatMember {
@@ -32,7 +32,7 @@ interface ProjectChatPanelProps {
 
 const ROLE_COLORS: Record<string, string> = {
   ADMIN: "#ea2261",
-  NODAL_OFFICER: "#533afd",
+  NODAL_OFFICER: "#047857",
   CONTRACTOR: "#059669",
   SITE_ENGINEER: "#d97706",
   FINANCE_OFFICER: "#0284c7",
@@ -238,11 +238,11 @@ export function ProjectChatPanel({
         style={{ transform: isVisible ? "translateX(0)" : "translateX(100%)" }}
       >
         {/* Header */}
-        <div className="bg-[#1c1e54] text-white px-4 py-3 flex items-center justify-between shrink-0">
+        <div className="bg-[#06281e] text-white px-4 py-3 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="relative">
-              <MessageCircle className="w-5 h-5 text-[#533afd]" />
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#1c1e54]" />
+              <MessageCircle className="w-5 h-5 text-[#047857]" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#06281e]" />
             </div>
             <div>
               <p className="text-sm font-semibold leading-none">Project Chat</p>
@@ -258,7 +258,7 @@ export function ProjectChatPanel({
         </div>
 
         {/* Members strip */}
-        <div className="bg-[#273951] px-4 py-2 flex items-center gap-2 overflow-x-auto shrink-0 scrollbar-none">
+        <div className="bg-[#0e3b2d] px-4 py-2 flex items-center gap-2 overflow-x-auto shrink-0 scrollbar-none">
           {members.slice(0, 8).map((m) => (
             <div key={m.id} className="flex items-center gap-1.5 shrink-0">
               <div
@@ -333,7 +333,7 @@ export function ProjectChatPanel({
                         mine
                           ? priv
                             ? "bg-amber-500 text-white rounded-br-sm"
-                            : "bg-[#533afd] text-white rounded-br-sm"
+                            : "bg-[#047857] text-white rounded-br-sm"
                           : priv
                           ? "bg-amber-50 text-amber-900 border border-amber-200 rounded-bl-sm"
                           : "bg-white text-[#0d253d] border border-[#e3e8ee] rounded-bl-sm"
@@ -398,15 +398,16 @@ export function ProjectChatPanel({
 
         {/* Input bar */}
         <div className="bg-white border-t border-[#e3e8ee] px-3 py-2.5 flex items-end gap-2 shrink-0">
-          <div className="flex-1 bg-[#f6f9fc] border border-[#e3e8ee] rounded-2xl px-3 py-2 flex items-end gap-2 transition-shadow focus-within:border-[#533afd] focus-within:shadow-[0_0_0_3px_rgba(83,58,253,0.08)]">
+          <div className="flex-1 bg-[#f6f9fc] border border-[#e3e8ee] rounded-2xl px-3 py-2 flex items-end gap-2 transition-shadow focus-within:border-[#047857] focus-within:shadow-[0_0_0_3px_rgba(83,58,253,0.08)]">
             <textarea
               ref={inputRef}
               rows={1}
+              disabled={sending}
               value={inputValue}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
               placeholder={taggedUser ? `Private message to @${taggedUser.name}...` : "Type a message… use @ to mention someone"}
-              className="flex-1 bg-transparent text-xs text-[#0d253d] placeholder:text-[#a8c3de] resize-none outline-none leading-relaxed max-h-24 overflow-y-auto"
+              className="flex-1 bg-transparent text-xs text-[#0d253d] placeholder:text-[#a8c3de] resize-none outline-none leading-relaxed max-h-24 overflow-y-auto disabled:opacity-60 disabled:cursor-not-allowed"
               style={{ scrollbarWidth: "none" }}
             />
             <button
@@ -414,7 +415,8 @@ export function ProjectChatPanel({
                 if (mentionQuery !== null) return;
                 // nothing to do here, handled by icon btn
               }}
-              className="text-[#a8c3de] hover:text-[#533afd] transition-colors shrink-0 mb-0.5"
+              disabled={sending}
+              className="text-[#a8c3de] hover:text-[#047857] transition-colors shrink-0 mb-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
               title="Type @ to mention"
               type="button"
             >
@@ -425,9 +427,13 @@ export function ProjectChatPanel({
           <button
             onClick={handleSend}
             disabled={!inputValue.trim() || sending}
-            className="w-9 h-9 rounded-full bg-[#533afd] hover:bg-[#4434d4] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-all shrink-0 shadow-md active:scale-95"
+            className="w-9 h-9 rounded-full bg-[#047857] hover:bg-[#065f46] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-all shrink-0 shadow-md active:scale-95"
           >
-            <Send className="w-4 h-4 text-white" />
+            {sending ? (
+              <Loader2 className="w-4 h-4 text-white animate-spin" />
+            ) : (
+              <Send className="w-4 h-4 text-white" />
+            )}
           </button>
         </div>
 

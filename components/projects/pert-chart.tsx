@@ -14,7 +14,9 @@ import {
   ArrowLeft,
   ArrowRight,
   HelpCircle,
+  Loader2,
 } from "lucide-react";
+import { Select } from "@/components/ui/select";
 
 interface PertChartProps {
   nodes: PertNodeDTO[];
@@ -208,7 +210,7 @@ export function PertChart({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#533afd]" />
+            <Activity className="w-4 h-4 text-[#047857]" />
             PERT Network & Critical Path Method (CPM)
           </h3>
           <p className="text-xs text-[#64748d]">
@@ -222,7 +224,7 @@ export function PertChart({
             <span className="text-[#0d253d] text-[11px]">Critical Path (Slack = 0)</span>
           </div>
           <div className="flex items-center gap-1.5" title="Non-bottleneck path with float buffer days.">
-            <span className="w-3 h-3 rounded-full bg-[#533afd]" />
+            <span className="w-3 h-3 rounded-full bg-[#047857]" />
             <span className="text-[#0d253d] text-[11px]">Non-Critical Path</span>
           </div>
           <div className="flex items-center gap-1.5 bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-xs font-bold border border-blue-200">
@@ -248,7 +250,7 @@ export function PertChart({
                 className={`w-72 p-4 rounded-xl border transition-all relative ${
                   node.isCritical
                     ? "bg-[#ea2261]/5 border-[#ea2261] shadow-xs"
-                    : "bg-[#533afd]/5 border-[#533afd] shadow-xs"
+                    : "bg-[#047857]/5 border-[#047857] shadow-xs"
                 }`}
               >
                 {/* Node Top Header */}
@@ -262,7 +264,7 @@ export function PertChart({
                       CRITICAL PATH
                     </span>
                   ) : (
-                    <span className="text-[9px] bg-[#533afd] text-white px-2 py-0.5 rounded-full font-bold">
+                    <span className="text-[9px] bg-[#047857] text-white px-2 py-0.5 rounded-full font-bold">
                       NON-CRITICAL
                     </span>
                   )}
@@ -303,7 +305,7 @@ export function PertChart({
                     </span>
                     <span
                       className={`font-extrabold ${
-                        node.slack === 0 ? "text-[#ea2261]" : "text-[#533afd]"
+                        node.slack === 0 ? "text-[#ea2261]" : "text-[#047857]"
                       }`}
                     >
                       {node.durationDays}d ({node.slack}d Float)
@@ -314,9 +316,9 @@ export function PertChart({
 
               {/* Dependency Arrow */}
               {index < sortedNodes.length - 1 && (
-                <div className="flex items-center text-[#533afd] shrink-0" title="Sequence Predecessor -> Successor Dependency Arrow">
-                  <div className="w-8 h-0.5 bg-[#533afd]" />
-                  <div className="w-0 h-0 border-t-4 border-t-transparent border-b-4 border-b-transparent border-l-6 border-l-[#533afd]" />
+                <div className="flex items-center text-[#047857] shrink-0" title="Sequence Predecessor -> Successor Dependency Arrow">
+                  <div className="w-8 h-0.5 bg-[#047857]" />
+                  <div className="w-0 h-0 border-t-4 border-t-transparent border-b-4 border-b-transparent border-l-6 border-l-[#047857]" />
                 </div>
               )}
             </div>
@@ -330,7 +332,7 @@ export function PertChart({
           <div className="bg-white border border-[#e3e8ee] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
               <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-[#533afd]" /> Update Stage Execution Status
+                <Edit3 className="w-4 h-4 text-[#047857]" /> Update Stage Execution Status
               </h3>
               <button
                 onClick={() => setSelectedNode(null)}
@@ -348,62 +350,67 @@ export function PertChart({
             </div>
 
             <form onSubmit={handleUpdateExecution} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-[#64748d] mb-1">
-                  Execution Status
-                </label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-                >
-                  <option value="IN_PROGRESS">IN_PROGRESS — Currently Under Execution</option>
-                  <option value="COMPLETED">COMPLETED — Execution & Testing Completed</option>
-                  <option value="PENDING">PENDING — Not Started</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
+              <fieldset disabled={updating} className="space-y-4 border-0 p-0 m-0 min-w-0">
                 <div>
                   <label className="block text-xs font-medium text-[#64748d] mb-1">
-                    Actual Start Date
+                    Execution Status
                   </label>
-                  <input
-                    type="date"
-                    value={actualStart}
-                    onChange={(e) => setActualStart(e.target.value)}
-                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-                  />
+                  <Select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    className="w-full"
+                    triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                  >
+                    <option value="IN_PROGRESS">IN_PROGRESS — Currently Under Execution</option>
+                    <option value="COMPLETED">COMPLETED — Execution & Testing Completed</option>
+                    <option value="PENDING">PENDING — Not Started</option>
+                  </Select>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#64748d] mb-1">
-                    Actual Finish Date
-                  </label>
-                  <input
-                    type="date"
-                    value={actualEnd}
-                    onChange={(e) => setActualEnd(e.target.value)}
-                    className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
-                  />
-                </div>
-              </div>
 
-              <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedNode(null)}
-                  className="text-xs text-[#64748d] hover:underline px-4 py-2"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={updating}
-                  className="bg-[#533afd] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#4434d4] transition-all"
-                >
-                  {updating ? "Updating..." : "Save Execution Update"}
-                </button>
-              </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#64748d] mb-1">
+                      Actual Start Date
+                    </label>
+                    <input
+                      type="date"
+                      value={actualStart}
+                      onChange={(e) => setActualStart(e.target.value)}
+                      className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#64748d] mb-1">
+                      Actual Finish Date
+                    </label>
+                    <input
+                      type="date"
+                      value={actualEnd}
+                      onChange={(e) => setActualEnd(e.target.value)}
+                      className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-lg px-3 py-2 text-xs text-[#0d253d]"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#e3e8ee] flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={updating}
+                    onClick={() => setSelectedNode(null)}
+                    className="text-xs text-[#64748d] hover:underline px-4 py-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={updating}
+                    className="bg-[#047857] text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-[#065f46] transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {updating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {updating ? "Updating..." : "Save Execution Update"}
+                  </button>
+                </div>
+              </fieldset>
             </form>
           </div>
         </div>

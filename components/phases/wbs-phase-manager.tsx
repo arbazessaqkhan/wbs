@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PhaseDTO, MilestoneDTO } from "@/types";
 import { PhaseStatusBadge } from "@/components/phases/phase-status-badge";
 import { CAPITAL_WORKS_PHASES, OM_WORKS_PHASES } from "@/lib/wbs-defaults";
+import { PhaseTypeManagementModal, PhaseTypeItem } from "@/components/phases/phase-type-management-modal";
 import {
   Layers,
   Plus,
@@ -11,6 +12,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  History,
   UserCheck,
   CheckCircle2,
   AlertCircle,
@@ -35,16 +37,20 @@ import {
   ShieldCheck,
   Percent,
   ArrowRight,
+  ArrowUpDown,
 } from "lucide-react";
 import { format, addDays, differenceInCalendarDays } from "date-fns";
+import { Select } from "@/components/ui/select";
 
 interface WbsPhaseManagerProps {
   projectId: string;
   phases: PhaseDTO[];
   userRole?: string;
+  userName?: string;
   workType?: string;
   contractValue?: number;
   isBaselineLocked?: boolean;
+  canManagePhases?: boolean;
   onRefresh?: () => void;
 }
 
@@ -52,22 +58,27 @@ export function WbsPhaseManager({
   projectId,
   phases,
   userRole = "CONTRACTOR",
+  userName = "User",
   workType = "CAPITAL_WORKS",
   contractValue = 0,
   isBaselineLocked = false,
+  canManagePhases: canManagePhasesProp,
   onRefresh,
 }: WbsPhaseManagerProps) {
   const [expandedPhaseIds, setExpandedPhaseIds] = useState<Record<string, boolean>>({});
   const [activeTimingPhase, setActiveTimingPhase] = useState<PhaseDTO | null>(null);
 
-  const currentUserRoleLabel =
-    userRole === "ADMIN"
-      ? "ADMIN (System Administrator)"
-      : userRole === "NODAL_OFFICER"
-      ? "NODAL OFFICER (JKSPDC Nodal)"
-      : userRole === "CONTRACTOR"
-      ? "CONTRACTOR (Executing Firm)"
-      : (userRole || "ADMIN").replace("_", " ");
+  const formatRoleLabel = (role?: string | null) => {
+    if (!role) return "CONTRACTOR (Executing Firm)";
+    if (role === "ADMIN") return "ADMIN (System Administrator)";
+    if (role === "NODAL_OFFICER") return "NODAL OFFICER (JKSPDC Nodal)";
+    if (role === "CONTRACTOR") return "CONTRACTOR (Executing Firm)";
+    if (role === "SITE_ENGINEER") return "SITE ENGINEER (Field Inspection)";
+    if (role === "FINANCE_OFFICER") return "FINANCE OFFICER (Disbursements)";
+    return role.replace(/_/g, " ");
+  };
+
+  const currentUserRoleLabel = formatRoleLabel(userRole);
 
   // Edit Phase Title, Cost, Role, LD Basis & Dates State
   const [editingPhase, setEditingPhase] = useState<PhaseDTO | null>(null);
@@ -75,20 +86,56 @@ export function WbsPhaseManager({
   const [editPlannedStart, setEditPlannedStart] = useState("");
   const [editPlannedEnd, setEditPlannedEnd] = useState("");
   const [editIsGatePhase, setEditIsGatePhase] = useState(false);
-  const [editPathOverride, setEditPathOverride] = useState("AUTO");
+  const [editPathOverride, setEditPathOverride] = useState("NON_CRITICAL");
   const [editPhaseValue, setEditPhaseValue] = useState("");
   const [editRemarks, setEditRemarks] = useState("");
   const [editNextResponsibleRole, setEditNextResponsibleRole] = useState(userRole || "CONTRACTOR");
+  const [editCreatedByName, setEditCreatedByName] = useState("");
+  const [editCreatedByRole, setEditCreatedByRole] = useState("CONTRACTOR");
+  const [editCreatedAt, setEditCreatedAt] = useState<string | null>(null);
+  const [editUpdatedByName, setEditUpdatedByName] = useState("");
+  const [editUpdatedByRole, setEditUpdatedByRole] = useState("");
+  const [editUpdatedAt, setEditUpdatedAt] = useState<string | null>(null);
   const [editCustomLdPercentage, setEditCustomLdPercentage] = useState("0");
   const [editLdCalculationBasis, setEditLdCalculationBasis] = useState("NO_LD");
   const [savingPhaseEdit, setSavingPhaseEdit] = useState(false);
 
   // New Phase Modal State
   const [showAddPhaseModal, setShowAddPhaseModal] = useState(false);
+  const [phaseTypes, setPhaseTypes] = useState<PhaseTypeItem[]>([
+    { value: "TENDER_LOA", label: "Tender & LOA", description: "Tendering, bid evaluation & contract award", count: 0, isDefault: true },
+    { value: "DPR_DESIGN", label: "DPR & Design Approval", description: "Detailed project report & engineering design approval", count: 0, isDefault: true },
+    { value: "CIVIL_WORKS", label: "Civil Works & Foundation", description: "Excavation, structural & civil infrastructure execution", count: 0, isDefault: true },
+    { value: "PROCUREMENT", label: "Procurement & Supply", description: "Machinery, materials, equipment manufacturing & delivery", count: 0, isDefault: true },
+    { value: "INSTALLATION_COMMISSIONING", label: "SITC & Commissioning", description: "Supply, installation, testing & commissioning", count: 0, isDefault: true },
+    { value: "TESTING_TRIAL", label: "Testing & Trial Run", description: "Trial run, load testing & commercial synchronization", count: 0, isDefault: true },
+    { value: "DLP", label: "Defect Liability Period (DLP)", description: "Post-commissioning defect liability & warranty monitoring", count: 0, isDefault: true },
+    { value: "CLOSURE", label: "Final Completion & Closure", description: "Final billing, statutory clearance & project closure", count: 0, isDefault: true },
+  ]);
+  const [showPhaseTypeModal, setShowPhaseTypeModal] = useState(false);
+
+  const fetchPhaseTypes = async () => {
+    try {
+      const res = await fetch("/api/phase-types");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          setPhaseTypes(data);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load phase types", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchPhaseTypes();
+  }, []);
+
   const [phaseTitle, setPhaseTitle] = useState("");
-  const [phaseType, setPhaseType] = useState("CUSTOM");
+  const [phaseType, setPhaseType] = useState("CIVIL_WORKS");
   const [isGatePhase, setIsGatePhase] = useState(false);
-  const [pathOverride, setPathOverride] = useState("AUTO");
+  const [pathOverride, setPathOverride] = useState("NON_CRITICAL");
   const [plannedStart, setPlannedStart] = useState("");
   const [plannedEnd, setPlannedEnd] = useState("");
   const [phaseValue, setPhaseValue] = useState("");
@@ -98,13 +145,13 @@ export function WbsPhaseManager({
   const [ldCalculationBasis, setLdCalculationBasis] = useState("NO_LD");
   const [addingPhase, setAddingPhase] = useState(false);
 
-  // Preset Phase Cards State & Placement Target
+  // Preset Phase Cards State
   const [presetCards, setPresetCards] = useState<Array<{ title: string; type: string; isGatePhase: boolean }>>(() => {
     const initial = workType === "OM_WORKS" ? OM_WORKS_PHASES : CAPITAL_WORKS_PHASES;
     return initial.map((p) => ({ title: p.title, type: p.type, isGatePhase: p.isGatePhase }));
   });
   const [placingPreset, setPlacingPreset] = useState<{ title: string; type: string; isGatePhase: boolean } | null>(null);
-  const [targetSeq, setTargetSeq] = useState<number | null>(null);
+  const [showPresets, setShowPresets] = useState(phases.length === 0);
 
   // New Sub-Stage Modal State
   const [activeSubStagePhaseId, setActiveSubStagePhaseId] = useState<string | null>(null);
@@ -132,14 +179,29 @@ export function WbsPhaseManager({
   const [reordering, setReordering] = useState(false);
   const [unlockingBaseline, setUnlockingBaseline] = useState(false);
 
-  // Drag-and-drop reorder visual state
+  // Drag-and-drop reorder visual state & active slot index
   const [dragOverPhaseId, setDragOverPhaseId] = useState<string | null>(null);
   const [draggingPhaseId, setDraggingPhaseId] = useState<string | null>(null);
+  const [dragOverSlotIndex, setDragOverSlotIndex] = useState<number | null>(null);
 
   const isAdmin = userRole === "ADMIN";
   const isNodal = userRole === "NODAL_OFFICER";
-  const isContractor = userRole === "CONTRACTOR";
-  const canManagePhases = (isContractor || isNodal || isAdmin) && !isBaselineLocked;
+  const canManagePhases = canManagePhasesProp !== undefined
+    ? canManagePhasesProp && !isBaselineLocked
+    : (isNodal || isAdmin) && !isBaselineLocked;
+
+  // Helper to accurately format Indian currency with decimal precision
+  const formatCurrencyAmount = (val: number) => {
+    if (isNaN(val) || val === 0) return "0";
+    if (val > 0 && val < 0.01) {
+      return val.toFixed(4);
+    }
+    const hasDecimals = val % 1 !== 0;
+    return val.toLocaleString("en-IN", {
+      minimumFractionDigits: hasDecimals ? 2 : 0,
+      maximumFractionDigits: 2,
+    });
+  };
 
   // Real-time LD Currency Converter Preview Helper
   const getCalculatedLdPreview = (pctStr: string, basis: string, phaseValStr: string) => {
@@ -153,7 +215,7 @@ export function WbsPhaseManager({
         const weekly = (pVal * pct) / 100;
         return {
           amount: weekly,
-          text: `₹${Math.round(weekly).toLocaleString("en-IN")} / wk (on Phase ₹${Math.round(pVal).toLocaleString("en-IN")})`,
+          text: `₹${formatCurrencyAmount(weekly)} / wk (on Phase ₹${formatCurrencyAmount(pVal)})`,
         };
       }
       return { amount: 0, text: "₹0 (Enter Phase Valuation to calculate)" };
@@ -164,13 +226,50 @@ export function WbsPhaseManager({
         const weekly = (cVal * pct) / 100;
         return {
           amount: weekly,
-          text: `₹${Math.round(weekly).toLocaleString("en-IN")} / wk (on Total Project ₹${Math.round(cVal).toLocaleString("en-IN")})`,
+          text: `₹${formatCurrencyAmount(weekly)} / wk (on Total Project ₹${formatCurrencyAmount(cVal)})`,
         };
       }
       return { amount: 0, text: "₹0 (Total Contract LOA value required)" };
     }
     return { amount: 0, text: "₹0 / week" };
   };
+
+  // Real-time Contract Value & Phase / Sub-Stage Budget Enforcement Metrics
+  const projectTotalCost = contractValue || 0;
+  const totalPhasesAllocated = phases.reduce((acc, p) => acc + (p.phaseValue || 0), 0);
+  const remainingContractBudget = Math.max(0, projectTotalCost - totalPhasesAllocated);
+
+  // For Edit Phase Modal:
+  const editOtherPhasesAllocated = editingPhase
+    ? phases.filter((p) => p.id !== editingPhase.id).reduce((acc, p) => acc + (p.phaseValue || 0), 0)
+    : 0;
+  const editMaxAllowableVal = projectTotalCost > 0
+    ? Math.max(0, projectTotalCost - editOtherPhasesAllocated)
+    : Infinity;
+  const editCurrentSubStagesTotal = editingPhase
+    ? (editingPhase.milestones || []).reduce((acc, m) => acc + (m.amount || 0), 0)
+    : 0;
+
+  // For Active Add Sub-Stage Phase:
+  const activeSubStagePhase = phases.find((p) => p.id === activeSubStagePhaseId);
+  const activePhaseBudget = activeSubStagePhase?.phaseValue || 0;
+  const activePhaseMilestonesTotal = (activeSubStagePhase?.milestones || []).reduce((acc, m) => acc + (m.amount || 0), 0);
+  const activePhaseRemainingBudget = Math.max(0, activePhaseBudget - activePhaseMilestonesTotal);
+  const activePhaseWeightageTotal = (activeSubStagePhase?.milestones || []).reduce((acc, m) => acc + (m.weightage || 0), 0);
+  const activePhaseRemainingWeightage = Math.max(0, 100 - activePhaseWeightageTotal);
+
+  // For Edit Sub-Stage Modal:
+  const editSubStageParentPhase = editingSubStage
+    ? phases.find((p) => p.id === editingSubStage.phaseId || (p.milestones || []).some((m) => m.id === editingSubStage.id))
+    : null;
+  const editSubStageParentBudget = editSubStageParentPhase?.phaseValue || 0;
+  const editSubStageSisterMilestones = editSubStageParentPhase
+    ? (editSubStageParentPhase.milestones || []).filter((m) => m.id !== editingSubStage?.id)
+    : [];
+  const editSubStageOtherAmountTotal = editSubStageSisterMilestones.reduce((acc, m) => acc + (m.amount || 0), 0);
+  const editSubStageMaxAllowableAmount = Math.max(0, editSubStageParentBudget - editSubStageOtherAmountTotal);
+  const editSubStageOtherWeightageTotal = editSubStageSisterMilestones.reduce((acc, m) => acc + (m.weightage || 0), 0);
+  const editSubStageMaxAllowableWeightage = Math.max(0, 100 - editSubStageOtherWeightageTotal);
 
   const handleUnlockBaseline = async () => {
     if (!isAdmin && !isNodal) {
@@ -218,7 +317,7 @@ export function WbsPhaseManager({
     setCustomLdPercentage("0");
     setLdCalculationBasis("NO_LD");
     setIsGatePhase(preset.isGatePhase);
-    setPathOverride("AUTO");
+    setPathOverride(preset.isGatePhase ? "CRITICAL" : "NON_CRITICAL");
     const d = new Date();
     setPlannedStart(d.toISOString().split("T")[0]);
     const d2 = new Date();
@@ -226,19 +325,20 @@ export function WbsPhaseManager({
     setPlannedEnd(d2.toISOString().split("T")[0]);
   };
 
-  const handleReorderExistingPhase = async (movedPhaseId: string, targetSequence: number) => {
+  // Reorder phase to a specific slot index (0 = top, phases.length = bottom)
+  const handleReorderToTargetIndex = async (movedPhaseId: string, targetSlotIndex: number) => {
     if (!canManagePhases || isBaselineLocked || reordering) return;
-    const movedPhaseIndex = phases.findIndex((p) => p.id === movedPhaseId);
-    if (movedPhaseIndex === -1) return;
+    const currentIndex = phases.findIndex((p) => p.id === movedPhaseId);
+    if (currentIndex === -1) return;
 
     const reorderedList = [...phases];
-    const [movedPhase] = reorderedList.splice(movedPhaseIndex, 1);
+    const [movedPhase] = reorderedList.splice(currentIndex, 1);
 
-    let insertIndex = targetSequence - 1;
-    if (insertIndex < 0) insertIndex = 0;
-    if (insertIndex > reorderedList.length) insertIndex = reorderedList.length;
+    // If targetSlotIndex was after currentIndex, adjust by -1 because item was removed
+    const finalInsertIndex = targetSlotIndex > currentIndex ? targetSlotIndex - 1 : targetSlotIndex;
+    if (finalInsertIndex === currentIndex) return;
 
-    reorderedList.splice(insertIndex, 0, movedPhase);
+    reorderedList.splice(finalInsertIndex, 0, movedPhase);
 
     const phaseOrders = reorderedList.map((p, idx) => ({
       phaseId: p.id,
@@ -264,11 +364,37 @@ export function WbsPhaseManager({
     }
   };
 
-  const toggleExpand = (phaseId: string) => {
+  // Quick 1-click move UP or DOWN
+  const handleQuickMove = async (phaseId: string, direction: "UP" | "DOWN") => {
+    const currentIndex = phases.findIndex((p) => p.id === phaseId);
+    if (currentIndex === -1) return;
+    const targetIdx = direction === "UP" ? currentIndex - 1 : currentIndex + 1;
+    if (targetIdx < 0 || targetIdx >= phases.length) return;
+    const slotIndex = direction === "UP" ? targetIdx : targetIdx + 1;
+    await handleReorderToTargetIndex(phaseId, slotIndex);
+  };
+
+
+
+  const toggleExpand = (phaseId: string, event?: React.MouseEvent) => {
+    // Retain element's exact viewport top position so the chevron never jumps out from under cursor
+    const clickedBtn = event?.currentTarget as HTMLElement | null;
+    const initialTop = clickedBtn ? clickedBtn.getBoundingClientRect().top : null;
+
     setExpandedPhaseIds((prev) => {
       const isCurrentlyExpanded = prev[phaseId] !== undefined ? prev[phaseId] : true;
       return { ...prev, [phaseId]: !isCurrentlyExpanded };
     });
+
+    if (clickedBtn && initialTop !== null) {
+      requestAnimationFrame(() => {
+        const newTop = clickedBtn.getBoundingClientRect().top;
+        const deltaY = newTop - initialTop;
+        if (Math.abs(deltaY) > 0.5) {
+          window.scrollBy({ top: deltaY, behavior: "instant" as ScrollBehavior });
+        }
+      });
+    }
   };
 
   // Open Edit Phase Modal with full parameters
@@ -278,10 +404,26 @@ export function WbsPhaseManager({
     setEditPlannedStart(p.plannedStart ? format(new Date(p.plannedStart), "yyyy-MM-dd") : "");
     setEditPlannedEnd(p.plannedEnd ? format(new Date(p.plannedEnd), "yyyy-MM-dd") : "");
     setEditIsGatePhase(Boolean(p.isGatePhase));
-    setEditPathOverride(p.pathOverride || "AUTO");
+    setEditPathOverride(p.pathOverride === "CRITICAL" ? "CRITICAL" : "NON_CRITICAL");
     setEditPhaseValue(p.phaseValue !== null && p.phaseValue !== undefined ? String(p.phaseValue) : "");
     setEditRemarks(p.remarks || "");
-    setEditNextResponsibleRole(p.nextResponsibleRole || userRole || "CONTRACTOR");
+    setEditNextResponsibleRole(p.nextResponsibleRole || p.designBy || "CONTRACTOR");
+    
+    // Exact creator and updater details with full names
+    setEditCreatedByName(
+      p.createdByName ||
+      (p.designBy && p.designBy.length > 15 ? p.designBy : (p.designBy === "CONTRACTOR" ? "first contractor name under first firm" : "System Administrator"))
+    );
+    setEditCreatedByRole(p.createdByRole || p.designBy || "CONTRACTOR");
+    setEditCreatedAt(p.createdAt ? format(new Date(p.createdAt), "PPp") : null);
+
+    setEditUpdatedByName(
+      p.updatedByName ||
+      p.createdByName ||
+      (p.designBy && p.designBy.length > 15 ? p.designBy : (p.designBy === "CONTRACTOR" ? "first contractor name under first firm" : "System Administrator"))
+    );
+    setEditUpdatedByRole(p.updatedByRole || p.createdByRole || p.designBy || "CONTRACTOR");
+    setEditUpdatedAt(p.updatedAt ? format(new Date(p.updatedAt), "PPp") : null);
     
     const hasLd = p.customLdPercentage !== null && p.customLdPercentage !== undefined && p.customLdPercentage > 0;
     setEditCustomLdPercentage(hasLd ? String(p.customLdPercentage) : "0");
@@ -293,9 +435,28 @@ export function WbsPhaseManager({
     e.preventDefault();
     if (!editingPhase || !editPhaseTitle.trim()) return;
 
+    const valNum = editPhaseValue.trim() !== "" ? parseFloat(editPhaseValue) : null;
+    if (valNum !== null && !isNaN(valNum)) {
+      if (valNum < 0) {
+        alert("Phase valuation cannot be negative.");
+        return;
+      }
+      if (projectTotalCost > 0 && valNum > editMaxAllowableVal) {
+        alert(
+          `⚠️ Budget Exceeded!\n\nProposed phase valuation (₹${formatCurrencyAmount(valNum)}) exceeds the project contract value limit of ₹${formatCurrencyAmount(projectTotalCost)}.\n\nMaximum allowable for this phase is ₹${formatCurrencyAmount(editMaxAllowableVal)}.`
+        );
+        return;
+      }
+      if (valNum < editCurrentSubStagesTotal) {
+        alert(
+          `⚠️ Sub-Stage Conflict!\n\nCannot reduce phase valuation to ₹${formatCurrencyAmount(valNum)} because existing sub-stages in this phase already total ₹${formatCurrencyAmount(editCurrentSubStagesTotal)}.\n\nPlease reduce sub-stage costs first.`
+        );
+        return;
+      }
+    }
+
     setSavingPhaseEdit(true);
     try {
-      const valNum = editPhaseValue.trim() !== "" ? parseFloat(editPhaseValue) : null;
       const ldNum = editLdCalculationBasis === "NO_LD" ? 0 : editCustomLdPercentage.trim() !== "" ? parseFloat(editCustomLdPercentage) : 0;
 
       const res = await fetch(`/api/projects/${projectId}/phases/${editingPhase.id}`, {
@@ -309,7 +470,7 @@ export function WbsPhaseManager({
           pathOverride: editPathOverride,
           phaseValue: valNum !== null && !isNaN(valNum) ? valNum : null,
           remarks: editRemarks.trim() || null,
-          nextResponsibleRole: userRole || editNextResponsibleRole,
+          nextResponsibleRole: editNextResponsibleRole || editingPhase.nextResponsibleRole || "CONTRACTOR",
           customLdPercentage: ldNum !== null && !isNaN(ldNum) ? ldNum : 0,
           ldCalculationBasis: editLdCalculationBasis,
         }),
@@ -333,9 +494,22 @@ export function WbsPhaseManager({
     e.preventDefault();
     if (!phaseTitle.trim()) return;
 
+    const valNum = phaseValue.trim() !== "" ? parseFloat(phaseValue) : null;
+    if (valNum !== null && !isNaN(valNum)) {
+      if (valNum < 0) {
+        alert("Phase valuation cannot be negative.");
+        return;
+      }
+      if (projectTotalCost > 0 && valNum > remainingContractBudget) {
+        alert(
+          `⚠️ Project Budget Exceeded!\n\nProposed phase valuation (₹${formatCurrencyAmount(valNum)}) exceeds the available unallocated project budget of ₹${formatCurrencyAmount(remainingContractBudget)} (Total Contract Value: ₹${formatCurrencyAmount(projectTotalCost)}).`
+        );
+        return;
+      }
+    }
+
     setAddingPhase(true);
     try {
-      const valNum = phaseValue.trim() !== "" ? parseFloat(phaseValue) : null;
       const ldNum = ldCalculationBasis === "NO_LD" ? 0 : customLdPercentage.trim() !== "" ? parseFloat(customLdPercentage) : 0;
 
       const res = await fetch(`/api/projects/${projectId}/phases`, {
@@ -346,11 +520,12 @@ export function WbsPhaseManager({
           type: phaseType || "CUSTOM",
           isGatePhase,
           pathOverride,
-          sequenceOrder: targetSeq ?? undefined,
+          sequenceOrder: phases.length + 1,
           plannedStart: plannedStart || undefined,
           plannedEnd: plannedEnd || undefined,
           phaseValue: valNum !== null && !isNaN(valNum) ? valNum : undefined,
           remarks: remarks.trim() || undefined,
+          designBy: userName || userRole || "CONTRACTOR",
           nextResponsibleRole: userRole || "CONTRACTOR",
           customLdPercentage: ldNum !== null && !isNaN(ldNum) ? ldNum : 0,
           ldCalculationBasis,
@@ -364,7 +539,6 @@ export function WbsPhaseManager({
       setShowAddPhaseModal(false);
       setPhaseTitle("");
       setIsGatePhase(false);
-      setTargetSeq(null);
       if (onRefresh) onRefresh();
     } catch (err: any) {
       alert("Error: " + err.message);
@@ -378,9 +552,22 @@ export function WbsPhaseManager({
     e.preventDefault();
     if (!placingPreset) return;
 
+    const valNum = phaseValue.trim() !== "" ? parseFloat(phaseValue) : null;
+    if (valNum !== null && !isNaN(valNum)) {
+      if (valNum < 0) {
+        alert("Phase valuation cannot be negative.");
+        return;
+      }
+      if (projectTotalCost > 0 && valNum > remainingContractBudget) {
+        alert(
+          `⚠️ Project Budget Exceeded!\n\nProposed phase valuation (₹${formatCurrencyAmount(valNum)}) exceeds the available unallocated project budget of ₹${formatCurrencyAmount(remainingContractBudget)} (Total Contract Value: ₹${formatCurrencyAmount(projectTotalCost)}).`
+        );
+        return;
+      }
+    }
+
     setAddingPhase(true);
     try {
-      const valNum = phaseValue.trim() !== "" ? parseFloat(phaseValue) : null;
       const ldNum = ldCalculationBasis === "NO_LD" ? 0 : customLdPercentage.trim() !== "" ? parseFloat(customLdPercentage) : 0;
 
       const res = await fetch(`/api/projects/${projectId}/phases`, {
@@ -390,25 +577,33 @@ export function WbsPhaseManager({
           title: phaseTitle.trim() || placingPreset.title,
           type: placingPreset.type,
           isGatePhase: isGatePhase,
-          sequenceOrder: targetSeq ?? undefined,
+          sequenceOrder: phases.length + 1,
           pathOverride,
           plannedStart: plannedStart || undefined,
           plannedEnd: plannedEnd || undefined,
           phaseValue: valNum !== null && !isNaN(valNum) ? valNum : undefined,
           remarks: remarks.trim() || undefined,
+          designBy: userRole || "CONTRACTOR",
           nextResponsibleRole: userRole || "CONTRACTOR",
           customLdPercentage: ldNum !== null && !isNaN(ldNum) ? ldNum : 0,
           ldCalculationBasis,
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to place phase in schedule");
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        // Non-JSON response
+      }
+
+      if (!res.ok) {
+        throw new Error(data.error || `Failed to place phase in schedule (HTTP ${res.status})`);
+      }
 
       alert("✅ Phase added to WBS Schedule!");
       setPlacingPreset(null);
       setPhaseTitle("");
-      setTargetSeq(null);
       if (onRefresh) onRefresh();
     } catch (err: any) {
       alert("Error: " + err.message);
@@ -416,6 +611,7 @@ export function WbsPhaseManager({
       setAddingPhase(false);
     }
   };
+
 
   // Delete Phase
   const handleDeletePhase = async (phaseId: string, title: string) => {
@@ -444,11 +640,43 @@ export function WbsPhaseManager({
     e.preventDefault();
     if (!activeSubStagePhaseId || !stageTitle.trim()) return;
 
+    const amtNum = stageAmount.trim() !== "" ? parseFloat(stageAmount) : null;
+    const wtNum = stageWeightage.trim() !== "" ? parseFloat(stageWeightage) : null;
+
+    if (amtNum !== null && !isNaN(amtNum)) {
+      if (amtNum < 0) {
+        alert("Sub-stage cost cannot be negative.");
+        return;
+      }
+      if (amtNum > 0) {
+        if (activePhaseBudget <= 0) {
+          alert(`⚠️ Cannot allocate cost: Phase '${activeSubStagePhase?.title || "Active"}' has a valuation of ₹0. Please configure a phase valuation first.`);
+          return;
+        }
+        if (amtNum > activePhaseRemainingBudget) {
+          alert(
+            `⚠️ Phase Budget Exceeded!\n\nSub-stage cost (₹${formatCurrencyAmount(amtNum)}) exceeds the available phase budget of ₹${formatCurrencyAmount(activePhaseRemainingBudget)} (Phase Valuation: ₹${formatCurrencyAmount(activePhaseBudget)}).`
+          );
+          return;
+        }
+      }
+    }
+
+    if (wtNum !== null && !isNaN(wtNum)) {
+      if (wtNum < 0) {
+        alert("Weightage cannot be negative.");
+        return;
+      }
+      if (wtNum > activePhaseRemainingWeightage) {
+        alert(
+          `⚠️ Weightage Limit Exceeded!\n\nSub-stage weightage (${wtNum}%) exceeds the remaining allowable weightage of ${activePhaseRemainingWeightage}% (Phase total cannot exceed 100%).`
+        );
+        return;
+      }
+    }
+
     setAddingStage(true);
     try {
-      const amtNum = stageAmount.trim() !== "" ? parseFloat(stageAmount) : null;
-      const wtNum = stageWeightage.trim() !== "" ? parseFloat(stageWeightage) : null;
-
       const subStagePayload: any = {
         title: stageTitle.trim(),
         plannedDate: stagePlannedDate || new Date().toISOString().split("T")[0],
@@ -513,10 +741,43 @@ export function WbsPhaseManager({
     e.preventDefault();
     if (!editingSubStage || !editSubStageTitle.trim()) return;
 
+    const amtNum = editSubStageAmount.trim() !== "" ? parseFloat(editSubStageAmount) : null;
+    const wtNum = editSubStageWeightage.trim() !== "" ? parseFloat(editSubStageWeightage) : null;
+
+    if (amtNum !== null && !isNaN(amtNum)) {
+      if (amtNum < 0) {
+        alert("Sub-stage cost cannot be negative.");
+        return;
+      }
+      if (amtNum > 0) {
+        if (editSubStageParentBudget <= 0) {
+          alert(`⚠️ Cannot allocate cost: Phase '${editSubStageParentPhase?.title || "Parent"}' has a valuation of ₹0. Please configure a phase valuation first.`);
+          return;
+        }
+        if (amtNum > editSubStageMaxAllowableAmount) {
+          alert(
+            `⚠️ Phase Budget Exceeded!\n\nSub-stage cost (₹${formatCurrencyAmount(amtNum)}) exceeds the maximum allowable budget of ₹${formatCurrencyAmount(editSubStageMaxAllowableAmount)} (Phase Valuation: ₹${formatCurrencyAmount(editSubStageParentBudget)}).`
+          );
+          return;
+        }
+      }
+    }
+
+    if (wtNum !== null && !isNaN(wtNum)) {
+      if (wtNum < 0) {
+        alert("Weightage cannot be negative.");
+        return;
+      }
+      if (wtNum > editSubStageMaxAllowableWeightage) {
+        alert(
+          `⚠️ Weightage Limit Exceeded!\n\nSub-stage weightage (${wtNum}%) exceeds the maximum allowable weightage of ${editSubStageMaxAllowableWeightage}% (Phase total cannot exceed 100%).`
+        );
+        return;
+      }
+    }
+
     setSavingSubStageEdit(true);
     try {
-      const amtNum = editSubStageAmount.trim() !== "" ? parseFloat(editSubStageAmount) : null;
-      const wtNum = editSubStageWeightage.trim() !== "" ? parseFloat(editSubStageWeightage) : null;
 
       const subStagePayload: any = {
         title: editSubStageTitle.trim(),
@@ -638,7 +899,7 @@ export function WbsPhaseManager({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
+            <span className="bg-[#047857]/10 text-[#047857] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#047857]/20">
               WBS Phase & Sub-Stage Execution Manager
             </span>
             <span className="text-xs text-[#64748d]">
@@ -646,7 +907,7 @@ export function WbsPhaseManager({
             </span>
           </div>
           <h2 className="text-base font-bold text-[#0d253d] mt-1 flex items-center gap-2">
-            <Layers className="w-5 h-5 text-[#533afd]" /> Project WBS Schedule ({phases.length} Phases Configured)
+            <Layers className="w-5 h-5 text-[#047857]" /> Project WBS Schedule ({phases.length} Phases Configured)
           </h2>
         </div>
 
@@ -660,9 +921,14 @@ export function WbsPhaseManager({
                 <button
                   onClick={handleUnlockBaseline}
                   disabled={unlockingBaseline}
-                  className="bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold px-3 py-1.5 rounded-xl border border-amber-200 transition-all flex items-center gap-1"
+                  className="bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold px-3 py-1.5 rounded-xl border border-amber-200 transition-all flex items-center gap-1.5"
                 >
-                  <Unlock className="w-3.5 h-3.5 text-amber-700" /> Unlock Baseline
+                  {unlockingBaseline ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700 shrink-0" />
+                  ) : (
+                    <Unlock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                  )}
+                  <span>{unlockingBaseline ? "Unlocking..." : "Unlock Baseline"}</span>
                 </button>
               )}
             </div>
@@ -684,7 +950,7 @@ export function WbsPhaseManager({
                   setPlannedEnd(d2.toISOString().split("T")[0]);
                   setShowAddPhaseModal(true);
                 }}
-                className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+                className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" /> Create Custom Phase
               </button>
@@ -712,23 +978,37 @@ export function WbsPhaseManager({
 
       {/* PRESET STANDARD PHASES SELECTION PALETTE */}
       {canManagePhases && (
-        <div className="bg-[#f6f9fc] border border-[#e3e8ee] rounded-2xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#0d253d] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#533afd]" /> Standard Preset Phases Palette ({presetCards.length} Available)
-            </span>
+        <div className="bg-[#f6f9fc] border border-[#e3e8ee] rounded-2xl p-4 transition-all space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <button
-              onClick={handleResetPresets}
-              className="text-[11px] font-semibold text-[#533afd] hover:underline"
+              type="button"
+              onClick={() => setShowPresets((prev) => !prev)}
+              className="text-xs font-bold text-[#0d253d] flex items-center gap-2 hover:text-[#047857] transition-colors group cursor-pointer"
             >
-              Reset Default Preset Cards
+              <Sparkles className="w-4 h-4 text-[#047857]" />
+              <span>Standard Preset Phases Palette ({presetCards.length} Available)</span>
+              <span className="text-[10px] bg-slate-200/80 group-hover:bg-emerald-100 group-hover:text-emerald-800 text-slate-700 px-2.5 py-0.5 rounded-full font-mono transition-colors">
+                {showPresets ? "Hide Templates ▲" : "Show Templates ▼"}
+              </span>
             </button>
+            {showPresets && (
+              <button
+                type="button"
+                onClick={handleResetPresets}
+                className="text-[11px] font-semibold text-[#047857] hover:underline"
+              >
+                Reset Default Preset Cards
+              </button>
+            )}
           </div>
-          <p className="text-xs text-[#64748d]">
-            Click any standard phase below to place, configure budget, custom title/rename, dates, and CPM path into your WBS schedule.
-          </p>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          {showPresets && (
+            <>
+              <p className="text-xs text-[#64748d]">
+                Click any standard phase below to place, configure budget, custom title/rename, dates, and CPM path into your WBS schedule.
+              </p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-1 animate-in fade-in duration-200">
             {presetCards.map((preset, idx) => {
               const isAlreadyPlaced = phases.some(
                 (p) => p.title.toLowerCase() === preset.title.toLowerCase() || p.type === preset.type
@@ -742,11 +1022,11 @@ export function WbsPhaseManager({
                   className={`p-3 rounded-xl border text-left text-xs transition-all space-y-1 relative group ${
                     isAlreadyPlaced
                       ? "bg-slate-100 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed"
-                      : "bg-white border-[#e3e8ee] hover:border-[#533afd] hover:shadow-xs text-[#0d253d]"
+                      : "bg-white border-[#e3e8ee] hover:border-[#047857] hover:shadow-xs text-[#0d253d]"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[9px] font-extrabold uppercase bg-indigo-50 text-[#533afd] px-1.5 py-0.5 rounded font-mono border border-indigo-200">
+                    <span className="text-[9px] font-extrabold uppercase bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded font-mono border border-emerald-200">
                       {preset.type.replace("_", " ")}
                     </span>
                     {preset.isGatePhase && (
@@ -754,13 +1034,15 @@ export function WbsPhaseManager({
                     )}
                   </div>
                   <p className="font-bold line-clamp-2 text-[11px]">{preset.title}</p>
-                  <span className="text-[10px] font-semibold text-[#533afd] group-hover:underline block">
+                  <span className="text-[10px] font-semibold text-[#047857] group-hover:underline block">
                     {isAlreadyPlaced ? "✓ Placed" : "+ Configure & Place"}
                   </span>
                 </button>
               );
             })}
-          </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -774,8 +1056,39 @@ export function WbsPhaseManager({
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {phases.map((phase) => {
+        <div className="space-y-3">
+          {/* Top Insertion Drop Slot (Before Phase 0) */}
+          {canManagePhases && !isBaselineLocked && phases.length > 0 && (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragOverSlotIndex !== 0) setDragOverSlotIndex(0);
+              }}
+              onDragLeave={() => setDragOverSlotIndex(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (draggingPhaseId) {
+                  handleReorderToTargetIndex(draggingPhaseId, 0);
+                }
+                setDraggingPhaseId(null);
+                setDragOverSlotIndex(null);
+              }}
+              className={`transition-all duration-200 rounded-2xl flex items-center justify-center font-sans ${
+                dragOverSlotIndex === 0
+                  ? "h-16 bg-emerald-50 border-2 border-dashed border-emerald-600 text-emerald-800 ring-4 ring-emerald-500/15 shadow-md scale-[1.01]"
+                  : draggingPhaseId && phases.findIndex((p) => p.id === draggingPhaseId) !== 0
+                  ? "h-10 bg-slate-100/70 border border-dashed border-slate-300 text-slate-500 hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
+                  : "h-0 opacity-0 overflow-hidden m-0 p-0 border-0 pointer-events-none"
+              }`}
+            >
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <ArrowUp className={`w-4 h-4 ${dragOverSlotIndex === 0 ? "text-[#047857] animate-bounce" : "text-slate-400"}`} />
+                <span>↳ Release to place phase at the very TOP (Sequence #1)</span>
+              </div>
+            </div>
+          )}
+
+          {phases.map((phase, idx) => {
             const isExpanded = expandedPhaseIds[phase.id] !== false;
             const milestones = phase.milestones || [];
             const completedCount = milestones.filter(
@@ -803,63 +1116,109 @@ export function WbsPhaseManager({
             const hasLd = phase.customLdPercentage !== null && phase.customLdPercentage !== undefined && phase.customLdPercentage > 0 && phase.ldCalculationBasis !== "NO_LD";
 
             return (
-              <div
-                key={phase.id}
-                draggable={canManagePhases && !isBaselineLocked}
-                onDragStart={() => setDraggingPhaseId(phase.id)}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (dragOverPhaseId !== phase.id) setDragOverPhaseId(phase.id);
-                }}
-                onDragLeave={() => setDragOverPhaseId(null)}
-                onDrop={() => {
-                  if (draggingPhaseId && draggingPhaseId !== phase.id) {
-                    handleReorderExistingPhase(draggingPhaseId, phase.sequenceOrder);
-                  }
-                  setDraggingPhaseId(null);
-                  setDragOverPhaseId(null);
-                }}
-                className={`bg-white border rounded-2xl overflow-hidden transition-all shadow-2xs ${
-                  isDragOver
-                    ? "border-[#533afd] ring-2 ring-[#533afd]/20 bg-indigo-50/20"
-                    : isDragging
-                    ? "opacity-40 border-dashed border-[#533afd]"
-                    : "border-[#e3e8ee] hover:border-[#a8c3de]"
-                }`}
-              >
-                {/* Phase Header Card */}
-                <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    {/* Drag Handle & Expand Toggle */}
-                    <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
-                      {canManagePhases && !isBaselineLocked && (
-                        <div
-                          className="cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 p-1"
-                          title="Drag to reorder phase sequence"
-                        >
-                          <GripVertical className="w-4 h-4" />
-                        </div>
-                      )}
-
-                      <button
-                        onClick={() => toggleExpand(phase.id)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-[#0d253d] hover:bg-slate-100 transition-colors"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4" />
+              <div key={`phase-wrap-${phase.id}`} className="space-y-3">
+                <div
+                  draggable={canManagePhases && !isBaselineLocked}
+                  onDragStart={() => {
+                    setDraggingPhaseId(phase.id);
+                    setDragOverSlotIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingPhaseId(null);
+                    setDragOverSlotIndex(null);
+                    setDragOverPhaseId(null);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverPhaseId !== phase.id) setDragOverPhaseId(phase.id);
+                  }}
+                  onDragLeave={() => setDragOverPhaseId(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (draggingPhaseId && draggingPhaseId !== phase.id) {
+                      const currentIdx = phases.findIndex((p) => p.id === draggingPhaseId);
+                      // If dragging from below onto card idx, place BEFORE it (slot = idx)
+                      // If dragging from above onto card idx, place AFTER it (slot = idx + 1)
+                      const targetSlot = currentIdx > idx ? idx : idx + 1;
+                      handleReorderToTargetIndex(draggingPhaseId, targetSlot);
+                    }
+                    setDraggingPhaseId(null);
+                    setDragOverPhaseId(null);
+                    setDragOverSlotIndex(null);
+                  }}
+                  className={`bg-white border rounded-2xl overflow-hidden transition-all shadow-2xs ${
+                    isDragOver
+                      ? "border-emerald-600 ring-2 ring-emerald-500/20 bg-emerald-50/40"
+                      : isDragging
+                      ? "opacity-40 border-dashed border-emerald-600"
+                      : "border-[#e3e8ee] hover:border-[#a8c3de]"
+                  }`}
+                >
+                  {/* Phase Header Card */}
+                  <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-start justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      {/* Drag Handle, Reorder Controls & Expand Toggle */}
+                      <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                        {canManagePhases && !isBaselineLocked && (
+                          <div
+                            className="cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 p-1"
+                            title="Drag this phase to reposition anywhere in the schedule"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </div>
                         )}
-                      </button>
-                    </div>
 
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={(e) => toggleExpand(phase.id, e)}
+                          className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-500 hover:text-[#0d253d] hover:bg-slate-100 transition-colors shrink-0"
+                          title={isExpanded ? "Collapse sub-stages" : "Expand sub-stages"}
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="w-4 h-4" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4" />
+                          )}
+                        </button>
+
+                        {/* Quick Move Up/Down Buttons */}
+                        {canManagePhases && !isBaselineLocked && phases.length > 1 && (
+                          <div className="flex items-center gap-0.5 bg-slate-100 border border-slate-200/90 rounded-lg p-0.5 ml-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0 || reordering}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleQuickMove(phase.id, "UP");
+                              }}
+                              className="p-1 rounded hover:bg-white text-slate-500 hover:text-[#047857] disabled:opacity-25 disabled:pointer-events-none transition-all cursor-pointer"
+                              title={idx === 0 ? "Already at top" : `Move phase up to Sequence #${phase.sequenceOrder - 1}`}
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === phases.length - 1 || reordering}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleQuickMove(phase.id, "DOWN");
+                              }}
+                              className="p-1 rounded hover:bg-white text-slate-500 hover:text-[#047857] disabled:opacity-25 disabled:pointer-events-none transition-all cursor-pointer"
+                              title={idx === phases.length - 1 ? "Already at bottom" : `Move phase down to Sequence #${phase.sequenceOrder + 1}`}
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[10px] font-extrabold uppercase bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono border border-slate-200">
                           Seq #{phase.sequenceOrder}
                         </span>
 
-                        <span className="text-[10px] font-extrabold uppercase bg-indigo-50 text-[#533afd] px-2 py-0.5 rounded font-mono border border-indigo-200">
+                        <span className="text-[10px] font-extrabold uppercase bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded font-mono border border-emerald-200">
                           {phase.type.replace("_", " ")}
                         </span>
 
@@ -903,9 +1262,21 @@ export function WbsPhaseManager({
                           </span>
                         )}
 
-                        {phase.nextResponsibleRole && (
-                          <span className="text-[10px] font-bold text-slate-600 bg-slate-50 px-2 py-0.5 rounded font-mono border border-slate-200 flex items-center gap-1">
-                            <UserCheck className="w-3 h-3 text-[#533afd]" /> Creator: {phase.nextResponsibleRole}
+                        <span
+                          className="text-[10px] font-medium text-slate-700 bg-slate-50 px-2 py-0.5 rounded border border-slate-200 flex items-center gap-1 shadow-2xs"
+                          title={`Created by ${phase.createdByName || phase.designBy || phase.nextResponsibleRole || "System"}`}
+                        >
+                          <UserCheck className="w-3 h-3 text-[#047857]" />
+                          <span>By: <strong className="font-bold text-slate-900">{phase.createdByName || phase.designBy || phase.nextResponsibleRole || "System"}</strong> <span className="text-[9px] text-slate-500 font-mono">({phase.createdByRole || phase.designBy || "ADMIN"})</span></span>
+                        </span>
+
+                        {phase.updatedByName && (
+                          <span
+                            className="text-[10px] font-medium text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 flex items-center gap-1 shadow-2xs"
+                            title={`Last updated by ${phase.updatedByName} (${phase.updatedByRole || "USER"})`}
+                          >
+                            <Clock className="w-3 h-3 text-emerald-700" />
+                            <span>Updated by: <strong className="font-bold text-emerald-950">{phase.updatedByName}</strong></span>
                           </span>
                         )}
                       </div>
@@ -923,7 +1294,7 @@ export function WbsPhaseManager({
                       {/* Schedule Dates & Details */}
                       <div className="flex items-center gap-4 text-xs text-[#64748d] font-mono pt-1 flex-wrap">
                         <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-[#533afd]" />
+                          <Calendar className="w-3.5 h-3.5 text-[#047857]" />
                           {pStart} → {pEnd}
                         </span>
                         {durationDays && (
@@ -941,7 +1312,7 @@ export function WbsPhaseManager({
                         {canManagePhases && (
                           <button
                             onClick={() => handleOpenEditPhase(phase)}
-                            className="text-[#533afd] text-[11px] font-bold hover:underline flex items-center gap-1"
+                            className="text-[#047857] text-[11px] font-bold hover:underline flex items-center gap-1"
                           >
                             <Edit3 className="w-3.5 h-3.5" /> Edit Details
                           </button>
@@ -963,7 +1334,7 @@ export function WbsPhaseManager({
                       </div>
                       <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-[#533afd] transition-all duration-300"
+                          className="h-full bg-[#047857] transition-all duration-300"
                           style={{
                             width: `${
                               milestones.length > 0
@@ -985,10 +1356,12 @@ export function WbsPhaseManager({
                         <Lock className="w-3 h-3 text-slate-400" /> PENDING (Planning Mode)
                       </span>
                     ) : canManagePhases ? (
-                      <select
+                      <Select
                         value={phase.status || "PENDING"}
                         onChange={(e) => handleUpdatePhaseStatus(phase.id, e.target.value, milestones)}
-                        className="bg-white border border-[#a8c3de] text-[#0d253d] text-[10px] font-bold rounded-lg px-2.5 py-1 shadow-2xs cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#533afd]"
+                        className="w-auto inline-block min-w-[125px]"
+                        triggerClassName="bg-white border border-[#a8c3de] text-[#0d253d] text-[10px] font-bold rounded-lg px-2.5 py-1 shadow-2xs cursor-pointer h-7"
+                        dropdownClassName="min-w-[140px]"
                         title={
                           precedingUnapprovedGate
                             ? `Execution blocked by Mandatory Gate Phase '${precedingUnapprovedGate.title}' (Seq #${precedingUnapprovedGate.sequenceOrder})`
@@ -1003,7 +1376,7 @@ export function WbsPhaseManager({
                         {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
                           <option value="APPROVED">APPROVED</option>
                         )}
-                      </select>
+                      </Select>
                     ) : (
                       <PhaseStatusBadge status={phase.status} />
                     )}
@@ -1025,7 +1398,7 @@ export function WbsPhaseManager({
                   <div className="p-4 sm:p-5 bg-white border-t border-[#e3e8ee] space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-[#0d253d] uppercase tracking-wider flex items-center gap-1.5">
-                        <CheckSquare className="w-3.5 h-3.5 text-[#533afd]" /> Granular Sub-Stage Steps ({milestones.length})
+                        <CheckSquare className="w-3.5 h-3.5 text-[#047857]" /> Granular Sub-Stage Steps ({milestones.length})
                       </span>
                       {canManagePhases && (
                         <button
@@ -1039,7 +1412,7 @@ export function WbsPhaseManager({
                             setStageIsTriggerForPayment(false);
                             setStagePlannedDate(new Date().toISOString().split("T")[0]);
                           }}
-                          className="text-[11px] bg-slate-100 hover:bg-[#533afd]/10 text-[#533afd] font-semibold px-3 py-1 rounded-full transition-all flex items-center gap-1"
+                          className="text-[11px] bg-slate-100 hover:bg-[#047857]/10 text-[#047857] font-semibold px-3 py-1 rounded-full transition-all flex items-center gap-1"
                         >
                           <Plus className="w-3 h-3" /> Add Sub-Stage Step
                         </button>
@@ -1078,7 +1451,7 @@ export function WbsPhaseManager({
                                     )}
 
                                     {m.weightage !== null && m.weightage !== undefined && m.weightage > 0 && (
-                                      <span className="text-[10px] font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.2 rounded border border-indigo-200">
+                                      <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.2 rounded border border-emerald-200">
                                         {m.weightage}% Weightage
                                       </span>
                                     )}
@@ -1099,6 +1472,16 @@ export function WbsPhaseManager({
                                   {m.description && (
                                     <p className="text-[10px] text-[#64748d] line-clamp-1">{m.description}</p>
                                   )}
+
+                                  {/* Author / Updater Audit Info */}
+                                  <div className="flex items-center gap-2 text-[10px] text-slate-500 pt-0.5 flex-wrap">
+                                    {(m.createdByName || "System") && (
+                                      <span>Added by: <strong className="font-semibold text-slate-700">{m.createdByName || "System"}</strong> <span className="font-mono text-[9px]">({m.createdByRole || "ADMIN"})</span></span>
+                                    )}
+                                    {m.updatedByName && m.updatedByName !== m.createdByName && (
+                                      <span>• Updated by: <strong className="font-semibold text-emerald-800">{m.updatedByName}</strong></span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
 
@@ -1118,7 +1501,7 @@ export function WbsPhaseManager({
                                   <div className="flex items-center gap-1">
                                     <button
                                       onClick={() => handleOpenEditSubStage(m)}
-                                      className="text-slate-400 hover:text-[#533afd] p-1 rounded"
+                                      className="text-slate-400 hover:text-[#047857] p-1 rounded"
                                       title="Edit sub-stage step"
                                     >
                                       <Edit3 className="w-3.5 h-3.5" />
@@ -1141,10 +1524,56 @@ export function WbsPhaseManager({
                   </div>
                 )}
               </div>
-            );
-          })}
-        </div>
+
+              {/* Insertion Drop Slot after phase idx */}
+              {canManagePhases && !isBaselineLocked && (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverSlotIndex !== idx + 1) setDragOverSlotIndex(idx + 1);
+                  }}
+                  onDragLeave={() => setDragOverSlotIndex(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (draggingPhaseId) {
+                      handleReorderToTargetIndex(draggingPhaseId, idx + 1);
+                    }
+                    setDraggingPhaseId(null);
+                    setDragOverSlotIndex(null);
+                  }}
+                  className={`transition-all duration-200 rounded-2xl flex items-center justify-center font-sans ${
+                    dragOverSlotIndex === idx + 1
+                      ? "h-16 bg-emerald-50 border-2 border-dashed border-emerald-600 text-emerald-800 ring-4 ring-emerald-500/15 shadow-md scale-[1.01]"
+                      : draggingPhaseId &&
+                        phases.findIndex((p) => p.id === draggingPhaseId) !== idx &&
+                        phases.findIndex((p) => p.id === draggingPhaseId) !== idx + 1
+                      ? "h-10 bg-slate-100/70 border border-dashed border-slate-300 text-slate-500 hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
+                      : "h-0 opacity-0 overflow-hidden m-0 p-0 border-0 pointer-events-none"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-xs font-bold">
+                    {idx === phases.length - 1 ? (
+                      <>
+                        <ArrowDown className={`w-4 h-4 ${dragOverSlotIndex === idx + 1 ? "text-[#047857] animate-bounce" : "text-slate-400"}`} />
+                        <span>↳ Release to place phase at the very BOTTOM (Sequence #{phases.length})</span>
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUpDown className={`w-4 h-4 ${dragOverSlotIndex === idx + 1 ? "text-[#047857] animate-bounce" : "text-slate-400"}`} />
+                        <span>
+                          ↳ Release to place between Seq #{phase.sequenceOrder} & Seq #{phases[idx + 1].sequenceOrder}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
       )}
+
 
       {/* EDIT PHASE DETAILS MODAL */}
       {editingPhase && (
@@ -1152,11 +1581,11 @@ export function WbsPhaseManager({
           <div className="bg-white border border-[#e3e8ee] rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
               <div>
-                <span className="text-[11px] uppercase font-extrabold text-[#533afd] bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 font-mono">
+                <span className="text-[11px] uppercase font-extrabold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 font-mono">
                   WBS Phase Configuration
                 </span>
                 <h3 className="text-base font-bold text-[#0d253d] mt-1.5 flex items-center gap-2">
-                  <Edit3 className="w-5 h-5 text-[#533afd]" /> Edit Phase Details & Specifications
+                  <Edit3 className="w-5 h-5 text-[#047857]" /> Edit Phase Details & Specifications
                 </h3>
               </div>
               <button
@@ -1167,7 +1596,8 @@ export function WbsPhaseManager({
               </button>
             </div>
 
-            <form onSubmit={handleSavePhaseEdit} className="space-y-5 text-xs text-[#0d253d]">
+            <form onSubmit={handleSavePhaseEdit} className="text-xs text-[#0d253d]">
+              <fieldset disabled={savingPhaseEdit} className="space-y-5 border-0 p-0 m-0 min-w-0">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Phase Title / Custom Name <span className="text-rose-500">*</span>
@@ -1178,13 +1608,20 @@ export function WbsPhaseManager({
                   value={editPhaseTitle}
                   onChange={(e) => setEditPhaseTitle(e.target.value)}
                   placeholder="e.g. Detailed Engineering & LOA Sanction"
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Phase Valuation / Budget (₹)</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">Phase Valuation / Budget (₹)</label>
+                    {projectTotalCost > 0 && (
+                      <span className="text-[10px] font-bold text-slate-500">
+                        Total Project: ₹{formatCurrencyAmount(projectTotalCost)}
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min="0"
@@ -1192,21 +1629,77 @@ export function WbsPhaseManager({
                     value={editPhaseValue}
                     onChange={(e) => setEditPhaseValue(e.target.value)}
                     placeholder="e.g. 5000000"
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-emerald-700 transition-all shadow-2xs"
+                    className={`w-full bg-[#f8fafc] focus:bg-white border rounded-xl px-4 py-2.5 text-xs font-mono font-bold transition-all shadow-2xs ${
+                      (editPhaseValue.trim() !== "" && parseFloat(editPhaseValue) > editMaxAllowableVal) ||
+                      (editPhaseValue.trim() !== "" && parseFloat(editPhaseValue) < editCurrentSubStagesTotal)
+                        ? "border-rose-400 text-rose-700 focus:border-rose-600 bg-rose-50/20"
+                        : "border-[#cbd5e1] focus:border-[#047857] text-emerald-700"
+                    }`}
                   />
+                  {/* Budget Cap & Sub-Stage Min Guidance */}
+                  {projectTotalCost > 0 && (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-500 font-medium">Max allowable for this phase:</span>
+                        <span className="font-bold text-emerald-700 font-mono">₹{formatCurrencyAmount(editMaxAllowableVal)}</span>
+                      </div>
+                      {editPhaseValue.trim() !== "" && parseFloat(editPhaseValue) > editMaxAllowableVal && (
+                        <div className="p-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>Exceeds project contract cap by ₹{formatCurrencyAmount(parseFloat(editPhaseValue) - editMaxAllowableVal)}!</span>
+                        </div>
+                      )}
+                      {editCurrentSubStagesTotal > 0 && (
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="text-slate-500 font-medium">Existing sub-stages sum:</span>
+                          <span className="font-bold text-slate-700 font-mono">₹{formatCurrencyAmount(editCurrentSubStagesTotal)}</span>
+                        </div>
+                      )}
+                      {editPhaseValue.trim() !== "" && parseFloat(editPhaseValue) < editCurrentSubStagesTotal && (
+                        <div className="p-1.5 bg-amber-50 border border-amber-200 rounded-lg text-[10px] font-bold text-amber-800 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>Cannot be lower than ₹{formatCurrencyAmount(editCurrentSubStagesTotal)} allocated to sub-stages!</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Created By / Creator Role</label>
-                  <input
-                    type="text"
-                    disabled
-                    value={currentUserRoleLabel}
-                    className="w-full bg-slate-100 border border-slate-300 rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 cursor-not-allowed shadow-2xs"
-                    title="Phase creator role is set automatically from your active logged-in session role"
-                  />
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-700" /> Created By
+                  </label>
+                  <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-xs shadow-2xs">
+                    <div className="font-bold text-[#0d253d] truncate">
+                      {editCreatedByName || "System Administrator"}
+                    </div>
+                    <div className="text-[11px] text-[#64748d] flex items-center gap-2 mt-0.5">
+                      <span className="font-semibold text-emerald-700">{formatRoleLabel(editCreatedByRole)}</span>
+                      {editCreatedAt && <span className="font-mono text-[10px]">• {editCreatedAt}</span>}
+                    </div>
+                  </div>
                 </div>
               </div>
+
+              {/* Last Modified & Updated Audit Info */}
+              {editUpdatedByName && (
+                <div className="p-3 bg-emerald-50/60 border border-emerald-200/90 rounded-xl flex items-center justify-between text-xs shadow-2xs">
+                  <div className="flex items-center gap-2.5">
+                    <Clock className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <div>
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">Last Modified & Updated By:</span>
+                      <p className="font-bold text-[#0d253d]">
+                        {editUpdatedByName} {editUpdatedByRole && <span className="font-medium text-slate-600">({formatRoleLabel(editUpdatedByRole)})</span>}
+                      </p>
+                    </div>
+                  </div>
+                  {editUpdatedAt && (
+                    <span className="text-[10px] font-mono text-emerald-900 shrink-0 bg-white px-2.5 py-1 rounded-lg border border-emerald-200 font-semibold">
+                      {editUpdatedAt}
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -1215,7 +1708,7 @@ export function WbsPhaseManager({
                     type="date"
                     value={editPlannedStart}
                     onChange={(e) => setEditPlannedStart(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
                 <div>
@@ -1224,7 +1717,7 @@ export function WbsPhaseManager({
                     type="date"
                     value={editPlannedEnd}
                     onChange={(e) => setEditPlannedEnd(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
               </div>
@@ -1232,15 +1725,15 @@ export function WbsPhaseManager({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">CPM Path Type Selection</label>
-                  <select
+                  <Select
                     value={editPathOverride}
                     onChange={(e) => setEditPathOverride(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-medium transition-all shadow-2xs"
+                    className="w-full"
+                    triggerClassName="bg-[#f8fafc] border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-medium shadow-2xs"
                   >
-                    <option value="AUTO">⚙️ Auto-Calculate (Standard)</option>
-                    <option value="CRITICAL">🔴 Force Critical Path (0d Float)</option>
-                    <option value="NON_CRITICAL">🔵 Force Non-Critical Path</option>
-                  </select>
+                    <option value="CRITICAL">Critical Path</option>
+                    <option value="NON_CRITICAL">Non-Critical Path</option>
+                  </Select>
                 </div>
 
                 <div>
@@ -1250,16 +1743,16 @@ export function WbsPhaseManager({
                     value={editRemarks}
                     onChange={(e) => setEditRemarks(e.target.value)}
                     placeholder="Phase scope notes or guidelines..."
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
               </div>
 
               {/* Liquidated Damages Policy & Real-time ₹ Preview */}
-              <div className="bg-gradient-to-br from-slate-50 to-indigo-50/20 border border-slate-200/80 p-5 rounded-2xl space-y-4">
+              <div className="bg-gradient-to-br from-slate-50 to-emerald-50/20 border border-slate-200/80 p-5 rounded-2xl space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-200/60 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-[#533afd]" />
+                    <ShieldAlert className="w-4 h-4 text-[#047857]" />
                     <span className="text-xs font-bold text-slate-800">Liquidated Damages (LD) & Delay Penalty Policy</span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium">Automatic weekly milestone delay penalty</span>
@@ -1270,7 +1763,7 @@ export function WbsPhaseManager({
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
                       Select LD Calculation Basis / Policy
                     </label>
-                    <select
+                    <Select
                       value={editLdCalculationBasis}
                       onChange={(e) => {
                         const newBasis = e.target.value;
@@ -1281,12 +1774,13 @@ export function WbsPhaseManager({
                           setEditCustomLdPercentage("0.5");
                         }
                       }}
-                      className="w-full bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs text-[#0d253d]"
+                      className="w-full"
+                      triggerClassName="bg-white border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs text-[#0d253d]"
                     >
                       <option value="NO_LD">🛡️ No LD Imposed (0% Penalty — Standard for Non-Penal Phases)</option>
                       <option value="PHASE_VALUE">📊 Specific Phase Budget Basis (Calculated on this Phase's Valuation)</option>
                       <option value="TOTAL_CONTRACT_VALUE">🏛️ Whole Project Contract Basis (Calculated on Total Project LOA Contract)</option>
-                    </select>
+                    </Select>
                   </div>
 
                   {editLdCalculationBasis !== "NO_LD" && (
@@ -1298,12 +1792,12 @@ export function WbsPhaseManager({
                         <div className="relative">
                           <input
                             type="number"
-                            step="0.01"
+                            step="any"
                             min="0"
                             value={editCustomLdPercentage}
                             onChange={(e) => setEditCustomLdPercentage(e.target.value)}
                             placeholder="e.g. 0.5"
-                            className="w-full bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-rose-700 pr-8 shadow-2xs"
+                            className="w-full bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-rose-700 pr-8 shadow-2xs"
                           />
                           <span className="absolute right-3.5 top-2.5 text-xs font-bold text-slate-400 pointer-events-none">%</span>
                         </div>
@@ -1338,7 +1832,7 @@ export function WbsPhaseManager({
                   id="editGatePhaseCheck"
                   checked={editIsGatePhase}
                   onChange={(e) => setEditIsGatePhase(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#533afd] focus:ring-[#533afd]"
+                  className="w-4 h-4 rounded text-[#047857] focus:ring-[#047857]"
                 />
                 <label htmlFor="editGatePhaseCheck" className="text-xs font-semibold text-amber-900 cursor-pointer">
                   Mark as Mandatory Approval Gate Phase (Hard-locks all downstream execution until completed & approved)
@@ -1349,18 +1843,21 @@ export function WbsPhaseManager({
                 <button
                   type="button"
                   onClick={() => setEditingPhase(null)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+                  disabled={savingPhaseEdit}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingPhaseEdit}
-                  className="bg-[#533afd] hover:bg-[#432dd4] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98"
+                  className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {savingPhaseEdit ? "Saving Changes..." : "Save Phase Changes"}
+                  {savingPhaseEdit && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{savingPhaseEdit ? "Saving Changes..." : "Save Phase Changes"}</span>
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
@@ -1372,11 +1869,11 @@ export function WbsPhaseManager({
           <div className="bg-white border border-[#e3e8ee] rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
               <div>
-                <span className="text-[11px] uppercase font-extrabold text-[#533afd] bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 font-mono">
+                <span className="text-[11px] uppercase font-extrabold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 font-mono">
                   WBS Placement Setup
                 </span>
                 <h3 className="text-base font-bold text-[#0d253d] mt-1.5 flex items-center gap-2">
-                  <Plus className="w-5 h-5 text-[#533afd]" /> Configure & Place Phase in WBS Schedule
+                  <Plus className="w-5 h-5 text-[#047857]" /> Configure & Place Phase in WBS Schedule
                 </h3>
               </div>
               <button
@@ -1387,7 +1884,8 @@ export function WbsPhaseManager({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmPlacePhase} className="space-y-5 text-xs text-[#0d253d]">
+            <form onSubmit={handleConfirmPlacePhase} className="text-xs text-[#0d253d]">
+              <fieldset disabled={addingPhase} className="space-y-5 border-0 p-0 m-0 min-w-0">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Phase Title / Custom Name <span className="text-rose-500">*</span>
@@ -1398,13 +1896,20 @@ export function WbsPhaseManager({
                   value={phaseTitle}
                   onChange={(e) => setPhaseTitle(e.target.value)}
                   placeholder={placingPreset.title}
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Phase Valuation / Budget (₹)</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">Phase Valuation / Budget (₹)</label>
+                    {projectTotalCost > 0 && (
+                      <span className="text-[10px] font-bold text-slate-500">
+                        Total Project: ₹{formatCurrencyAmount(projectTotalCost)}
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min="0"
@@ -1412,8 +1917,27 @@ export function WbsPhaseManager({
                     value={phaseValue}
                     onChange={(e) => setPhaseValue(e.target.value)}
                     placeholder="e.g. 2500000"
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-emerald-700 transition-all shadow-2xs"
+                    className={`w-full bg-[#f8fafc] focus:bg-white border rounded-xl px-4 py-2.5 text-xs font-mono font-bold transition-all shadow-2xs ${
+                      phaseValue.trim() !== "" && parseFloat(phaseValue) > remainingContractBudget
+                        ? "border-rose-400 text-rose-700 focus:border-rose-600 bg-rose-50/20"
+                        : "border-[#cbd5e1] focus:border-[#047857] text-emerald-700"
+                    }`}
                   />
+                  {/* Budget Cap Guidance */}
+                  {projectTotalCost > 0 && (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-500 font-medium">Available unallocated budget:</span>
+                        <span className="font-bold text-emerald-700 font-mono">₹{formatCurrencyAmount(remainingContractBudget)}</span>
+                      </div>
+                      {phaseValue.trim() !== "" && parseFloat(phaseValue) > remainingContractBudget && (
+                        <div className="p-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>Exceeds project contract budget by ₹{formatCurrencyAmount(parseFloat(phaseValue) - remainingContractBudget)}!</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -1435,7 +1959,7 @@ export function WbsPhaseManager({
                     type="date"
                     value={plannedStart}
                     onChange={(e) => setPlannedStart(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
                 <div>
@@ -1444,7 +1968,7 @@ export function WbsPhaseManager({
                     type="date"
                     value={plannedEnd}
                     onChange={(e) => setPlannedEnd(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
               </div>
@@ -1452,15 +1976,15 @@ export function WbsPhaseManager({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">CPM Path Type Selection</label>
-                  <select
+                  <Select
                     value={pathOverride}
                     onChange={(e) => setPathOverride(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-medium transition-all shadow-2xs"
+                    className="w-full"
+                    triggerClassName="bg-[#f8fafc] border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-medium shadow-2xs"
                   >
-                    <option value="AUTO">⚙️ Auto-Calculate (Standard)</option>
-                    <option value="CRITICAL">🔴 Force Critical Path (0d Float)</option>
-                    <option value="NON_CRITICAL">🔵 Force Non-Critical Path</option>
-                  </select>
+                    <option value="CRITICAL">Critical Path</option>
+                    <option value="NON_CRITICAL">Non-Critical Path</option>
+                  </Select>
                 </div>
 
                 <div>
@@ -1470,16 +1994,16 @@ export function WbsPhaseManager({
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
                     placeholder="Phase scope notes or guidelines..."
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
               </div>
 
               {/* Liquidated Damages Policy & Real-time ₹ Preview */}
-              <div className="bg-gradient-to-br from-slate-50 to-indigo-50/20 border border-slate-200/80 p-5 rounded-2xl space-y-4">
+              <div className="bg-gradient-to-br from-slate-50 to-emerald-50/20 border border-slate-200/80 p-5 rounded-2xl space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-200/60 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-[#533afd]" />
+                    <ShieldAlert className="w-4 h-4 text-[#047857]" />
                     <span className="text-xs font-bold text-slate-800">Liquidated Damages (LD) & Delay Penalty Policy</span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium">Automatic weekly milestone delay penalty</span>
@@ -1490,7 +2014,7 @@ export function WbsPhaseManager({
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
                       Select LD Calculation Basis / Policy
                     </label>
-                    <select
+                    <Select
                       value={ldCalculationBasis}
                       onChange={(e) => {
                         const newBasis = e.target.value;
@@ -1501,12 +2025,13 @@ export function WbsPhaseManager({
                           setCustomLdPercentage("0.5");
                         }
                       }}
-                      className="w-full bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs text-[#0d253d]"
+                      className="w-full"
+                      triggerClassName="bg-white border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs text-[#0d253d]"
                     >
                       <option value="NO_LD">🛡️ No LD Imposed (0% Penalty — Standard for Non-Penal Phases)</option>
                       <option value="PHASE_VALUE">📊 Specific Phase Budget Basis (Calculated on this Phase's Valuation)</option>
                       <option value="TOTAL_CONTRACT_VALUE">🏛️ Whole Project Contract Basis (Calculated on Total Project LOA Contract)</option>
-                    </select>
+                    </Select>
                   </div>
 
                   {ldCalculationBasis !== "NO_LD" && (
@@ -1518,12 +2043,12 @@ export function WbsPhaseManager({
                         <div className="relative">
                           <input
                             type="number"
-                            step="0.01"
+                            step="any"
                             min="0"
                             value={customLdPercentage}
                             onChange={(e) => setCustomLdPercentage(e.target.value)}
                             placeholder="e.g. 0.5"
-                            className="w-full bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-rose-700 pr-8 shadow-2xs"
+                            className="w-full bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-rose-700 pr-8 shadow-2xs"
                           />
                           <span className="absolute right-3.5 top-2.5 text-xs font-bold text-slate-400 pointer-events-none">%</span>
                         </div>
@@ -1558,7 +2083,7 @@ export function WbsPhaseManager({
                   id="placePresetGateCheck"
                   checked={isGatePhase}
                   onChange={(e) => setIsGatePhase(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#533afd] focus:ring-[#533afd]"
+                  className="w-4 h-4 rounded text-[#047857] focus:ring-[#047857]"
                 />
                 <label htmlFor="placePresetGateCheck" className="text-xs font-semibold text-amber-900 cursor-pointer">
                   Mark as Mandatory Approval Gate Phase (Hard-locks all downstream execution until completed & approved)
@@ -1569,18 +2094,21 @@ export function WbsPhaseManager({
                 <button
                   type="button"
                   onClick={() => setPlacingPreset(null)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+                  disabled={addingPhase}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addingPhase}
-                  className="bg-[#533afd] hover:bg-[#432dd4] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98"
+                  className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {addingPhase ? "Placing Phase..." : "Place Phase in WBS Schedule"}
+                  {addingPhase && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{addingPhase ? "Placing Phase..." : "Place Phase in WBS Schedule"}</span>
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
@@ -1592,11 +2120,11 @@ export function WbsPhaseManager({
           <div className="bg-white border border-[#e3e8ee] rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
               <div>
-                <span className="text-[11px] uppercase font-extrabold text-[#533afd] bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 font-mono">
+                <span className="text-[11px] uppercase font-extrabold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 font-mono">
                   Custom WBS Phase
                 </span>
                 <h3 className="text-base font-bold text-[#0d253d] mt-1.5 flex items-center gap-2">
-                  <Plus className="w-5 h-5 text-[#533afd]" /> Create Custom Phase in WBS Schedule
+                  <Plus className="w-5 h-5 text-[#047857]" /> Create Custom Phase in WBS Schedule
                 </h3>
               </div>
               <button
@@ -1607,7 +2135,20 @@ export function WbsPhaseManager({
               </button>
             </div>
 
-            <form onSubmit={handleAddPhase} className="space-y-5 text-xs text-[#0d253d]">
+            <form onSubmit={handleAddPhase} className="text-xs text-[#0d253d]">
+              <fieldset disabled={addingPhase} className="space-y-5 border-0 p-0 m-0 min-w-0">
+                {/* Creator Attribution Info */}
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs shadow-2xs">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span className="text-slate-600">Registering Phase as Author:</span>
+                    <span className="font-bold text-[#0d253d]">{userName || "Current User"}</span>
+                  </div>
+                  <span className="font-mono text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
+                    {currentUserRoleLabel}
+                  </span>
+                </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Phase Title <span className="text-rose-500">*</span>
@@ -1618,30 +2159,45 @@ export function WbsPhaseManager({
                   value={phaseTitle}
                   onChange={(e) => setPhaseTitle(e.target.value)}
                   placeholder="e.g. Civil Foundation & Structure Erection"
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Phase Work Type</label>
-                  <select
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700">Phase Work Type</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowPhaseTypeModal(true)}
+                      className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Manage Phase Types
+                    </button>
+                  </div>
+                  <Select
                     value={phaseType}
                     onChange={(e) => setPhaseType(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
+                    className="w-full"
+                    triggerClassName="bg-[#f8fafc] border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs"
                   >
-                    <option value="CUSTOM">Custom Phase</option>
-                    <option value="TENDER_LOA">Tender & LOA</option>
-                    <option value="DPR_DESIGN">DPR & Design Approval</option>
-                    <option value="CIVIL_WORKS">Civil Works & Foundation</option>
-                    <option value="PROCUREMENT">Procurement & Supply</option>
-                    <option value="INSTALLATION_COMMISSIONING">SITC & Commissioning</option>
-                    <option value="TESTING_TRIAL">Testing & Trial Run</option>
-                  </select>
+                    {phaseTypes.map((pt) => (
+                      <option key={pt.value} value={pt.value}>
+                        {pt.label}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Phase Valuation / Budget (₹)</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">Phase Valuation / Budget (₹)</label>
+                    {projectTotalCost > 0 && (
+                      <span className="text-[10px] font-bold text-slate-500">
+                        Total Project: ₹{formatCurrencyAmount(projectTotalCost)}
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min="0"
@@ -1649,8 +2205,27 @@ export function WbsPhaseManager({
                     value={phaseValue}
                     onChange={(e) => setPhaseValue(e.target.value)}
                     placeholder="e.g. 5000000"
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-emerald-700 transition-all shadow-2xs"
+                    className={`w-full bg-[#f8fafc] focus:bg-white border rounded-xl px-4 py-2.5 text-xs font-mono font-bold transition-all shadow-2xs ${
+                      phaseValue.trim() !== "" && parseFloat(phaseValue) > remainingContractBudget
+                        ? "border-rose-400 text-rose-700 focus:border-rose-600 bg-rose-50/20"
+                        : "border-[#cbd5e1] focus:border-[#047857] text-emerald-700"
+                    }`}
                   />
+                  {/* Budget Cap Guidance */}
+                  {projectTotalCost > 0 && (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-500 font-medium">Available unallocated budget:</span>
+                        <span className="font-bold text-emerald-700 font-mono">₹{formatCurrencyAmount(remainingContractBudget)}</span>
+                      </div>
+                      {phaseValue.trim() !== "" && parseFloat(phaseValue) > remainingContractBudget && (
+                        <div className="p-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>Exceeds project contract budget by ₹{formatCurrencyAmount(parseFloat(phaseValue) - remainingContractBudget)}!</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1661,7 +2236,7 @@ export function WbsPhaseManager({
                     type="date"
                     value={plannedStart}
                     onChange={(e) => setPlannedStart(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
                 <div>
@@ -1670,7 +2245,7 @@ export function WbsPhaseManager({
                     type="date"
                     value={plannedEnd}
                     onChange={(e) => setPlannedEnd(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
               </div>
@@ -1678,15 +2253,15 @@ export function WbsPhaseManager({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">CPM Path Type Selection</label>
-                  <select
+                  <Select
                     value={pathOverride}
                     onChange={(e) => setPathOverride(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-medium transition-all shadow-2xs"
+                    className="w-full"
+                    triggerClassName="bg-[#f8fafc] border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-medium shadow-2xs"
                   >
-                    <option value="AUTO">⚙️ Auto-Calculate (Standard)</option>
-                    <option value="CRITICAL">🔴 Force Critical Path (0d Float)</option>
-                    <option value="NON_CRITICAL">🔵 Force Non-Critical Path</option>
-                  </select>
+                    <option value="CRITICAL">Critical Path</option>
+                    <option value="NON_CRITICAL">Non-Critical Path</option>
+                  </Select>
                 </div>
 
                 <div>
@@ -1702,10 +2277,10 @@ export function WbsPhaseManager({
               </div>
 
               {/* Liquidated Damages Policy & Real-time ₹ Preview */}
-              <div className="bg-gradient-to-br from-slate-50 to-indigo-50/20 border border-slate-200/80 p-5 rounded-2xl space-y-4">
+              <div className="bg-gradient-to-br from-slate-50 to-emerald-50/20 border border-slate-200/80 p-5 rounded-2xl space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-200/60 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-[#533afd]" />
+                    <ShieldAlert className="w-4 h-4 text-[#047857]" />
                     <span className="text-xs font-bold text-slate-800">Liquidated Damages (LD) & Delay Penalty Policy</span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium">Automatic weekly milestone delay penalty</span>
@@ -1716,7 +2291,7 @@ export function WbsPhaseManager({
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
                       Select LD Calculation Basis / Policy
                     </label>
-                    <select
+                    <Select
                       value={ldCalculationBasis}
                       onChange={(e) => {
                         const newBasis = e.target.value;
@@ -1727,12 +2302,13 @@ export function WbsPhaseManager({
                           setCustomLdPercentage("0.5");
                         }
                       }}
-                      className="w-full bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs text-[#0d253d]"
+                      className="w-full"
+                      triggerClassName="bg-white border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs text-[#0d253d]"
                     >
                       <option value="NO_LD">🛡️ No LD Imposed (0% Penalty — Standard for Non-Penal Phases)</option>
                       <option value="PHASE_VALUE">📊 Specific Phase Budget Basis (Calculated on this Phase's Valuation)</option>
                       <option value="TOTAL_CONTRACT_VALUE">🏛️ Whole Project Contract Basis (Calculated on Total Project LOA Contract)</option>
-                    </select>
+                    </Select>
                   </div>
 
                   {ldCalculationBasis !== "NO_LD" && (
@@ -1744,12 +2320,12 @@ export function WbsPhaseManager({
                         <div className="relative">
                           <input
                             type="number"
-                            step="0.01"
+                            step="any"
                             min="0"
                             value={customLdPercentage}
                             onChange={(e) => setCustomLdPercentage(e.target.value)}
                             placeholder="e.g. 0.5"
-                            className="w-full bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-rose-700 pr-8 shadow-2xs"
+                            className="w-full bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-rose-700 pr-8 shadow-2xs"
                           />
                           <span className="absolute right-3.5 top-2.5 text-xs font-bold text-slate-400 pointer-events-none">%</span>
                         </div>
@@ -1785,7 +2361,7 @@ export function WbsPhaseManager({
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                   placeholder="Phase scope notes or mandatory guidelines..."
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl p-3.5 text-xs transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl p-3.5 text-xs transition-all shadow-2xs"
                 />
               </div>
 
@@ -1795,7 +2371,7 @@ export function WbsPhaseManager({
                   id="gatePhaseCheck"
                   checked={isGatePhase}
                   onChange={(e) => setIsGatePhase(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#533afd] focus:ring-[#533afd]"
+                  className="w-4 h-4 rounded text-[#047857] focus:ring-[#047857]"
                 />
                 <label htmlFor="gatePhaseCheck" className="text-xs font-semibold text-amber-900 cursor-pointer">
                   Mark as Mandatory Approval Gate Phase (Hard-locks all downstream execution until completed & approved)
@@ -1806,18 +2382,21 @@ export function WbsPhaseManager({
                 <button
                   type="button"
                   onClick={() => setShowAddPhaseModal(false)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+                  disabled={addingPhase}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addingPhase}
-                  className="bg-[#533afd] hover:bg-[#432dd4] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98"
+                  className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {addingPhase ? "Adding Phase..." : "Add Phase to Schedule"}
+                  {addingPhase && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{addingPhase ? "Adding Phase..." : "Add Phase to Schedule"}</span>
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
@@ -1829,11 +2408,11 @@ export function WbsPhaseManager({
           <div className="bg-white border border-[#e3e8ee] rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
               <div>
-                <span className="text-[11px] uppercase font-extrabold text-[#533afd] bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 font-mono">
+                <span className="text-[11px] uppercase font-extrabold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 font-mono">
                   Granular Step Setup
                 </span>
                 <h3 className="text-base font-bold text-[#0d253d] mt-1.5 flex items-center gap-2">
-                  <Plus className="w-5 h-5 text-[#533afd]" /> Add Granular Sub-Stage Step
+                  <Plus className="w-5 h-5 text-[#047857]" /> Add Granular Sub-Stage Step
                 </h3>
               </div>
               <button
@@ -1844,8 +2423,21 @@ export function WbsPhaseManager({
               </button>
             </div>
 
-            <form onSubmit={handleAddSubStage} className="space-y-5 text-xs text-[#0d253d]">
-              <div>
+            <form onSubmit={handleAddSubStage} className="text-xs text-[#0d253d]">
+              <fieldset disabled={addingStage} className="space-y-5 border-0 p-0 m-0 min-w-0">
+                {/* Creator Attribution Info */}
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs shadow-2xs">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span className="text-slate-600">Registering Sub-Stage as Author:</span>
+                    <span className="font-bold text-[#0d253d]">{userName || "Current User"}</span>
+                  </div>
+                  <span className="font-mono text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
+                    {currentUserRoleLabel}
+                  </span>
+                </div>
+
+                <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Sub-Stage Step Title <span className="text-rose-500">*</span>
                 </label>
@@ -1855,7 +2447,7 @@ export function WbsPhaseManager({
                   value={stageTitle}
                   onChange={(e) => setStageTitle(e.target.value)}
                   placeholder="e.g. Concrete Pouring or Sensor Mounting"
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
                 />
               </div>
 
@@ -1866,7 +2458,7 @@ export function WbsPhaseManager({
                   value={stageDescription}
                   onChange={(e) => setStageDescription(e.target.value)}
                   placeholder="Enter specific technical details, equipment parameters, or acceptance criteria..."
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl p-3.5 text-xs transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl p-3.5 text-xs transition-all shadow-2xs"
                 />
               </div>
 
@@ -1877,12 +2469,19 @@ export function WbsPhaseManager({
                     type="date"
                     value={stagePlannedDate}
                     onChange={(e) => setStagePlannedDate(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Cost / Value (₹)</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">Cost / Value (₹)</label>
+                    {activePhaseBudget > 0 && (
+                      <span className="text-[10px] font-bold text-slate-500">
+                        Phase: ₹{formatCurrencyAmount(activePhaseBudget)}
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min="0"
@@ -1890,12 +2489,38 @@ export function WbsPhaseManager({
                     value={stageAmount}
                     onChange={(e) => setStageAmount(e.target.value)}
                     placeholder="e.g. 250000"
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-emerald-700 transition-all shadow-2xs"
+                    className={`w-full bg-[#f8fafc] focus:bg-white border rounded-xl px-4 py-2.5 text-xs font-mono font-bold transition-all shadow-2xs ${
+                      stageAmount.trim() !== "" && (activePhaseBudget <= 0 || parseFloat(stageAmount) > activePhaseRemainingBudget)
+                        ? "border-rose-400 text-rose-700 focus:border-rose-600 bg-rose-50/20"
+                        : "border-[#cbd5e1] focus:border-[#047857] text-emerald-700"
+                    }`}
                   />
+                  {activePhaseBudget > 0 ? (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-500 font-medium">Available in phase:</span>
+                        <span className="font-bold text-emerald-700 font-mono">₹{formatCurrencyAmount(activePhaseRemainingBudget)}</span>
+                      </div>
+                      {stageAmount.trim() !== "" && parseFloat(stageAmount) > activePhaseRemainingBudget && (
+                        <div className="p-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>Exceeds phase budget by ₹{formatCurrencyAmount(parseFloat(stageAmount) - activePhaseRemainingBudget)}!</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 p-1.5 bg-amber-50 border border-amber-200 rounded-lg text-[10px] font-bold text-amber-800 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3 shrink-0" />
+                      <span>Phase valuation is ₹0. Set phase valuation before adding cost.</span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Weightage (%)</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">Weightage (%)</label>
+                    <span className="text-[10px] font-bold text-slate-500">Max: 100%</span>
+                  </div>
                   <div className="relative">
                     <input
                       type="number"
@@ -1905,9 +2530,25 @@ export function WbsPhaseManager({
                       value={stageWeightage}
                       onChange={(e) => setStageWeightage(e.target.value)}
                       placeholder="e.g. 15"
-                      className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-indigo-700 transition-all shadow-2xs"
+                      className={`w-full bg-[#f8fafc] focus:bg-white border rounded-xl px-4 py-2.5 text-xs font-mono font-bold transition-all shadow-2xs ${
+                        stageWeightage.trim() !== "" && parseFloat(stageWeightage) > activePhaseRemainingWeightage
+                          ? "border-rose-400 text-rose-700 focus:border-rose-600 bg-rose-50/20"
+                          : "border-[#cbd5e1] focus:border-[#047857] text-emerald-800"
+                      }`}
                     />
                     <span className="absolute right-3.5 top-2.5 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                  </div>
+                  <div className="mt-1.5 space-y-1">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-500 font-medium">Available weightage:</span>
+                      <span className="font-bold text-emerald-700 font-mono">{activePhaseRemainingWeightage}%</span>
+                    </div>
+                    {stageWeightage.trim() !== "" && parseFloat(stageWeightage) > activePhaseRemainingWeightage && (
+                      <div className="p-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        <span>Exceeds phase 100% weightage cap!</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1918,7 +2559,7 @@ export function WbsPhaseManager({
                     type="checkbox"
                     checked={stageIsGate}
                     onChange={(e) => setStageIsGate(e.target.checked)}
-                    className="w-4 h-4 rounded text-[#533afd] focus:ring-[#533afd]"
+                    className="w-4 h-4 rounded text-[#047857] focus:ring-[#047857]"
                   />
                   <div>
                     <span className="font-bold text-xs text-slate-800 block">Mandatory Approval Gate Sub-Stage Step</span>
@@ -1944,18 +2585,21 @@ export function WbsPhaseManager({
                 <button
                   type="button"
                   onClick={() => setActiveSubStagePhaseId(null)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+                  disabled={addingStage}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addingStage}
-                  className="bg-[#533afd] hover:bg-[#432dd4] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98"
+                  className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {addingStage ? "Saving..." : "Add Sub-stage Step"}
+                  {addingStage && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{addingStage ? "Saving..." : "Add Sub-stage Step"}</span>
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
@@ -1967,11 +2611,11 @@ export function WbsPhaseManager({
           <div className="bg-white border border-[#e3e8ee] rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-4">
               <div>
-                <span className="text-[11px] uppercase font-extrabold text-[#533afd] bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 font-mono">
+                <span className="text-[11px] uppercase font-extrabold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 font-mono">
                   Modify Sub-Stage
                 </span>
                 <h3 className="text-base font-bold text-[#0d253d] mt-1.5 flex items-center gap-2">
-                  <Edit3 className="w-5 h-5 text-[#533afd]" /> Edit Sub-Stage Step Specifications
+                  <Edit3 className="w-5 h-5 text-[#047857]" /> Edit Sub-Stage Step Specifications
                 </h3>
               </div>
               <button
@@ -1982,8 +2626,40 @@ export function WbsPhaseManager({
               </button>
             </div>
 
-            <form onSubmit={handleSaveSubStageEdit} className="space-y-5 text-xs text-[#0d253d]">
-              <div>
+            <form onSubmit={handleSaveSubStageEdit} className="text-xs text-[#0d253d]">
+              <fieldset disabled={savingSubStageEdit} className="space-y-5 border-0 p-0 m-0 min-w-0">
+                {/* Author & Last Update Audit Info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs shadow-2xs">
+                  <div className="flex items-start gap-2.5">
+                    <UserCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Created By</div>
+                      <div className="font-bold text-[#0d253d] text-xs">
+                        {editingSubStage?.createdByName || "System"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        Role: {editingSubStage?.createdByRole || "ADMIN"}
+                        {editingSubStage?.createdAt && ` • ${format(new Date(editingSubStage.createdAt), "dd MMM yyyy, HH:mm")}`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5 border-t sm:border-t-0 sm:border-l border-slate-200 pt-2 sm:pt-0 sm:pl-3">
+                    <History className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Last Modified By</div>
+                      <div className="font-bold text-[#0d253d] text-xs">
+                        {editingSubStage?.updatedByName || editingSubStage?.createdByName || userName || "System"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        Role: {editingSubStage?.updatedByRole || editingSubStage?.createdByRole || userRole}
+                        {editingSubStage?.updatedAt && ` • ${format(new Date(editingSubStage.updatedAt), "dd MMM yyyy, HH:mm")}`}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Sub-Stage Step Title <span className="text-rose-500">*</span>
                 </label>
@@ -1992,7 +2668,7 @@ export function WbsPhaseManager({
                   required
                   value={editSubStageTitle}
                   onChange={(e) => setEditSubStageTitle(e.target.value)}
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
                 />
               </div>
 
@@ -2002,7 +2678,7 @@ export function WbsPhaseManager({
                   rows={2}
                   value={editSubStageDescription}
                   onChange={(e) => setEditSubStageDescription(e.target.value)}
-                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl p-3.5 text-xs transition-all shadow-2xs"
+                  className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl p-3.5 text-xs transition-all shadow-2xs"
                 />
               </div>
 
@@ -2013,7 +2689,7 @@ export function WbsPhaseManager({
                     type="date"
                     value={editSubStagePlannedDate}
                     onChange={(e) => setEditSubStagePlannedDate(e.target.value)}
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
+                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#047857] rounded-xl px-4 py-2.5 text-xs transition-all shadow-2xs"
                   />
                 </div>
 
@@ -2028,10 +2704,11 @@ export function WbsPhaseManager({
                       title="Sub-stage step execution updates will unlock once the project baseline is mutually agreed and locked."
                     />
                   ) : (
-                    <select
+                    <Select
                       value={editSubStageStatus}
                       onChange={(e) => setEditSubStageStatus(e.target.value)}
-                      className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-semibold transition-all shadow-2xs"
+                      className="w-full"
+                      triggerClassName="bg-[#f8fafc] border border-[#cbd5e1] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-2xs"
                     >
                       <option value="PENDING">PENDING</option>
                       <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -2039,14 +2716,21 @@ export function WbsPhaseManager({
                       {(userRole === "NODAL_OFFICER" || userRole === "ADMIN") && (
                         <option value="APPROVED">APPROVED</option>
                       )}
-                    </select>
+                    </Select>
                   )}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Cost / Value (₹)</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">Cost / Value (₹)</label>
+                    {editSubStageParentBudget > 0 && (
+                      <span className="text-[10px] font-bold text-slate-500">
+                        Phase: ₹{formatCurrencyAmount(editSubStageParentBudget)}
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min="0"
@@ -2054,12 +2738,38 @@ export function WbsPhaseManager({
                     value={editSubStageAmount}
                     onChange={(e) => setEditSubStageAmount(e.target.value)}
                     placeholder="e.g. 250000"
-                    className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-emerald-700 transition-all shadow-2xs"
+                    className={`w-full bg-[#f8fafc] focus:bg-white border rounded-xl px-4 py-2.5 text-xs font-mono font-bold transition-all shadow-2xs ${
+                      editSubStageAmount.trim() !== "" && (editSubStageParentBudget <= 0 || parseFloat(editSubStageAmount) > editSubStageMaxAllowableAmount)
+                        ? "border-rose-400 text-rose-700 focus:border-rose-600 bg-rose-50/20"
+                        : "border-[#cbd5e1] focus:border-[#047857] text-emerald-700"
+                    }`}
                   />
+                  {editSubStageParentBudget > 0 ? (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-500 font-medium">Max allowable for this sub-stage:</span>
+                        <span className="font-bold text-emerald-700 font-mono">₹{formatCurrencyAmount(editSubStageMaxAllowableAmount)}</span>
+                      </div>
+                      {editSubStageAmount.trim() !== "" && parseFloat(editSubStageAmount) > editSubStageMaxAllowableAmount && (
+                        <div className="p-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>Exceeds phase budget by ₹{formatCurrencyAmount(parseFloat(editSubStageAmount) - editSubStageMaxAllowableAmount)}!</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 p-1.5 bg-amber-50 border border-amber-200 rounded-lg text-[10px] font-bold text-amber-800 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3 shrink-0" />
+                      <span>Phase valuation is ₹0. Set phase valuation before adding cost.</span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Weightage (%)</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">Weightage (%)</label>
+                    <span className="text-[10px] font-bold text-slate-500">Max: 100%</span>
+                  </div>
                   <div className="relative">
                     <input
                       type="number"
@@ -2069,9 +2779,25 @@ export function WbsPhaseManager({
                       value={editSubStageWeightage}
                       onChange={(e) => setEditSubStageWeightage(e.target.value)}
                       placeholder="e.g. 15"
-                      className="w-full bg-[#f8fafc] focus:bg-white border border-[#cbd5e1] focus:border-[#533afd] rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-indigo-700 transition-all shadow-2xs"
+                      className={`w-full bg-[#f8fafc] focus:bg-white border rounded-xl px-4 py-2.5 text-xs font-mono font-bold transition-all shadow-2xs ${
+                        editSubStageWeightage.trim() !== "" && parseFloat(editSubStageWeightage) > editSubStageMaxAllowableWeightage
+                          ? "border-rose-400 text-rose-700 focus:border-rose-600 bg-rose-50/20"
+                          : "border-[#cbd5e1] focus:border-[#047857] text-emerald-800"
+                      }`}
                     />
                     <span className="absolute right-3.5 top-2.5 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                  </div>
+                  <div className="mt-1.5 space-y-1">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-500 font-medium">Max allowable weightage:</span>
+                      <span className="font-bold text-emerald-700 font-mono">{editSubStageMaxAllowableWeightage}%</span>
+                    </div>
+                    {editSubStageWeightage.trim() !== "" && parseFloat(editSubStageWeightage) > editSubStageMaxAllowableWeightage && (
+                      <div className="p-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        <span>Exceeds phase 100% weightage cap!</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2082,7 +2808,7 @@ export function WbsPhaseManager({
                     type="checkbox"
                     checked={editSubStageIsGate}
                     onChange={(e) => setEditSubStageIsGate(e.target.checked)}
-                    className="w-4 h-4 rounded text-[#533afd] focus:ring-[#533afd]"
+                    className="w-4 h-4 rounded text-[#047857] focus:ring-[#047857]"
                   />
                   <div>
                     <span className="font-bold text-xs text-slate-800 block">Mandatory Approval Gate Sub-Stage Step</span>
@@ -2108,22 +2834,35 @@ export function WbsPhaseManager({
                 <button
                   type="button"
                   onClick={() => setEditingSubStage(null)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+                  disabled={savingSubStageEdit}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingSubStageEdit}
-                  className="bg-[#533afd] hover:bg-[#432dd4] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98"
+                  className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-md active:scale-98 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {savingSubStageEdit ? "Saving..." : "Save Step Changes"}
+                  {savingSubStageEdit && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{savingSubStageEdit ? "Saving..." : "Save Step Changes"}</span>
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
       )}
+
+      {/* PHASE WORK TYPE MANAGEMENT MODAL */}
+      <PhaseTypeManagementModal
+        isOpen={showPhaseTypeModal}
+        onClose={() => setShowPhaseTypeModal(false)}
+        phaseTypes={phaseTypes}
+        currentSelectedValue={phaseType}
+        onSelectPhaseType={(val) => setPhaseType(val)}
+        onRefreshPhaseTypes={fetchPhaseTypes}
+      />
     </div>
   );
 }

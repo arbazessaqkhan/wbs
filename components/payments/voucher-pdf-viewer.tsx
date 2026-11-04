@@ -50,7 +50,7 @@ export function VoucherPdfViewer({ isOpen, onClose, payment }: VoucherPdfViewerP
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              className="bg-[#533afd] hover:bg-[#4434d4] text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+              className="bg-[#047857] hover:bg-[#065f46] text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
             >
               <Printer className="w-4 h-4" /> Print / Save PDF
             </button>
@@ -68,7 +68,7 @@ export function VoucherPdfViewer({ isOpen, onClose, payment }: VoucherPdfViewerP
           {/* Header */}
           <div className="text-center border-b-2 border-slate-800 pb-4 space-y-1">
             <div className="flex items-center justify-center gap-2">
-              <Building2 className="w-6 h-6 text-[#533afd]" />
+              <Building2 className="w-6 h-6 text-[#047857]" />
               <h1 className="text-lg font-black text-[#0d253d] tracking-wide uppercase">
                 JAMMU & KASHMIR STATE POWER DEVELOPMENT CORPORATION (JKSPDC)
               </h1>
@@ -97,7 +97,7 @@ export function VoucherPdfViewer({ isOpen, onClose, payment }: VoucherPdfViewerP
             </div>
             <div>
               <span className="text-[10px] uppercase text-slate-500 font-bold block">Bank Transaction UTR Ref:</span>
-              <strong className="text-[#533afd] font-bold">{payment.bankTxnRef || "JKB-UTR-98127391"}</strong>
+              <strong className="text-[#047857] font-bold">{payment.bankTxnRef || "JKB-UTR-98127391"}</strong>
             </div>
           </div>
 
@@ -125,9 +125,9 @@ export function VoucherPdfViewer({ isOpen, onClose, payment }: VoucherPdfViewerP
                   <td className="p-2.5 border-r border-slate-300 text-slate-600">
                     + Goods & Services Tax (GST @ {gstRate}%)
                   </td>
-                  <td className="p-2.5 text-right font-semibold text-indigo-700">+ ₹{gstAmt.toLocaleString("en-IN")}</td>
+                  <td className="p-2.5 text-right font-semibold text-emerald-800">+ ₹{gstAmt.toLocaleString("en-IN")}</td>
                 </tr>
-                <tr className="bg-indigo-50/50 font-bold border-t border-b border-slate-300 text-indigo-900">
+                <tr className="bg-emerald-50/50 font-bold border-t border-b border-slate-300 text-emerald-950">
                   <td className="p-2.5 border-r border-slate-300 uppercase">Gross Claim Total (A + GST)</td>
                   <td className="p-2.5 text-right font-extrabold text-sm">₹{totalClaim.toLocaleString("en-IN")}</td>
                 </tr>
@@ -217,7 +217,7 @@ export function VoucherPdfViewer({ isOpen, onClose, payment }: VoucherPdfViewerP
             </div>
 
             <div className="space-y-1">
-              <div className="h-8 font-serif italic text-slate-[#533afd] font-bold">{payment.financeAuditedBy || "Finance Officer"}</div>
+              <div className="h-8 font-serif italic text-slate-[#047857] font-bold">{payment.financeAuditedBy || "Finance Officer"}</div>
               <div className="border-t border-slate-800 pt-1 font-bold text-[#0d253d]">Senior Finance Officer</div>
               <div className="text-[10px] text-slate-500">JKSPDC Accounts Wing</div>
             </div>

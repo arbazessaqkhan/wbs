@@ -68,10 +68,10 @@ export function FinancialAnalyticsSummary({ projects }: FinancialAnalyticsSummar
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 font-sans">
-      <div className="bg-white border border-[#e3e8ee] p-4.5 rounded-2xl shadow-xs hover:border-[#533afd] transition-all">
+      <div className="bg-white border border-[#e3e8ee] p-4.5 rounded-2xl shadow-xs hover:border-[#047857] transition-all">
         <div className="flex items-center justify-between text-[#64748d]">
           <span className="text-[10px] uppercase font-bold tracking-wider">Total Portfolio Value</span>
-          <Building2 className="w-4 h-4 text-[#533afd]" />
+          <Building2 className="w-4 h-4 text-[#047857]" />
         </div>
         <p className="text-lg font-extrabold font-mono text-[#0d253d] mt-1.5">
           ₹{totalPortfolioValue.toLocaleString("en-IN")}
@@ -79,15 +79,15 @@ export function FinancialAnalyticsSummary({ projects }: FinancialAnalyticsSummar
         <span className="text-[10px] text-[#64748d] block mt-0.5">Across {projects.length} Contracts</span>
       </div>
 
-      <div className="bg-white border border-[#e3e8ee] p-4.5 rounded-2xl shadow-xs hover:border-indigo-500 transition-all">
+      <div className="bg-white border border-[#e3e8ee] p-4.5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
         <div className="flex items-center justify-between text-[#64748d]">
           <span className="text-[10px] uppercase font-bold tracking-wider">Milestones Allocated</span>
-          <PieChart className="w-4 h-4 text-indigo-600" />
+          <PieChart className="w-4 h-4 text-emerald-700" />
         </div>
-        <p className="text-lg font-extrabold font-mono text-indigo-700 mt-1.5">
+        <p className="text-lg font-extrabold font-mono text-[#0d253d] mt-1.5">
           ₹{totalMilestoneAllocated.toLocaleString("en-IN")}
         </p>
-        <span className="text-[10px] text-indigo-600 block mt-0.5">{allMilestones.length} Active Milestones</span>
+        <span className="text-[10px] text-emerald-700 font-medium block mt-0.5">{allMilestones.length} Active Milestones</span>
       </div>
 
       <div className="bg-white border border-[#e3e8ee] p-4.5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all">

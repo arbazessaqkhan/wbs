@@ -56,6 +56,13 @@ export interface ProjectDTO {
   workType?: string;
   createdAt: Date | string;
   updatedAt: Date | string;
+  company?: CompanyDTO | null;
+  consortiumCompanies?: Array<{
+    id: string;
+    role: string;
+    sharePercentage?: number | null;
+    company: CompanyDTO;
+  }>;
   pertNodes?: PertNodeDTO[];
   phases?: PhaseDTO[];
   delayAnalytics?: any[];
@@ -63,6 +70,24 @@ export interface ProjectDTO {
   bankGuarantees?: BankGuaranteeDTO[];
   documents?: DocumentDTO[];
   communications?: CommunicationDTO[];
+  assignedUsers?: Array<{
+    id: string;
+    role: string;
+    discipline?: string | null;
+    responsibility?: string | null;
+    isActive?: boolean;
+    assignedAt?: Date | string;
+    userId?: string;
+    user: {
+      id: string;
+      name: string;
+      email: string;
+      role: string;
+      designation?: string | null;
+      department?: string | null;
+      phone?: string | null;
+    };
+  }>;
   _count?: {
     phases: number;
     payments: number;
@@ -97,6 +122,14 @@ export interface PhaseDTO {
   customLdPercentage?: number | null;
   ldCalculationBasis?: string | null;
   phaseValue?: number | null;
+  createdById?: string | null;
+  createdByName?: string | null;
+  createdByRole?: string | null;
+  updatedById?: string | null;
+  updatedByName?: string | null;
+  updatedByRole?: string | null;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
   milestones?: MilestoneDTO[];
   documents?: DocumentDTO[];
   delayAnalytics?: DelayAnalyticsDTO[];
@@ -117,6 +150,14 @@ export interface MilestoneDTO {
   verifiedBySiteEng: boolean;
   siteEngRemarks?: string | null;
   siteEngVerifiedAt?: Date | string | null;
+  createdById?: string | null;
+  createdByName?: string | null;
+  createdByRole?: string | null;
+  updatedById?: string | null;
+  updatedByName?: string | null;
+  updatedByRole?: string | null;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
   phase?: PhaseDTO;
   payments?: PaymentDTO[];
 }
@@ -277,3 +318,43 @@ export interface PertNodeDTO {
   pathOverride?: string | null;
   predecessors: string;
 }
+
+export interface CompanyDTO {
+  id: string;
+  name: string;
+  code: string;
+  regNumber?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  status: string;
+  isArchived: boolean;
+  archivedAt?: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export type ArchiveEntityType = "PROJECT" | "EMPLOYEE" | "COMPANY" | "USER";
+
+export interface ArchivedItemDTO {
+  id: string;
+  entityType: ArchiveEntityType;
+  title: string;
+  subtitle?: string | null;
+  identifier: string;
+  originalStatus?: string | null;
+  departmentOrRole?: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  metadata?: Record<string, unknown>;
+  dependencySummary: {
+    projectsCount: number;
+    usersCount: number;
+    documentsCount: number;
+    paymentsCount: number;
+    communicationsCount: number;
+    isDeletable: boolean;
+    blockReason?: string;
+  };
+}
+

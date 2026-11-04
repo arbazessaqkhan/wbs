@@ -57,15 +57,15 @@ export function SiteEngineerDashboard({ projects }: SiteEngineerDashboardProps) 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <span className="bg-[#533afd]/10 text-[#533afd] text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-[#533afd]/20">
-              Field Operations Portal
+            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
+              Field Operations
             </span>
             <span className="text-xs text-[#64748d]">Site Engineer & Quality Inspector Workspace</span>
           </div>
-          <h1 className="text-xl font-bold text-[#0d253d] mt-1">
-            Site Engineer Field Inspection & Verification Portal
+          <h1 className="text-xl font-light text-[#0d253d] mt-1.5">
+            JKSPDC Site Engineer <span className="font-semibold text-emerald-700">Field Inspection & Verification Portal</span>
           </h1>
-          <p className="text-xs text-[#64748d] mt-0.5">
+          <p className="text-xs text-[#64748d] mt-1 max-w-2xl">
             Physical on-site sub-stage verification, quality inspection logging, and Hydro-Electric Early Warning System (EWS) safety compliance
           </p>
         </div>
@@ -73,46 +73,46 @@ export function SiteEngineerDashboard({ projects }: SiteEngineerDashboardProps) 
 
       {/* Field Operations KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-[#533afd] transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Site Projects Monitored</span>
-            <HardHat className="w-4 h-4 text-[#533afd]" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Site Projects Monitored</span>
+            <HardHat className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-[#0d253d] mt-2">{projects.length}</p>
-          <span className="text-[10px] text-[#64748d] block mt-1">Active Site Locations</span>
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{projects.length}</p>
+          <span className="text-[11px] text-[#64748d] block mt-1">Active Site Locations</span>
         </div>
 
         <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Pending Field Verifications</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Pending Field Verifications</span>
             <Clock className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-amber-600 mt-2">{pendingVerifications.length}</p>
-          <span className="text-[10px] text-amber-700 font-semibold block mt-1">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{pendingVerifications.length}</p>
+          <span className="text-[11px] text-amber-700 font-medium block mt-1">
             Sub-stages Awaiting On-Site Check
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">Verified Sub-Stages</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Verified Sub-Stages</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-emerald-600 mt-2">
-            {verifiedMilestonesCount} / {totalMilestonesCount}
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
+            {verifiedMilestonesCount} <span className="text-sm font-normal text-[#64748d]">/ {totalMilestonesCount}</span>
           </p>
-          <span className="text-[10px] text-emerald-700 font-semibold block mt-1">
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             {totalMilestonesCount > 0 ? Math.round((verifiedMilestonesCount / totalMilestonesCount) * 100) : 0}% Field Verification Rate
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-blue-500 transition-all">
-          <div className="flex items-center justify-between text-[#64748d]">
-            <span className="text-[10px] uppercase font-bold tracking-wider">HEP EWS Active Sites</span>
-            <MapPin className="w-4 h-4 text-[#ea2261]" />
+        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">HEP EWS Active Sites</span>
+            <MapPin className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-extrabold font-mono text-blue-700 mt-2">{ewsProjects.length}</p>
-          <span className="text-[10px] text-blue-700 font-semibold block mt-1">
+          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{ewsProjects.length}</p>
+          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             Safety & Warning Checklists Tracked
           </span>
         </div>
@@ -145,7 +145,7 @@ export function SiteEngineerDashboard({ projects }: SiteEngineerDashboardProps) 
               <div key={`site-verify-${item.id}-${itemIdx}`} className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50 p-2 rounded-xl transition-all">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold bg-[#1c1e54] text-white px-2 py-0.5 rounded font-mono">
+                    <span className="text-[10px] font-bold bg-[#06281e] text-white px-2 py-0.5 rounded font-mono">
                       Phase #{item.phaseSequence}
                     </span>
                     <h3 className="text-xs font-bold text-[#0d253d]">{item.title}</h3>
@@ -160,7 +160,7 @@ export function SiteEngineerDashboard({ projects }: SiteEngineerDashboardProps) 
 
                 <Link
                   href={`/projects/${item.projectId}`}
-                  className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-1.5 shadow-2xs shrink-0 self-start md:self-auto"
+                  className="bg-[#047857] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#065f46] transition-all flex items-center gap-1.5 shadow-2xs shrink-0 self-start md:self-auto"
                 >
                   <HardHat className="w-3.5 h-3.5" /> Inspect & Sign-off on Site <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
@@ -194,7 +194,7 @@ export function SiteEngineerDashboard({ projects }: SiteEngineerDashboardProps) 
                     {proj.code}
                   </span>
                 </div>
-                <span className="text-[10px] bg-indigo-50 text-[#533afd] px-2.5 py-0.5 rounded-full font-bold border border-indigo-200">
+                <span className="text-[10px] bg-emerald-50 text-emerald-800 px-2.5 py-0.5 rounded-full font-bold border border-emerald-200">
                   EWS Field Monitoring Active
                 </span>
               </div>
@@ -234,7 +234,7 @@ export function SiteEngineerDashboard({ projects }: SiteEngineerDashboardProps) 
               <div className="flex justify-end">
                 <Link
                   href={`/projects/${proj.id}`}
-                  className="bg-[#533afd] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#4434d4] transition-all flex items-center gap-1.5 shadow-2xs"
+                  className="bg-[#047857] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#065f46] transition-all flex items-center gap-1.5 shadow-2xs"
                 >
                   <HardHat className="w-3.5 h-3.5" /> Perform Site Inspection & Verification
                 </Link>

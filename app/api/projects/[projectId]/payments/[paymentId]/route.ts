@@ -56,6 +56,44 @@ export async function PATCH(
       data: updateData,
     });
 
+    const billNo = payment.raBillNumber || "RA Bill";
+    const amtStr = `₹${(payment.releasedAmount || payment.netDisbursableAmount || payment.amount || 0).toLocaleString("en-IN")}`;
+
+    // Communication audit record: payment status change / release / rejection / audit
+    try {
+      if (body.status === "RELEASED") {
+        await db.communication.create({
+          data: {
+            projectId: payment.projectId,
+            senderId: user.id,
+            recipientRole: "CONTRACTOR",
+            subject: `[Payment Released] Disbursement of ${amtStr} (${billNo})`,
+            message: `Disbursement of ${amtStr} (${billNo}) released by ${user.name || user.role} (${user.role}). Voucher No: ${payment.voucherNumber || "Generated"}, Bank Txn Ref: ${payment.bankTxnRef || "Disbursed"}.`,
+          },
+        });
+      } else if (body.status === "REJECTED") {
+        await db.communication.create({
+          data: {
+            projectId: payment.projectId,
+            senderId: user.id,
+            recipientRole: "CONTRACTOR",
+            subject: `[Payment Rejected] Claim (${billNo}) Disapproved`,
+            message: `Payment claim (${billNo}) was rejected during audit by ${user.name || user.role} (${user.role}). Reason: ${payment.pendingReason || "Documentation / verification incomplete"}.`,
+          },
+        });
+      } else if (body.financeAudited) {
+        await db.communication.create({
+          data: {
+            projectId: payment.projectId,
+            senderId: user.id,
+            recipientRole: "CONTRACTOR",
+            subject: `[Finance Audit] RA Bill (${billNo}) Audited & Cleared`,
+            message: `Financial audit completed for claim (${billNo}) by ${user.name || user.role} (${user.role}). Statutory deductions verified and net payable ₹${(payment.netDisbursableAmount || 0).toLocaleString("en-IN")} cleared.`,
+          },
+        });
+      }
+    } catch (_) {}
+
     // Notifications: payment status change / release / rejection / audit
     try {
       const projTitle = (await db.project.findUnique({ where: { id: payment.projectId }, select: { title: true } }))?.title || payment.projectId;

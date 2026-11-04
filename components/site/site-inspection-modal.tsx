@@ -13,12 +13,15 @@ import {
   Loader2,
   Layers,
   CheckSquare,
+  ShieldAlert,
 } from "lucide-react";
+import { Select } from "@/components/ui/select";
 
 interface SiteInspectionModalProps {
   projectId: string;
   phases?: PhaseDTO[];
   milestones?: MilestoneDTO[];
+  isBaselineLocked?: boolean;
   onSuccess?: () => void;
 }
 
@@ -26,6 +29,7 @@ export function SiteInspectionModal({
   projectId,
   phases = [],
   milestones = [],
+  isBaselineLocked = false,
   onSuccess,
 }: SiteInspectionModalProps) {
   // Compute initial target
@@ -94,6 +98,10 @@ export function SiteInspectionModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isBaselineLocked) {
+      setError("Project baseline schedule must be agreed and locked before logging site inspections.");
+      return;
+    }
     if (!selectedTargetKey) {
       setError("Please select a target phase or milestone to verify.");
       return;
@@ -196,16 +204,31 @@ export function SiteInspectionModal({
         </div>
       </div>
 
+      {!isBaselineLocked && (
+        <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-start gap-3 shadow-2xs">
+          <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h4 className="font-bold text-amber-950">🔒 Baseline Schedule Pending Agreement & Lock</h4>
+            <p className="text-amber-800 leading-relaxed">
+              Site verification inspections are disabled because the project baseline schedule has not yet been mutually agreed and locked. Ground checks can be recorded once the baseline schedule is finalized and locked.
+            </p>
+          </div>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-4">
+        <fieldset disabled={submitting || !isBaselineLocked} className="space-y-4 border-0 p-0 m-0 min-w-0">
         {/* Target Phase & Milestone Selector */}
         <div>
           <label className="block text-xs font-bold text-[#0d253d] mb-1.5">
             Select Target Phase or Milestone Step
           </label>
-          <select
+          <Select
             value={selectedTargetKey}
             onChange={(e) => setSelectedTargetKey(e.target.value)}
-            className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-medium focus:outline-none focus:border-[#533afd]"
+            className="w-full"
+            triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-medium"
+            dropdownClassName="max-h-80"
           >
             {phases.length > 0 ? (
               phases.map((p) => {
@@ -247,7 +270,7 @@ export function SiteInspectionModal({
             ) : (
               <option value="">No phases or milestones available</option>
             )}
-          </select>
+          </Select>
         </div>
 
         {/* Verification Radio Status */}
@@ -288,7 +311,7 @@ export function SiteInspectionModal({
             value={remarks}
             onChange={(e) => setRemarks(e.target.value)}
             placeholder="Verified physical ground execution, tested alarm hooters/water markings, attached geotagged site inspection photos..."
-            className="w-full bg-[#f6f9fc] border border-[#a8c3de] focus:border-[#533afd] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none"
+            className="w-full bg-[#f6f9fc] border border-[#a8c3de] focus:border-[#047857] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] focus:outline-none"
           />
         </div>
 
@@ -296,7 +319,7 @@ export function SiteInspectionModal({
         <div className="space-y-2 pt-2 border-t border-[#e3e8ee]">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider flex items-center gap-1.5">
-              <UploadCloud className="w-4 h-4 text-[#533afd]" />
+              <UploadCloud className="w-4 h-4 text-[#047857]" />
               Attach Site Photos & Evidence Documents (Bulk Upload)
             </label>
             <span className="text-[10px] text-[#64748d]">
@@ -309,9 +332,9 @@ export function SiteInspectionModal({
             onDrop={handleDrop}
             onDragOver={(e) => e.preventDefault()}
             onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-[#a8c3de] hover:border-[#533afd] rounded-xl p-4 bg-[#f6f9fc] hover:bg-[#533afd]/5 transition-all text-center cursor-pointer flex flex-col items-center justify-center gap-1.5"
+            className="border-2 border-dashed border-[#a8c3de] hover:border-[#047857] rounded-xl p-4 bg-[#f6f9fc] hover:bg-[#047857]/5 transition-all text-center cursor-pointer flex flex-col items-center justify-center gap-1.5"
           >
-            <UploadCloud className="w-6 h-6 text-[#533afd]" />
+            <UploadCloud className="w-6 h-6 text-[#047857]" />
             <p className="text-xs font-semibold text-[#0d253d]">
               Drag & Drop site inspection photos or evidence documents here, or click to browse
             </p>
@@ -349,7 +372,7 @@ export function SiteInspectionModal({
                           className="w-9 h-9 rounded-lg object-cover border border-[#e3e8ee] shrink-0"
                         />
                       ) : (
-                        <div className="w-9 h-9 rounded-lg bg-[#533afd]/10 text-[#533afd] flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-lg bg-[#047857]/10 text-[#047857] flex items-center justify-center shrink-0">
                           <FileText className="w-4 h-4" />
                         </div>
                       )}
@@ -396,8 +419,9 @@ export function SiteInspectionModal({
 
           <button
             type="submit"
-            disabled={submitting}
-            className="bg-[#1c1e54] text-white hover:bg-[#0d253d] text-xs font-bold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            disabled={submitting || !isBaselineLocked}
+            title={!isBaselineLocked ? "Baseline schedule must be agreed and locked before logging site inspections" : undefined}
+            className="bg-[#06281e] text-white hover:bg-[#0d253d] text-xs font-bold px-6 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {submitting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -411,6 +435,7 @@ export function SiteInspectionModal({
               : "Log Physical Verification Check"}
           </button>
         </div>
+        </fieldset>
       </form>
     </div>
   );

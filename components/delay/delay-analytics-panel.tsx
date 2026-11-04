@@ -23,6 +23,7 @@ import {
   History,
   Calendar,
 } from "lucide-react";
+import { Select } from "@/components/ui/select";
 
 interface DelayAnalyticsPanelProps {
   projectId: string;
@@ -488,42 +489,42 @@ export function DelayAnalyticsPanel({
   return (
     <div className="bg-white border border-[#e3e8ee] rounded-2xl shadow-xs overflow-hidden font-sans">
       {/* HEADER BAR WITH KEY METRICS */}
-      <div className="p-6 border-b border-[#e3e8ee] bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white">
+      <div className="p-6 border-b border-[#e3e8ee] bg-white">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-[10px] uppercase font-mono font-bold tracking-widest bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 px-2 py-0.5 rounded">
+              <span className="text-[10px] uppercase font-mono font-bold tracking-widest bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full">
                 Official Contract Administration
               </span>
-              <span className="text-[10px] uppercase font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded">
+              <span className="text-[10px] uppercase font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full">
                 10% Max LD Ceiling
               </span>
             </div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-indigo-400" />
+            <h3 className="text-base font-bold text-[#0d253d] flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-emerald-700" />
               Liquidated Damages (LD) & Time Extension (EOT) Management
             </h3>
-            <p className="text-xs text-slate-300 mt-0.5">
+            <p className="text-xs text-[#5a6b82] mt-0.5">
               Execute formal Time Extension orders with contractual weekly LD rates or impose Instant Flat penalties.
             </p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0 flex-wrap">
-            <div className="bg-white/10 backdrop-blur-xs border border-white/10 px-3.5 py-2 rounded-xl text-right">
-              <span className="text-[9px] uppercase font-mono text-slate-300 block font-bold">Total LOA Contract</span>
-              <span className="text-sm font-extrabold font-mono text-white">
+            <div className="bg-[#f8fafc] border border-[#e3e8ee] px-3.5 py-2 rounded-xl text-right">
+              <span className="text-[9px] uppercase font-mono text-[#5a6b82] block font-bold">Total LOA Contract</span>
+              <span className="text-sm font-extrabold font-mono text-[#0d253d]">
                 ₹{contractValue.toLocaleString("en-IN")}
               </span>
             </div>
-            <div className="bg-rose-500/20 backdrop-blur-xs border border-rose-500/30 px-3.5 py-2 rounded-xl text-right">
-              <span className="text-[9px] uppercase font-mono text-rose-200 block font-bold">Total Imposed LD</span>
-              <span className="text-sm font-extrabold font-mono text-rose-300">
+            <div className="bg-rose-50 border border-rose-200 px-3.5 py-2 rounded-xl text-right">
+              <span className="text-[9px] uppercase font-mono text-rose-700 block font-bold">Total Imposed LD</span>
+              <span className="text-sm font-extrabold font-mono text-rose-700">
                 ₹{totalLdImposed.toLocaleString("en-IN")}
               </span>
             </div>
-            <div className="bg-emerald-500/20 backdrop-blur-xs border border-emerald-500/30 px-3.5 py-2 rounded-xl text-right">
-              <span className="text-[9px] uppercase font-mono text-emerald-200 block font-bold">EOT Buffer</span>
-              <span className="text-sm font-extrabold font-mono text-emerald-300">
+            <div className="bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl text-right">
+              <span className="text-[9px] uppercase font-mono text-emerald-800 block font-bold">EOT Buffer</span>
+              <span className="text-sm font-extrabold font-mono text-emerald-800">
                 +{totalEotDaysGranted} Days
               </span>
             </div>
@@ -531,7 +532,7 @@ export function DelayAnalyticsPanel({
         </div>
 
         {/* MODULAR TAB NAVIGATION */}
-        <div className="flex items-center gap-2 mt-6 border-t border-white/10 pt-4 overflow-x-auto">
+        <div className="flex items-center gap-2 mt-6 border-t border-[#e3e8ee] pt-4 overflow-x-auto">
           {isNodalOrAdmin && (
             <>
               <button
@@ -542,11 +543,11 @@ export function DelayAnalyticsPanel({
                 }}
                 className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
                   activeTab === "EOT_SCHEDULE"
-                    ? "bg-white text-slate-900 shadow-md"
-                    : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+                    ? "bg-emerald-700 text-white shadow-xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
-                <Clock className="w-4 h-4 text-indigo-600" />
+                <Clock className="w-4 h-4 text-emerald-100" />
                 <span>1. Time Extension & Schedule Delay (EOT)</span>
               </button>
 
@@ -558,8 +559,8 @@ export function DelayAnalyticsPanel({
                 }}
                 className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
                   activeTab === "INSTANT_FLAT_LD"
-                    ? "bg-rose-600 text-white shadow-md ring-2 ring-rose-400"
-                    : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+                    ? "bg-rose-700 text-white shadow-xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
                 <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
@@ -576,11 +577,11 @@ export function DelayAnalyticsPanel({
             }}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === "AUDIT_LOGS"
-                ? "bg-white text-slate-900 shadow-md"
-                : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+                ? "bg-emerald-700 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
-            <History className="w-4 h-4 text-slate-600" />
+            <History className="w-4 h-4 text-emerald-100" />
             <span>
               {isNodalOrAdmin ? "3. Order Audit Logs & Disputes" : "Contractual Orders & Clarifications"} ({auditRecords.length})
             </span>
@@ -600,7 +601,8 @@ export function DelayAnalyticsPanel({
       {/* TAB 1: TIME EXTENSION (EOT) & SCHEDULE DELAY ORDERS */}
       {/* ========================================================================= */}
       {activeTab === "EOT_SCHEDULE" && isNodalOrAdmin && (
-        <form onSubmit={handleEotSubmit} className="p-6 space-y-6">
+        <form onSubmit={handleEotSubmit} className="p-6">
+          <fieldset disabled={loading} className="space-y-6 border-0 p-0 m-0 min-w-0">
           {/* STEP 1: EOT CLASSIFICATION */}
           <div className="space-y-2.5">
             <label className="text-xs font-bold text-[#0d253d] uppercase tracking-wider block">
@@ -705,7 +707,7 @@ export function DelayAnalyticsPanel({
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Target Scope / WBS Phase</label>
-                <select
+                <Select
                   value={scope === "ENTIRE_PROJECT" ? "ENTIRE_PROJECT" : selectedPhaseId}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -716,7 +718,9 @@ export function DelayAnalyticsPanel({
                       setSelectedPhaseId(val);
                     }
                   }}
-                  className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2.5 text-xs font-bold text-[#0d253d] focus:outline-none focus:border-[#533afd] shadow-2xs"
+                  className="w-full"
+                  triggerClassName="bg-white border border-[#a8c3de] rounded-lg px-3 py-2.5 text-xs font-bold text-[#0d253d] shadow-2xs"
+                  dropdownClassName="max-h-72"
                 >
                   <option value="ENTIRE_PROJECT">
                     🌐 Entire Project Scope (Base Contract LOA: ₹{contractValue.toLocaleString("en-IN")})
@@ -732,7 +736,7 @@ export function DelayAnalyticsPanel({
                       </option>
                     );
                   })}
-                </select>
+                </Select>
               </div>
 
               {scope === "SPECIFIC_PHASE" && (
@@ -746,7 +750,7 @@ export function DelayAnalyticsPanel({
                       value={phaseTitle}
                       onChange={(e) => setPhaseTitle(e.target.value)}
                       placeholder="e.g. Conduct of CEC"
-                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold focus:outline-none focus:border-[#533afd]"
+                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs text-[#0d253d] font-semibold focus:outline-none focus:border-[#047857]"
                     />
                   </div>
                   <div>
@@ -760,7 +764,7 @@ export function DelayAnalyticsPanel({
                         value={phaseValue}
                         onChange={(e) => setPhaseValue(e.target.value)}
                         placeholder="e.g. 500000"
-                        className="w-full bg-white border border-[#a8c3de] rounded-lg pl-6 pr-3 py-1.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#533afd]"
+                        className="w-full bg-white border border-[#a8c3de] rounded-lg pl-6 pr-3 py-1.5 text-xs text-[#0d253d] font-mono font-bold focus:outline-none focus:border-[#047857]"
                       />
                     </div>
                   </div>
@@ -802,7 +806,7 @@ export function DelayAnalyticsPanel({
           {/* STEP 3: EOT PARAMETERS & DYNAMIC LIVE BREAKDOWN */}
           <div className="p-5 bg-gradient-to-br from-[#f8fafc] to-indigo-50/40 border border-[#e3e8ee] rounded-2xl space-y-4">
             <h4 className="text-xs font-bold text-[#0d253d] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#533afd]" />
+              <Sparkles className="w-4 h-4 text-[#047857]" />
               3. Extension Parameters & Real-Time Financial Impact
             </h4>
 
@@ -820,7 +824,7 @@ export function DelayAnalyticsPanel({
                     placeholder="e.g. 15"
                     value={extensionDays}
                     onChange={(e) => setExtensionDays(e.target.value)}
-                    className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-mono font-extrabold text-emerald-700 pr-12 focus:border-[#533afd]"
+                    className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-mono font-extrabold text-emerald-700 pr-12 focus:border-[#047857]"
                   />
                   <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">Days</span>
                 </div>
@@ -844,7 +848,7 @@ export function DelayAnalyticsPanel({
                       placeholder="e.g. 0.5"
                       value={ldPercentage}
                       onChange={(e) => setLdPercentage(e.target.value)}
-                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-mono font-extrabold text-rose-700 pr-12 focus:border-[#533afd]"
+                      className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-mono font-extrabold text-rose-700 pr-12 focus:border-[#047857]"
                     />
                     <span className="absolute right-3 top-2 text-xs font-bold text-[#64748d]">%</span>
                   </div>
@@ -865,10 +869,11 @@ export function DelayAnalyticsPanel({
               {scope === "SPECIFIC_PHASE" && orderCategory === "JKSPDC_WITH_LD" && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">LD Calculation Basis</label>
-                  <select
+                  <Select
                     value={ldCalculationBasis}
                     onChange={(e: any) => setLdCalculationBasis(e.target.value)}
-                    className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-semibold text-[#0d253d]"
+                    className="w-full"
+                    triggerClassName="bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-semibold text-[#0d253d]"
                   >
                     <option value="PHASE_VALUE">
                       Phase Valuation (₹{effectivePhaseVal > 0 ? effectivePhaseVal.toLocaleString("en-IN") : "0"})
@@ -876,7 +881,7 @@ export function DelayAnalyticsPanel({
                     <option value="TOTAL_CONTRACT_VALUE">
                       Total Project LOA (₹{contractValue.toLocaleString("en-IN")})
                     </option>
-                  </select>
+                  </Select>
                 </div>
               )}
             </div>
@@ -942,7 +947,7 @@ export function DelayAnalyticsPanel({
                 value={eotReason}
                 onChange={(e) => setEotReason(e.target.value)}
                 placeholder="State the official justification (e.g. Flash flood on site, departmental site handover delay, Clause 44.1)..."
-                className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d] focus:border-[#533afd]"
+                className="w-full bg-white border border-[#a8c3de] rounded-lg p-2.5 text-xs text-[#0d253d] focus:border-[#047857]"
               />
             </div>
           </div>
@@ -950,7 +955,7 @@ export function DelayAnalyticsPanel({
           <button
             type="submit"
             disabled={loading}
-            className="w-full text-white text-xs font-bold py-3 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md bg-[#533afd] hover:bg-[#4434d4] disabled:opacity-50"
+            className="w-full text-white text-xs font-bold py-3 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md bg-[#047857] hover:bg-[#065f46] disabled:opacity-50"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
             <span>
@@ -959,6 +964,7 @@ export function DelayAnalyticsPanel({
                 : "Issue Formal Order: Grant Time Extension (0 LD Penalty)"}
             </span>
           </button>
+          </fieldset>
         </form>
       )}
 
@@ -966,7 +972,8 @@ export function DelayAnalyticsPanel({
       {/* TAB 2: INSTANT FLAT LD PENALTY (DEDICATED SEPARATE MODULE) */}
       {/* ========================================================================= */}
       {activeTab === "INSTANT_FLAT_LD" && isNodalOrAdmin && (
-        <form onSubmit={handleInstantFlatLdSubmit} className="p-6 space-y-6">
+        <form onSubmit={handleInstantFlatLdSubmit} className="p-6">
+          <fieldset disabled={loading} className="space-y-6 border-0 p-0 m-0 min-w-0">
           <div className="p-4 bg-rose-50/80 border border-rose-200 rounded-xl flex items-start gap-3">
             <Zap className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
@@ -1007,7 +1014,7 @@ export function DelayAnalyticsPanel({
                 <label className="block text-xs font-bold text-slate-800 mb-1">
                   Penalty Target & Scope
                 </label>
-                <select
+                <Select
                   value={flatLdScope === "ENTIRE_PROJECT" ? "ENTIRE_PROJECT" : flatLdPhaseId}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -1018,7 +1025,9 @@ export function DelayAnalyticsPanel({
                       setFlatLdPhaseId(val);
                     }
                   }}
-                  className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-[#0d253d] focus:outline-none focus:border-rose-500 shadow-2xs"
+                  className="w-full"
+                  triggerClassName="bg-white border border-[#a8c3de] rounded-lg px-3 py-2 text-xs font-bold text-[#0d253d] shadow-2xs"
+                  dropdownClassName="max-h-72"
                 >
                   <option value="ENTIRE_PROJECT">
                     🌐 Entire Project (General Project Account Recovery)
@@ -1034,7 +1043,7 @@ export function DelayAnalyticsPanel({
                       </option>
                     );
                   })}
-                </select>
+                </Select>
 
                 {/* IMMEDIATE TRIGGER NOTICE */}
                 <div className={`mt-2 flex items-start gap-2 px-3 py-2 rounded-xl border text-[11px] font-semibold leading-relaxed ${
@@ -1139,6 +1148,7 @@ export function DelayAnalyticsPanel({
               </button>
             </div>
           </div>
+          </fieldset>
         </form>
       )}
 
@@ -1150,7 +1160,8 @@ export function DelayAnalyticsPanel({
           {/* CONTRACTOR REQUEST CHANNEL (IF LOGGED IN AS CONTRACTOR) */}
           {isContractor && (
             <div className="space-y-6">
-              <form onSubmit={handleContractorEotSubmit} className="p-5 bg-blue-50/60 border border-blue-200 rounded-2xl space-y-4">
+              <form onSubmit={handleContractorEotSubmit} className="p-5 bg-blue-50/60 border border-blue-200 rounded-2xl">
+                <fieldset disabled={loading} className="space-y-4 border-0 p-0 m-0 min-w-0">
                 <div className="flex items-center justify-between border-b border-blue-200 pb-3">
                   <h4 className="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
                     <Clock className="w-4 h-4 text-blue-600" />
@@ -1175,15 +1186,16 @@ export function DelayAnalyticsPanel({
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Delay Category</label>
-                    <select
+                    <Select
                       value={contractorCategory}
                       onChange={(e: any) => setContractorCategory(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800"
+                      className="w-full"
+                      triggerClassName="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800"
                     >
                       <option value="FORCE_MAJEURE">Natural Disaster / Unseasonal Weather (Force Majeure)</option>
                       <option value="JKSPDC_DELAY">Departmental Site Handover / Clearances / Drawing Delay</option>
                       <option value="UNFORESEEN_SITE">Unforeseen Geological / Physical Site Obstacle</option>
-                    </select>
+                    </Select>
                   </div>
                 </div>
 
@@ -1213,11 +1225,12 @@ export function DelayAnalyticsPanel({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2.5 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2.5 rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
                   Submit Formal Time Extension Request
                 </button>
+                </fieldset>
               </form>
             </div>
           )}
@@ -1226,7 +1239,7 @@ export function DelayAnalyticsPanel({
           <div className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
               <h4 className="text-xs font-bold text-[#0d253d] uppercase tracking-wider flex items-center gap-2">
-                <History className="w-4 h-4 text-[#533afd]" />
+                <History className="w-4 h-4 text-[#047857]" />
                 Official Order History & Contractual Audit Trail ({filteredAuditRecords.length})
               </h4>
 
@@ -1397,25 +1410,29 @@ export function DelayAnalyticsPanel({
                                     <div className="space-y-2 text-left bg-amber-50 p-2.5 rounded-lg border border-amber-200">
                                       <textarea
                                         rows={2}
+                                        disabled={loading}
                                         value={disputeExplanation}
                                         onChange={(e) => setDisputeExplanation(e.target.value)}
                                         placeholder="Enter contractor justification..."
-                                        className="w-full bg-white border border-amber-300 rounded p-1.5 text-xs"
+                                        className="w-full bg-white border border-amber-300 rounded p-1.5 text-xs disabled:opacity-60 disabled:cursor-not-allowed"
                                       />
                                       <div className="flex items-center gap-1.5 justify-end">
                                         <button
                                           type="button"
+                                          disabled={loading}
                                           onClick={() => setDisputeRecordId(null)}
-                                          className="px-2 py-1 bg-slate-200 text-slate-700 rounded text-[10px] font-bold cursor-pointer"
+                                          className="px-2 py-1 bg-slate-200 text-slate-700 rounded text-[10px] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                           Cancel
                                         </button>
                                         <button
                                           type="button"
+                                          disabled={loading}
                                           onClick={() => handleContractorDispute(r.id)}
-                                          className="px-2 py-1 bg-amber-600 text-white rounded text-[10px] font-bold cursor-pointer"
+                                          className="px-2 py-1 bg-amber-600 text-white rounded text-[10px] font-bold cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
-                                          Submit
+                                          {loading && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
+                                          <span>{loading ? "Submitting..." : "Submit"}</span>
                                         </button>
                                       </div>
                                     </div>

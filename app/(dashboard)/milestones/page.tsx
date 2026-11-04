@@ -23,6 +23,7 @@ import {
   Building2,
 } from "lucide-react";
 import { format, differenceInCalendarDays } from "date-fns";
+import { Select } from "@/components/ui/select";
 
 export default function MilestonesPage() {
   const { data: projects = [], isLoading, refetch } = useProjects();
@@ -46,7 +47,7 @@ export default function MilestonesPage() {
   if (isLoading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#533afd] animate-spin" />
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
       </div>
     );
   }
@@ -90,28 +91,107 @@ export default function MilestonesPage() {
 
   const totalEotDays = projectWideEotDays + phaseWiseEotDays;
 
-  const totalLdAmount = allUniqueDelayRecords.reduce(
-    (sum, r) => (r.ldApplied ? sum + (r.ldAmount || 0) : sum),
-    0
-  );
+  // Helper to calculate total LD for a single phase (combines manual and dynamic overdue LD)
+  const calculatePhaseLd = (
+    phase: any,
+    proj: any,
+    phaseDelayRecords: any[],
+    phaseEotDays: number
+  ): number => {
+    const isPhaseCompleted = phase.status === "COMPLETED" || phase.status === "APPROVED";
+    const manualLdRecords = phaseDelayRecords.filter(
+      (r: any) =>
+        (r.ldApplied || r.requestStatus === "APPROVED_WITH_LD") &&
+        r.requestStatus !== "WAIVED" &&
+        r.requestStatus !== "REJECTED" &&
+        ((r.ldAmount || 0) > 0 || (r.ldPercentage || 0) > 0)
+    );
+    const manualLdTotal = manualLdRecords.reduce((sum: number, r: any) => sum + (r.ldAmount || 0), 0);
 
-  const nowMs = new Date().getTime();
-  const minStart = allTimestamps.length > 0 ? Math.min(...allTimestamps) : nowMs;
-  const rawMaxEnd = allTimestamps.length > 0 ? Math.max(...allTimestamps) : minStart + 30 * 24 * 60 * 60 * 1000;
+    const activePhaseLdRecord = manualLdRecords[0];
+    const isLdExplicitlyDisabled = phase.customLdPercentage === 0;
+
+    const ldRatePct = isLdExplicitlyDisabled
+      ? 0
+      : typeof phase.customLdPercentage === "number" && phase.customLdPercentage > 0
+      ? phase.customLdPercentage
+      : activePhaseLdRecord?.ldPercentage ?? 0.5;
+
+    const basisKey = phase.ldCalculationBasis || activePhaseLdRecord?.ldCalculationBasis || "TOTAL_CONTRACT_VALUE";
+    const isPhaseBasis = basisKey === "PHASE_VALUE" || basisKey === "MILESTONE_VALUE";
+
+    const projContractVal = proj.contractValue || 0;
+    const calculatedPhaseVal =
+      phase.phaseValue ||
+      activePhaseLdRecord?.phaseValue ||
+      (phase.milestones ? phase.milestones.reduce((s: number, m: any) => s + (m.amount || 0), 0) : 0);
+    const baseAmount = isPhaseBasis && calculatedPhaseVal > 0 ? calculatedPhaseVal : projContractVal;
+    const perDayRate = baseAmount > 0 && ldRatePct > 0 ? (baseAmount * (ldRatePct / 100)) / 7 : 0;
+
+    const today = new Date();
+    const adjustedPlannedEnd = phase.plannedEnd
+      ? new Date(new Date(phase.plannedEnd).getTime() + phaseEotDays * 86400000)
+      : null;
+    const isOverdue = !isPhaseCompleted && adjustedPlannedEnd && today.getTime() > adjustedPlannedEnd.getTime();
+    const autoOverdueDays =
+      isOverdue && adjustedPlannedEnd
+        ? Math.ceil((today.getTime() - adjustedPlannedEnd.getTime()) / (1000 * 60 * 60 * 24))
+        : 0;
+
+    const autoOverdueLdAmount = isOverdue && ldRatePct > 0 ? Math.round(autoOverdueDays * perDayRate) : 0;
+    return manualLdTotal > 0 ? manualLdTotal : autoOverdueLdAmount;
+  };
+
+  // Compute total LD across all projects (both phase-level LDs including auto-overdue and project-wide manual LDs)
+  const totalLdAmount = (() => {
+    let sum = 0;
+    projects.forEach((proj) => {
+      (proj.phases || []).forEach((phase: any) => {
+        const thisPhaseDelayRecords = allUniqueDelayRecords.filter(
+          (r: any) => r.phaseId === phase.id || r.phase?.id === phase.id
+        );
+        const thisPhaseEotDays = thisPhaseDelayRecords.reduce(
+          (s: number, r: any) => s + (r.extensionDaysGranted || 0),
+          0
+        );
+        sum += calculatePhaseLd(phase, proj, thisPhaseDelayRecords, thisPhaseEotDays);
+      });
+
+      // Project-wide manual LDs (records without a specific phaseId)
+      const projDelayRecords = allUniqueDelayRecords.filter(
+        (r: any) =>
+          (r.projectId === proj.id || !r.phaseId) &&
+          !r.phaseId &&
+          r.ldApplied &&
+          r.requestStatus !== "WAIVED" &&
+          r.requestStatus !== "REJECTED"
+      );
+      projDelayRecords.forEach((r: any) => {
+        sum += r.ldAmount || 0;
+      });
+    });
+    return sum;
+  })();
+
+  const hasTimestamps = allTimestamps.length > 0;
+  const minStart = hasTimestamps ? Math.min(...allTimestamps) : null;
+  const rawMaxEnd = hasTimestamps ? Math.max(...allTimestamps) : null;
 
   // Apply project-wide extension days to project end date for card metrics (without changing phase dates in DB)
-  const adjustedMaxEnd = rawMaxEnd + projectWideEotDays * 24 * 60 * 60 * 1000;
-  const startStr = allTimestamps.length > 0 ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
-  const endStr = allTimestamps.length > 0 ? format(new Date(adjustedMaxEnd), "MMM dd, yyyy") : "N/A";
+  const adjustedMaxEnd = rawMaxEnd !== null ? rawMaxEnd + projectWideEotDays * 24 * 60 * 60 * 1000 : null;
+  const startStr = minStart !== null ? format(new Date(minStart), "MMM dd, yyyy") : "N/A";
+  const endStr = adjustedMaxEnd !== null ? format(new Date(adjustedMaxEnd), "MMM dd, yyyy") : "N/A";
 
-  const totalLifecycleDays = adjustedMaxEnd > minStart
-    ? Math.max(0, differenceInCalendarDays(new Date(adjustedMaxEnd), new Date(minStart)))
-    : 0;
+  const totalLifecycleDays =
+    adjustedMaxEnd !== null && minStart !== null && adjustedMaxEnd > minStart
+      ? Math.max(0, differenceInCalendarDays(new Date(adjustedMaxEnd), new Date(minStart)))
+      : 0;
 
   const today = new Date();
-  const remainingDays = adjustedMaxEnd > today.getTime()
-    ? Math.max(0, differenceInCalendarDays(new Date(adjustedMaxEnd), today))
-    : 0;
+  const remainingDays =
+    adjustedMaxEnd !== null && adjustedMaxEnd > today.getTime()
+      ? Math.max(0, differenceInCalendarDays(new Date(adjustedMaxEnd), today))
+      : 0;
 
   const totalPhasesCount = projects.reduce((sum, p) => sum + (p.phases?.length || 0), 0);
   const totalSubStagesCount = projects.reduce(
@@ -137,7 +217,7 @@ export default function MilestonesPage() {
             onClick={() => setActiveTab("registry")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
               activeTab === "registry"
-                ? "bg-[#533afd] text-white shadow-2xs"
+                ? "bg-emerald-700 text-white shadow-2xs"
                 : "text-[#64748d] hover:text-[#0d253d]"
             }`}
           >
@@ -147,7 +227,7 @@ export default function MilestonesPage() {
             onClick={() => setActiveTab("delay")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
               activeTab === "delay"
-                ? "bg-[#533afd] text-white shadow-2xs"
+                ? "bg-emerald-700 text-white shadow-2xs"
                 : "text-[#64748d] hover:text-[#0d253d]"
             }`}
           >
@@ -162,7 +242,7 @@ export default function MilestonesPage() {
           {/* Project Lifecycle Summary Banner */}
           <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#533afd] flex items-center justify-center shrink-0 border border-indigo-100">
+              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
                 <Calendar className="w-4 h-4" />
               </div>
               <div>
@@ -170,13 +250,13 @@ export default function MilestonesPage() {
                   Overall Schedule
                 </span>
                 <span className="text-xs font-bold text-[#0d253d]">
-                  {startStr} → {endStr}
+                  {hasTimestamps ? `${startStr} → ${endStr}` : "N/A"}
                 </span>
               </div>
             </div>
 
             <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-purple-50 text-[#533afd] flex items-center justify-center shrink-0 border border-purple-100">
+              <div className="w-9 h-9 rounded-lg bg-emerald-50/70 text-emerald-800 flex items-center justify-center shrink-0 border border-emerald-100">
                 <Clock className="w-4 h-4" />
               </div>
               <div>
@@ -184,7 +264,7 @@ export default function MilestonesPage() {
                   Total Lifecycle
                 </span>
                 <span className="text-xs font-bold text-[#0d253d]">
-                  {totalLifecycleDays} Days Total
+                  {hasTimestamps ? `${totalLifecycleDays} Days Total` : "N/A"}
                 </span>
               </div>
             </div>
@@ -198,7 +278,7 @@ export default function MilestonesPage() {
                   Time Remaining
                 </span>
                 <span className="text-xs font-bold text-[#0d253d]">
-                  {remainingDays} Days Remaining
+                  {hasTimestamps ? `${remainingDays} Days Remaining` : "N/A"}
                 </span>
               </div>
             </div>
@@ -241,7 +321,7 @@ export default function MilestonesPage() {
           <div className="space-y-6">
         <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
           <span className="text-xs font-bold text-[#0d253d] flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#533afd]" />
+            <ShieldCheck className="w-4 h-4 text-emerald-700" />
             Monitored Phases ({totalPhasesCount}) & Sub-Stages ({totalSubStagesCount}) Across Projects
           </span>
         </div>
@@ -253,7 +333,7 @@ export default function MilestonesPage() {
               <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-[#533afd]" />
+                    <Layers className="w-4 h-4 text-emerald-700" />
                     {proj.title}
                   </h3>
                   <span className="text-[10px] text-[#64748d] font-mono">
@@ -261,7 +341,7 @@ export default function MilestonesPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-bold text-[#533afd] bg-[#533afd]/10 px-3 py-1 rounded-full border border-[#533afd]/20">
+                  <span className="text-xs font-mono font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
                     {phases.length} Phases Tracked
                   </span>
                 </div>
@@ -486,7 +566,7 @@ export default function MilestonesPage() {
                       : 0;
 
                     const autoOverdueLdAmount = isOverdue && ldRatePct > 0 ? Math.round(autoOverdueDays * perDayRate) : 0;
-                    const totalPhaseLdAmount = manualLdTotal > 0 ? manualLdTotal : autoOverdueLdAmount;
+                    const totalPhaseLdAmount = calculatePhaseLd(phase, proj, thisPhaseDelayRecords, thisPhaseEotDays);
 
                     return (
                       <div
@@ -496,7 +576,7 @@ export default function MilestonesPage() {
                         {/* Phase Title Row with Verification & Status Badges */}
                         <div className="p-3.5 bg-[#f1f5f9] flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#e2e8f0]">
                           <div className="flex items-center gap-3">
-                            <span className="w-6 h-6 rounded-lg bg-[#1c1e54] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                            <span className="w-6 h-6 rounded-lg bg-[#06281e] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
                               #{phase.sequenceOrder}
                             </span>
                             <div>
@@ -732,7 +812,7 @@ export default function MilestonesPage() {
                         {milestones.length > 0 && (
                           <div className="p-3 bg-white">
                             <div className="text-[10px] font-bold text-[#64748d] uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                              <ChevronRight className="w-3.5 h-3.5 text-[#533afd]" /> Sub-Stages / Component Steps ({milestones.length})
+                              <ChevronRight className="w-3.5 h-3.5 text-emerald-700" /> Sub-Stages / Component Steps ({milestones.length})
                             </div>
                             <div className="border border-[#e3e8ee] rounded-lg overflow-hidden">
                               <table className="w-full text-left text-xs">
@@ -814,7 +894,7 @@ export default function MilestonesPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e3e8ee] pb-3">
             <div>
               <h2 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-                <ShieldAlert className="w-4.5 h-4.5 text-[#533afd]" />
+                <ShieldAlert className="w-4.5 h-4.5 text-emerald-700" />
                 Milestone LD (Liquidated Damages) & Time Extension (EOT) Management
               </h2>
               <p className="text-xs text-[#64748d]">
@@ -824,18 +904,20 @@ export default function MilestonesPage() {
 
             {projects.length > 0 && (
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[#64748d]">Target Project:</span>
-                <select
+                <span className="text-xs font-semibold text-[#64748d] shrink-0">Target Project:</span>
+                <Select
                   value={selectedProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs font-bold text-[#0d253d] shadow-2xs"
+                  className="w-auto min-w-[220px]"
+                  triggerClassName="bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs font-bold text-[#0d253d] shadow-2xs"
+                  dropdownClassName="min-w-[240px]"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.title} ({p.code})
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
           </div>
