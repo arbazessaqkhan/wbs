@@ -59,18 +59,9 @@ export default function CreateProjectPage() {
   };
 
   useEffect(() => {
-    refreshWorkTypes();
-  }, []);
-
-  useEffect(() => {
-    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
-      const [key, val] = cookie.trim().split("=");
-      if (key && val) acc[key] = decodeURIComponent(val);
-      return acc;
-    }, {});
-
-    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
-    setUserRole(activeRole);
+    if (session?.user) {
+      setUserRole((session.user as any).role || "NODAL_OFFICER");
+    }
   }, [session]);
 
   const [formData, setFormData] = useState({

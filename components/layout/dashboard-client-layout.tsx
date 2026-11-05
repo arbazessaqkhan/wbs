@@ -22,20 +22,15 @@ export function DashboardClientLayout({
   const [userId, setUserId] = useState(initialUserId || "");
 
   useEffect(() => {
-    // Sync dynamic role changes from cookies or session
-    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
-      const [key, val] = cookie.trim().split("=");
-      if (key && val) acc[key] = decodeURIComponent(val);
-      return acc;
-    }, {});
+    if (session?.user) {
+      const authRole = (session.user as any).role || initialRole;
+      const authName = session.user.name || initialName;
+      const authUserId = session.user.id || initialUserId || "";
 
-    const activeRole = cookies.demo_role || (session?.user as any)?.role || initialRole;
-    const activeName = cookies.demo_name || session?.user?.name || initialName;
-    const activeUserId = cookies.demo_user_id || session?.user?.id || initialUserId || "";
-
-    if (activeRole !== userRole) setUserRole(activeRole);
-    if (activeName !== userName) setUserName(activeName);
-    if (activeUserId !== userId) setUserId(activeUserId);
+      if (authRole !== userRole) setUserRole(authRole);
+      if (authName !== userName) setUserName(authName);
+      if (authUserId !== userId) setUserId(authUserId);
+    }
   }, [session, initialRole, initialName, initialUserId, userRole, userName, userId]);
 
   return (

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ShieldAlert, Sparkles, Shield, Loader2, UserCheck, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Lock, Mail, ShieldAlert, Sparkles, Shield, Loader2, ArrowRight } from "lucide-react";
 
 interface RoleOption {
   id: string;
@@ -12,10 +12,20 @@ interface RoleOption {
   isSystem: boolean;
 }
 
+const DEFAULT_ROLE_EMAILS: Record<string, string> = {
+  ADMIN: "admin@jkspdc.in",
+  NODAL_OFFICER: "nodal.officer@jkspdc.in",
+  CONTRACTOR: "arbaazforgames@gmail.com",
+  SITE_ENGINEER: "site.eng@jkspdc.in",
+  FINANCE_OFFICER: "finance@jkspdc.in",
+  MANAGEMENT: "md@jkspdc.in",
+};
+
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingRole, setLoadingRole] = useState<string | null>(null);
   const [availableRoles, setAvailableRoles] = useState<RoleOption[]>([]);
@@ -41,29 +51,15 @@ export default function LoginPage() {
     loadRoles();
   }, []);
 
-  const handleRoleSignIn = async (roleName: string) => {
+  const handleRoleSelect = (roleName: string) => {
     setError("");
-    setLoading(true);
-    setLoadingRole(roleName);
-    try {
-      const res = await fetch("/api/demo-login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: roleName }),
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        window.location.href = "/dashboard";
-      } else {
-        setError(data.error || "Failed to log in with selected role.");
-      }
-    } catch (err: any) {
-      setError("Sign-in error: " + err.message);
-    } finally {
-      setLoading(false);
-      setLoadingRole(null);
-    }
+    const targetEmail = DEFAULT_ROLE_EMAILS[roleName] || `${roleName.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@jkspdc.in`;
+    setEmail(targetEmail);
+    setPassword("");
+    setInfo(`Selected ${roleName.replace(/_/g, " ")}. Please enter password to sign in.`);
+    // Focus password input
+    const pwdInput = document.getElementById("password-input");
+    if (pwdInput) pwdInput.focus();
   };
 
   const handleCredentialLogin = async (e: React.FormEvent) => {
@@ -72,14 +68,19 @@ export default function LoginPage() {
       setError("Please enter your official email address.");
       return;
     }
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
     setError("");
+    setInfo("");
     setLoading(true);
     try {
-      const res = await fetch("/api/demo-login", {
+      const res = await fetch("/api/auth/sign-in/email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           password: password,
         }),
       });
@@ -88,7 +89,7 @@ export default function LoginPage() {
       if (res.ok) {
         window.location.href = "/dashboard";
       } else {
-        setError(data.error || "Authentication failed. Please verify your credentials.");
+        setError(data.message || data.error || "Authentication failed. Invalid email or password.");
       }
     } catch (err: any) {
       setError("Authentication error: " + err.message);
@@ -122,7 +123,14 @@ export default function LoginPage() {
         </div>
       )}
 
-      {/* Dynamic Role Quick Access (Driven from database CustomRoles & System Roles) */}
+      {info && (
+        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs flex items-center gap-2">
+          <Shield className="w-4 h-4 shrink-0" />
+          <span>{info}</span>
+        </div>
+      )}
+
+      {/* Role Quick Access */}
       <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-4 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
@@ -135,7 +143,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-[11px] text-[#64748d]">
-          All roles configured in Role Management are dynamically available for sign-in:
+          Select role to fill official email, then provide your password:
         </p>
 
         {rolesLoading ? (
@@ -152,7 +160,7 @@ export default function LoginPage() {
                   key={r.id || r.name}
                   type="button"
                   disabled={loading}
-                  onClick={() => handleRoleSignIn(r.name)}
+                  onClick={() => handleRoleSelect(r.name)}
                   className={`w-full text-left p-2.5 rounded-xl border text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
                     r.isSystem
                       ? "bg-white hover:bg-emerald-50/80 border-[#cbd5e1] hover:border-emerald-500 text-[#0d253d]"
@@ -183,7 +191,7 @@ export default function LoginPage() {
       <div className="relative flex py-1 items-center">
         <div className="flex-grow border-t border-[#e3e8ee]"></div>
         <span className="flex-shrink mx-3 text-[10px] text-[#64748d] uppercase tracking-wider font-semibold">
-          Or Enter Registered Credentials
+          Enter Account Credentials
         </span>
         <div className="flex-grow border-t border-[#e3e8ee]"></div>
       </div>
@@ -199,7 +207,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. farooq.ahmad@jkspdc.in"
+                placeholder="e.g. admin@jkspdc.in"
                 className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl pl-9 pr-4 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700"
               />
             </div>
@@ -210,10 +218,12 @@ export default function LoginPage() {
             <div className="relative">
               <Lock className="w-4 h-4 text-[#64748d] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                id="password-input"
                 type="password"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
+                placeholder="Enter account password"
                 className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl pl-9 pr-4 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700"
               />
             </div>
@@ -224,7 +234,7 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full bg-emerald-700 text-white text-xs font-semibold py-2.5 rounded-xl hover:bg-emerald-800 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
           >
-            {loading && !loadingRole ? (
+            {loading ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Authenticating...
               </>

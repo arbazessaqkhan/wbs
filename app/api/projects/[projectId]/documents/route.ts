@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, requireProjectAccess } from "@/lib/session";
 import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
@@ -10,36 +10,9 @@ export async function GET(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const user = await getSessionUser(req);
     const { projectId } = await params;
-
-    const isAdminOrManagement =
-      !user ||
-      user.role === "ADMIN" ||
-      user.role === "MANAGEMENT" ||
-      user.role.toUpperCase().includes("ADMIN");
-
-    if (!isAdminOrManagement && user) {
-      const assignment = await db.projectUser.findFirst({
-        where: { projectId, userId: user.id },
-      });
-      const project = await db.project.findUnique({
-        where: { id: projectId },
-        select: { companyId: true, contractorEmail: true },
-      });
-      const isCompany = user.companyId && project?.companyId === user.companyId;
-      const isEmail =
-        project?.contractorEmail &&
-        user.email &&
-        project.contractorEmail.toLowerCase() === user.email.toLowerCase();
-
-      if (!assignment && !isCompany && !isEmail) {
-        return NextResponse.json(
-          { error: "Access denied. You are not assigned to this project." },
-          { status: 403 }
-        );
-      }
-    }
+    const { user, forbidden } = await requireProjectAccess(req, projectId);
+    if (forbidden) return forbidden;
 
     const documents = await db.document.findMany({
       where: { projectId },

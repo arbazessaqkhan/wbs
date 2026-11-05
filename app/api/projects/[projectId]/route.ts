@@ -11,6 +11,9 @@ export async function GET(
 ) {
   try {
     const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthenticated. Please log in first." }, { status: 401 });
+    }
     const { projectId } = await params;
 
     const project = await db.project.findUnique({
@@ -85,7 +88,6 @@ export async function GET(
 
     // Strict Role-Based Project Access & Visibility Enforcement
     const isAdminOrManagement =
-      !user ||
       user.role === "ADMIN" ||
       user.role === "MANAGEMENT" ||
       user.role.toUpperCase().includes("ADMIN");

@@ -16,17 +16,10 @@ export default function DocumentsPage() {
   const { data: session } = useSession();
 
   useEffect(() => {
-    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
-      const [key, val] = cookie.trim().split("=");
-      if (key && val) acc[key] = decodeURIComponent(val);
-      return acc;
-    }, {});
-    
-    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
-    const activeUserId = cookies.demo_user_id || (cookies.demo_role ? `demo-${cookies.demo_role}` : session?.user?.id);
-
-    setUserRole(activeRole);
-    setUserId(activeUserId);
+    if (session?.user) {
+      setUserRole((session.user as any).role || "NODAL_OFFICER");
+      setUserId(session.user.id);
+    }
   }, [session]);
 
   if (isLoading) {

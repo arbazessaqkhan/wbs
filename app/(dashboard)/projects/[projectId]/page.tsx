@@ -55,19 +55,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const [unlockingBaseline, setUnlockingBaseline] = useState(false);
 
   useEffect(() => {
-    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
-      const [key, val] = cookie.trim().split("=");
-      if (key && val) acc[key] = decodeURIComponent(val);
-      return acc;
-    }, {});
-    
-    const activeRole = cookies.demo_role || (session?.user as any)?.role || "NODAL_OFFICER";
-    const activeUserId = cookies.demo_user_id || (cookies.demo_role ? `demo-${cookies.demo_role}` : session?.user?.id);
-    const activeName = cookies.demo_name || session?.user?.name || "User";
-
-    setUserRole(activeRole);
-    setUserId(activeUserId);
-    setUserName(activeName);
+    if (session?.user) {
+      setUserRole((session.user as any).role || "NODAL_OFFICER");
+      setUserId(session.user.id);
+      setUserName(session.user.name || "User");
+    }
   }, [session]);
 
   if (isLoading || !project) {

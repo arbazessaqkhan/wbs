@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, requireProjectAccess } from "@/lib/session";
 import { notifyByRoles } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +11,8 @@ export async function GET(
 ) {
   try {
     const { projectId } = await params;
+    const { user, forbidden } = await requireProjectAccess(req, projectId);
+    if (forbidden) return forbidden;
     const payments = await db.payment.findMany({
       where: { projectId },
       include: {
@@ -30,12 +32,9 @@ export async function POST(
   { params }: { params: Promise<{ projectId: string }> }
 ) {
   try {
-    const user = await getSessionUser(req);
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { projectId } = await params;
+    const { user, forbidden } = await requireProjectAccess(req, projectId, "canAdd");
+    if (forbidden) return forbidden;
     const body = await req.json();
 
     const grossAmount = parseFloat(body.grossAmount || body.amount || 0);

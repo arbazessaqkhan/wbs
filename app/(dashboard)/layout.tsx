@@ -1,14 +1,16 @@
-import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/lib/session";
 import { DashboardClientLayout } from "@/components/layout/dashboard-client-layout";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const cookieStore = await cookies();
-  const initialRole = cookieStore.get("demo_role")?.value || "NODAL_OFFICER";
-  const initialName = cookieStore.get("demo_name")?.value || "Er. Ramesh Kumar";
-  const initialUserId = cookieStore.get("demo_user_id")?.value || "";
+  const user = await getSessionUser();
+
+  if (!user) {
+    redirect("/login");
+  }
 
   return (
-    <DashboardClientLayout initialRole={initialRole} initialName={initialName} initialUserId={initialUserId}>
+    <DashboardClientLayout initialRole={user.role} initialName={user.name} initialUserId={user.id}>
       {children}
     </DashboardClientLayout>
   );

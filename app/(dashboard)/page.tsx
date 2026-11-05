@@ -18,14 +18,9 @@ export default function DashboardPage() {
   const [role, setRole] = useState<string>("CONTRACTOR");
 
   useEffect(() => {
-    const cookies = document.cookie.split(";").reduce((acc: any, cookie) => {
-      const [key, val] = cookie.trim().split("=");
-      if (key && val) acc[key] = decodeURIComponent(val);
-      return acc;
-    }, {});
-
-    const activeRole = cookies.demo_role || (session?.user as any)?.role || "CONTRACTOR";
-    setRole(activeRole);
+    if (session?.user) {
+      setRole((session.user as any).role || "NODAL_OFFICER");
+    }
   }, [session]);
 
   if (isAuthLoading || isProjectsLoading) {
