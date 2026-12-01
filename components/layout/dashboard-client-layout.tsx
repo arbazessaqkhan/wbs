@@ -20,6 +20,8 @@ export function DashboardClientLayout({
   const [userRole, setUserRole] = useState(initialRole);
   const [userName, setUserName] = useState(initialName);
   const [userId, setUserId] = useState(initialUserId || "");
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   useEffect(() => {
     if (session?.user) {
@@ -34,12 +36,26 @@ export function DashboardClientLayout({
   }, [session, initialRole, initialName, initialUserId, userRole, userName, userId]);
 
   return (
-    <div className="flex min-h-screen bg-[#f6f9fc]">
-      <Sidebar userRole={userRole} />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Topbar userName={userName} userRole={userRole} userId={userId} />
-        <main className="flex-1 p-8 overflow-y-auto">{children}</main>
+    <div className="flex min-h-screen bg-[#f4f7fa] text-slate-800">
+      <Sidebar
+        userRole={userRole}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
+        isCollapsed={isCollapsed}
+        onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
+      />
+      <div className="flex-1 flex flex-col min-w-0 w-full">
+        <Topbar
+          userName={userName}
+          userRole={userRole}
+          userId={userId}
+          onOpenMobile={() => setIsMobileMenuOpen(true)}
+        />
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0">
+          {children}
+        </main>
       </div>
     </div>
   );
 }
+export default DashboardClientLayout;

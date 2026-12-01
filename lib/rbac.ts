@@ -61,7 +61,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<SystemModule, Modul
   SITE_ENGINEER: {
     PROJECTS: { canView: true, canAdd: false, canEdit: false, canDelete: false },
     WBS_PHASES: { canView: true, canAdd: false, canEdit: false, canDelete: false },
-    PAYMENTS: { canView: false, canAdd: false, canEdit: false, canDelete: false },
+    PAYMENTS: { canView: true, canAdd: true, canEdit: true, canDelete: false },
     DOCUMENTS: { canView: true, canAdd: true, canEdit: false, canDelete: false },
     SITE_INSPECTION: { canView: true, canAdd: true, canEdit: true, canDelete: false },
     DELAY_ANALYTICS: { canView: false, canAdd: false, canEdit: false, canDelete: false },

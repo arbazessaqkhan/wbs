@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { can } from "@/lib/rbac";
 import {
   ShieldAlert,
@@ -35,6 +35,27 @@ export default function CreateProjectPage() {
 
   const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<string[]>([]);
   const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
+  const [worksList, setWorksList] = useState<any[]>([]);
+  const [loadingWorksList, setLoadingWorksList] = useState(false);
+
+  useEffect(() => {
+    async function fetchWorks() {
+      setLoadingWorksList(true);
+      try {
+        const res = await fetch("/api/works");
+        if (res.ok) {
+          const data = await res.json();
+          const items = Array.isArray(data) ? data : data.works || [];
+          setWorksList(items);
+        }
+      } catch (e) {
+        console.error("Failed to load works in projects/new", e);
+      } finally {
+        setLoadingWorksList(false);
+      }
+    }
+    fetchWorks();
+  }, []);
 
   const [workTypes, setWorkTypes] = useState<WorkTypeItem[]>([
     { value: "CAPITAL_WORKS", label: "Capital Works (New Project)", description: "Full lifecycle new capital development", count: 0, isDefault: true },
@@ -58,13 +79,27 @@ export default function CreateProjectPage() {
     }
   };
 
+  const searchParams = useSearchParams();
+  const parentWorkId = searchParams.get("workId") || "";
+  const parentWorkType = searchParams.get("workType") || "CAPITAL_WORKS";
+  const parentWorkTitle = searchParams.get("title") || "";
+
   useEffect(() => {
     if (session?.user) {
       setUserRole((session.user as any).role || "NODAL_OFFICER");
     }
-  }, [session]);
+    if (parentWorkId) {
+      setFormData((prev) => ({
+        ...prev,
+        workId: parentWorkId,
+        workType: parentWorkType || prev.workType,
+        title: parentWorkTitle ? "Package for " + parentWorkTitle : prev.title,
+      }));
+    }
+  }, [session, parentWorkId, parentWorkType, parentWorkTitle]);
 
   const [formData, setFormData] = useState({
+    workId: parentWorkId,
     title: "",
     code: "",
     workType: "CAPITAL_WORKS",
@@ -152,7 +187,7 @@ export default function CreateProjectPage() {
       const data = await res.json();
       if (res.ok) {
         alert("✅ Project created successfully!");
-        router.push("/projects");
+        if (parentWorkId) { router.push("/works/" + parentWorkId); } else { router.push("/projects"); }
         router.refresh();
       } else {
         alert(data.error || "Failed to create project shell");
@@ -208,6 +243,29 @@ export default function CreateProjectPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
+                Parent Sanctioned Work <span className="text-slate-400 font-normal">(Optional — associate this package under an overarching Work)</span>
+              </label>
+              <Select
+                value={formData.workId || ""}
+                disabled={loading || loadingWorksList}
+                onValueChange={(val) => setFormData((prev) => ({ ...prev, workId: val }))}
+                placeholder="Search and select parent Work..."
+                triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-semibold"
+                options={[
+                  { value: "", label: "(None — Standalone Contract Package)" },
+                  ...worksList.map((w: any) => ({
+                    value: w.id,
+                    label: `${w.officialReference || w.workReference || w.id} — ${w.title} (${w.owningUnit?.name || w.workType || "Wing"} · ₹${(w.approvedEstimate || 0).toLocaleString("en-IN")})`,
+                  })),
+                ]}
+              />
+              <p className="text-[11px] text-[#64748d] mt-1">
+                Select from approved works to link execution progress, milestones, and billing to the Work Register.
+              </p>
+            </div>
+
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
                 Project Work Title <span className="text-rose-500">*</span>

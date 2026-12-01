@@ -298,6 +298,68 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // 5. ARCHIVED WORKS
+    if (filterType === "ALL" || filterType === "WORK") {
+      const works = await db.work.findMany({
+        where: {
+          isArchived: true,
+          ...(search && {
+            OR: [
+              { title: { contains: search } },
+              { workReference: { contains: search } },
+              { officialReference: { contains: search } },
+            ],
+          }),
+        },
+        include: {
+          owningUnit: { select: { name: true, code: true } },
+          _count: {
+            select: {
+              projects: true,
+              tenderLinks: true,
+              assignments: true,
+            },
+          },
+        },
+        orderBy: { updatedAt: "desc" },
+      });
+
+      for (const w of works) {
+        const hasDependencies = w._count.projects > 0 || w._count.tenderLinks > 0;
+        const isDeletable = !hasDependencies;
+        const blockReason = hasDependencies
+          ? `Cannot permanently delete: Work is linked to ${w._count.projects} contract package(s) and ${w._count.tenderLinks} tender(s). Operational governance records must remain intact.`
+          : undefined;
+
+        items.push({
+          id: w.id,
+          entityType: "WORK",
+          title: w.title,
+          subtitle: w.owningUnit?.name ? `Unit: ${w.owningUnit.name}` : "Capital Work Scheme",
+          identifier: w.workReference,
+          originalStatus: w.status,
+          departmentOrRole: w.workType || "HYDRO",
+          archivedAt: w.archivedAt ? w.archivedAt.toISOString() : w.updatedAt.toISOString(),
+          createdAt: w.createdAt.toISOString(),
+          metadata: {
+            approvedEstimate: w.approvedEstimate,
+            workReference: w.workReference,
+            officialReference: w.officialReference,
+            packagesCount: w._count.projects,
+          },
+          dependencySummary: {
+            projectsCount: w._count.projects,
+            usersCount: w._count.assignments,
+            documentsCount: 0,
+            paymentsCount: 0,
+            communicationsCount: 0,
+            isDeletable,
+            blockReason,
+          },
+        });
+      }
+    }
+
     // Sort all records chronologically by archive date descending
     items.sort((a, b) => {
       const timeA = a.archivedAt ? new Date(a.archivedAt).getTime() : 0;
@@ -306,21 +368,23 @@ export async function GET(req: NextRequest) {
     });
 
     // Compute live system statistics for quick dashboard KPIs
-    const [projectCount, employeeCount, companyCount, userCount] = await Promise.all([
+    const [projectCount, employeeCount, companyCount, userCount, workCount] = await Promise.all([
       db.project.count({ where: { isArchived: true } }),
       db.user.count({ where: { isArchived: true, userType: "INTERNAL_EMPLOYEE" } }),
       db.company.count({ where: { isArchived: true } }),
       db.user.count({ where: { isArchived: true, userType: "EXTERNAL_CONTRACTOR" } }),
+      db.work.count({ where: { isArchived: true } }),
     ]);
 
     return NextResponse.json({
       items,
       stats: {
-        total: projectCount + employeeCount + companyCount + userCount,
+        total: projectCount + employeeCount + companyCount + userCount + workCount,
         projects: projectCount,
         employees: employeeCount,
         companies: companyCount,
         users: userCount,
+        works: workCount,
       },
     });
   } catch (error: any) {

@@ -47,7 +47,7 @@ export default function MilestonesPage() {
   if (isLoading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
+        <Loader2 className="w-8 h-8 text-[#0077b6] animate-spin" />
       </div>
     );
   }
@@ -201,34 +201,40 @@ export default function MilestonesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-extrabold text-[#0d253d] tracking-tight">
-            WBS Execution & Milestone Monitoring
-          </h1>
-          <p className="text-xs text-[#64748d]">
-            Monitor phase lifecycle progress, granular sub-stage steps, site verification statuses, and liquidated damages.
-          </p>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-[#0077b6] text-white flex items-center justify-center shadow-xs shrink-0">
+            <Flag className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              WBS Execution & Milestone Monitoring
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Monitor phase lifecycle progress, granular sub-stage steps, site verification statuses, and liquidated damages
+            </p>
+          </div>
         </div>
 
         {/* Top Navigation Tabs */}
-        <div className="flex items-center gap-2 bg-[#f6f9fc] border border-[#e3e8ee] p-1 rounded-xl">
+        <div className="flex items-center gap-1.5 bg-white border border-slate-200/80 p-1.5 rounded-xl shadow-xs">
           <button
             onClick={() => setActiveTab("registry")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               activeTab === "registry"
-                ? "bg-emerald-700 text-white shadow-2xs"
-                : "text-[#64748d] hover:text-[#0d253d]"
+                ? "bg-[#0077b6] text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
             }`}
           >
             Phase Progress ({totalPhasesCount})
           </button>
           <button
             onClick={() => setActiveTab("delay")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               activeTab === "delay"
-                ? "bg-emerald-700 text-white shadow-2xs"
-                : "text-[#64748d] hover:text-[#0d253d]"
+                ? "bg-[#0077b6] text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
             }`}
           >
             LD & Time Extension (EOT)
@@ -240,74 +246,74 @@ export default function MilestonesPage() {
       {activeTab === "registry" && (
         <div className="space-y-8">
           {/* Project Lifecycle Summary Banner */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
-                <Calendar className="w-4 h-4" />
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+            <div className="bg-white border border-slate-200/80 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0077b6] flex items-center justify-center shrink-0 border border-sky-100">
+                <Calendar className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
                   Overall Schedule
                 </span>
-                <span className="text-xs font-bold text-[#0d253d]">
+                <span className="text-xs font-bold text-slate-900">
                   {hasTimestamps ? `${startStr} → ${endStr}` : "N/A"}
                 </span>
               </div>
             </div>
 
-            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-emerald-50/70 text-emerald-800 flex items-center justify-center shrink-0 border border-emerald-100">
-                <Clock className="w-4 h-4" />
+            <div className="bg-white border border-slate-200/80 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+                <Clock className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
                   Total Lifecycle
                 </span>
-                <span className="text-xs font-bold text-[#0d253d]">
+                <span className="text-xs font-bold text-slate-900">
                   {hasTimestamps ? `${totalLifecycleDays} Days Total` : "N/A"}
                 </span>
               </div>
             </div>
 
-            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
-                <Flag className="w-4 h-4" />
+            <div className="bg-white border border-slate-200/80 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
+                <Flag className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
                   Time Remaining
                 </span>
-                <span className="text-xs font-bold text-[#0d253d]">
+                <span className="text-xs font-bold text-slate-900">
                   {hasTimestamps ? `${remainingDays} Days Remaining` : "N/A"}
                 </span>
               </div>
             </div>
 
-            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-                <Sparkles className="w-4 h-4" />
+            <div className="bg-white border border-slate-200/80 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
+                <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
                   Additional EOT Buffer
                 </span>
                 <div className="flex flex-col">
-                  <span className="text-xs font-bold text-blue-700 font-mono">
+                  <span className="text-xs font-bold text-purple-700 font-mono">
                     +{totalEotDays || 0} Days Total
                   </span>
-                  <span className="text-[9px] text-[#64748d] font-mono">
+                  <span className="text-[9px] text-slate-400 font-mono">
                     Proj: +{projectWideEotDays}d · Phase: +{phaseWiseEotDays}d
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white border border-[#e3e8ee] p-3.5 rounded-xl flex items-center gap-3 shadow-xs">
-              <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
-                <AlertCircle className="w-4 h-4" />
+            <div className="bg-white border border-slate-200/80 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                <AlertCircle className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] text-[#64748d] font-bold uppercase tracking-wider block">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
                   Total LD Imposed
                 </span>
                 <span className="text-xs font-bold text-rose-700">
@@ -319,9 +325,9 @@ export default function MilestonesPage() {
 
           {/* Projects & Phases Breakdown Section */}
           <div className="space-y-6">
-        <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
-          <span className="text-xs font-bold text-[#0d253d] flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-700" />
+        <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
+          <span className="text-xs font-bold text-slate-900 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#0077b6]" />
             Monitored Phases ({totalPhasesCount}) & Sub-Stages ({totalSubStagesCount}) Across Projects
           </span>
         </div>
@@ -329,19 +335,19 @@ export default function MilestonesPage() {
         {projects.map((proj) => {
           const phases = proj.phases || [];
           return (
-            <div key={proj.id} className="bg-white border border-[#e3e8ee] rounded-xl overflow-hidden shadow-xs space-y-3 p-5">
-              <div className="flex items-center justify-between border-b border-[#e3e8ee] pb-3">
+            <div key={proj.id} className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-xs space-y-4 p-5">
+              <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-[#0d253d] flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-emerald-700" />
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-[#0077b6]" />
                     {proj.title}
                   </h3>
-                  <span className="text-[10px] text-[#64748d] font-mono">
+                  <span className="text-[10px] text-slate-500 font-mono">
                     Code: {proj.code} · LOA: {proj.loaNumber} · Contractor: {proj.contractorName}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                  <span className="text-xs font-mono font-bold text-[#0077b6] bg-sky-50 px-3 py-1 rounded-full border border-sky-200">
                     {phases.length} Phases Tracked
                   </span>
                 </div>

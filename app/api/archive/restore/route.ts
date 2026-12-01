@@ -202,9 +202,57 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      case "WORK": {
+        const work = await db.work.findUnique({ where: { id } });
+        if (!work) return NextResponse.json({ error: "Work record not found" }, { status: 404 });
+        if (!work.isArchived) {
+          return NextResponse.json({ error: "Work is already active in catalog." }, { status: 400 });
+        }
+
+        const conflict = await db.work.findFirst({
+          where: {
+            workReference: work.workReference,
+            isArchived: false,
+            id: { not: id },
+          },
+        });
+
+        if (conflict) {
+          return NextResponse.json(
+            {
+              error: `Conflict detected: Active Work '${conflict.title}' already uses reference '${work.workReference}'.`,
+            },
+            { status: 409 }
+          );
+        }
+
+        const restored = await db.work.update({
+          where: { id },
+          data: {
+            isArchived: false,
+            archivedAt: null,
+          },
+        });
+
+        await db.workAuditEvent.create({
+          data: {
+            workId: id,
+            eventType: "WORK_RESTORED",
+            actorUserId: user.id,
+            actorNameSnapshot: user.name || "Administrator",
+            summary: `Work record restored from Archive Vault by ${user.name}`,
+          },
+        });
+
+        return NextResponse.json({
+          message: `Work '${restored.title}' restored to active catalog successfully.`,
+          record: restored,
+        });
+      }
+
       default:
         return NextResponse.json(
-          { error: `Unsupported entity type '${entityType}'. Supported: PROJECT, EMPLOYEE, COMPANY, USER.` },
+          { error: `Unsupported entity type '${entityType}'. Supported: PROJECT, EMPLOYEE, COMPANY, USER, WORK.` },
           { status: 400 }
         );
     }

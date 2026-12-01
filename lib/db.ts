@@ -1,6 +1,14 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 
+
+// BigInt JSON serialization polyfill for financial precision
+if (typeof BigInt !== 'undefined' && !(BigInt.prototype as any).toJSON) {
+  (BigInt.prototype as any).toJSON = function () {
+    return this.toString();
+  };
+}
+
 const CURRENT_SCHEMA_VERSION = 5;
 
 const globalForPrisma = globalThis as unknown as {

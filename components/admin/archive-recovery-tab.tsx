@@ -23,12 +23,14 @@ import {
   RefreshCw,
   Eye,
   Filter,
+  Briefcase,
 } from "lucide-react";
 import { format } from "date-fns";
 import { ArchivedItemDTO, ArchiveEntityType } from "@/types";
 
 interface ArchiveStats {
   total: number;
+  works?: number;
   projects: number;
   employees: number;
   companies: number;
@@ -43,6 +45,7 @@ export function ArchiveRecoveryTab({ initialType }: ArchiveRecoveryTabProps) {
   const [items, setItems] = useState<ArchivedItemDTO[]>([]);
   const [stats, setStats] = useState<ArchiveStats>({
     total: 0,
+    works: 0,
     projects: 0,
     employees: 0,
     companies: 0,
@@ -257,6 +260,18 @@ export function ArchiveRecoveryTab({ initialType }: ArchiveRecoveryTabProps) {
           </div>
 
           <div
+            onClick={() => setSelectedType("WORK")}
+            className={`p-3 rounded-lg border transition-all cursor-pointer ${
+              selectedType === "WORK"
+                ? "bg-indigo-50 border-indigo-400 ring-1 ring-indigo-400"
+                : "bg-[#f8fafc] border-[#e2e8f0] hover:bg-white"
+            }`}
+          >
+            <span className="text-[11px] font-medium text-[#64748d]">Capital Works</span>
+            <p className="text-lg font-bold text-indigo-800 mt-0.5">{stats.works || 0}</p>
+          </div>
+
+          <div
             onClick={() => setSelectedType("PROJECT")}
             className={`p-3 rounded-lg border transition-all cursor-pointer ${
               selectedType === "PROJECT"
@@ -312,6 +327,7 @@ export function ArchiveRecoveryTab({ initialType }: ArchiveRecoveryTabProps) {
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
           {[
             { id: "ALL", label: "All Records", icon: Filter },
+            { id: "WORK", label: "Works", icon: Briefcase },
             { id: "PROJECT", label: "Projects", icon: FolderKanban },
             { id: "EMPLOYEE", label: "Employees", icon: UserCheck },
             { id: "COMPANY", label: "Contractor Firms", icon: Building2 },

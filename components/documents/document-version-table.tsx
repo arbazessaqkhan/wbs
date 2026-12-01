@@ -227,10 +227,12 @@ export function DocumentVersionTable({
         <div className="flex items-center gap-2">
           <Filter className="w-3.5 h-3.5 text-[#64748d]" />
           <span className="text-[11px] font-semibold text-[#64748d]">Category:</span>
-          <select
+          <Select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-2.5 py-1.5 text-xs text-[#0d253d] font-medium"
+            className="w-48"
+            triggerClassName="bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-2.5 py-1.5 text-xs text-[#0d253d] font-medium"
+            aria-label="Filter documents by category"
           >
             <option value="ALL">All Categories ({activeDocs.length})</option>
             {categories.map((cat) => (
@@ -238,7 +240,7 @@ export function DocumentVersionTable({
                 {cat.replace(/_/g, " ")}
               </option>
             ))}
-          </select>
+          </Select>
 
           {searchQuery && (
             <button

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, CheckCircle2, ShieldAlert, FileText, Calculator, Building2, CheckSquare, Square, Wallet, AlertCircle, Loader2 } from "lucide-react";
+import { X, CheckCircle2, ShieldAlert, ShieldCheck, FileText, Calculator, Building2, CheckSquare, Square, Wallet, AlertCircle, Loader2 } from "lucide-react";
 import { PaymentDTO } from "@/types";
 
 interface FinanceAuditModalProps {
@@ -27,6 +27,16 @@ export function FinanceAuditModal({
   const totalClaim = gross + gstAmt;
 
   // Audit Checklist items state
+  const statutorySnap = (payment as any).statutoryDeductionsSnapshot
+    ? (() => {
+        try {
+          return JSON.parse((payment as any).statutoryDeductionsSnapshot);
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+
   const [chkInvoice, setChkInvoice] = useState(true);
   const [chkMbRecord, setChkMbRecord] = useState(payment.siteVerified ?? true);
   const [chkNodalApproval, setChkNodalApproval] = useState(payment.milestoneApproved ?? true);
@@ -34,9 +44,9 @@ export function FinanceAuditModal({
 
   // Statutory Deduction States
   const [retentionPct, setRetentionPct] = useState<number>(5); // 5% Retention
-  const [tdsPct, setTdsPct] = useState<number>(2); // 2% Income Tax TDS
-  const [gstTdsPct, setGstTdsPct] = useState<number>(2); // 2% GST TDS
-  const [labourCessPct, setLabourCessPct] = useState<number>(1); // 1% Labour Welfare Cess
+  const [tdsPct, setTdsPct] = useState<number>(statutorySnap?.deductions?.incomeTaxTds?.ratePercent ?? 2);
+  const [gstTdsPct, setGstTdsPct] = useState<number>(statutorySnap?.deductions?.gstTds?.ratePercent ?? 2);
+  const [labourCessPct, setLabourCessPct] = useState<number>(statutorySnap?.deductions?.bocwCess?.ratePercent ?? 1);
   const [customLd, setCustomLd] = useState<number>(payment.ldDeduction || 0);
   const [advRecovery, setAdvRecovery] = useState<number>(0);
 
@@ -60,13 +70,17 @@ export function FinanceAuditModal({
   const netPayable = Math.max(0, totalClaim - totalDeductions);
   const isAllDocsVerified = chkInvoice && chkMbRecord && chkNodalApproval && chkStatutoryDocs;
 
-  const handleAuditAction = async (targetStatus: "APPROVED_FOR_RELEASE" | "RELEASED" | "PENDING_DOCUMENTATION" | "REJECTED") => {
+  const handleAuditAction = async (targetStatus: "APPROVED_FOR_RELEASE" | "RELEASED" | "PENDING_DOCUMENTATION" | "REJECTED" | "FINANCE_SCRUTINIZE" | "RETURN_FOR_CORRECTION") => {
     setSubmittingAction(targetStatus);
     try {
+      const isScrutiny = targetStatus === "FINANCE_SCRUTINIZE" || targetStatus === "APPROVED_FOR_RELEASE";
+      const action = isScrutiny ? "FINANCE_SCRUTINIZE" : targetStatus === "RETURN_FOR_CORRECTION" || targetStatus === "PENDING_DOCUMENTATION" ? "RETURN_FOR_CORRECTION" : targetStatus === "REJECTED" ? "REJECT_BILL" : undefined;
+
       const res = await fetch(`/api/projects/${payment.projectId}/payments/${payment.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          action,
           status: targetStatus,
           grossAmount: gross,
           gstRate,
@@ -78,6 +92,7 @@ export function FinanceAuditModal({
           labourCessDeduction: labourCessAmt,
           advanceRecovery: advRecovery,
           netDisbursableAmount: netPayable,
+          financeRemarks: remarks.trim() || undefined,
           releasedAmount: targetStatus === "RELEASED" ? netPayable : 0,
           docsVerified: isAllDocsVerified,
           financeAudited: true,
@@ -92,10 +107,10 @@ export function FinanceAuditModal({
 
       if (targetStatus === "RELEASED") {
         alert(`✅ Payment Disbursement Complete! Net released: ₹${netPayable.toLocaleString("en-IN")} under Voucher #${voucherNumber}`);
-      } else if (targetStatus === "APPROVED_FOR_RELEASE") {
-        alert(`✅ Bill audited and Passed for Disbursement! Net payable: ₹${netPayable.toLocaleString("en-IN")}`);
+      } else if (targetStatus === "FINANCE_SCRUTINIZE" || targetStatus === "APPROVED_FOR_RELEASE") {
+        alert(`✅ Bill scrutinized and recommended for approval! Net payable: ₹${netPayable.toLocaleString("en-IN")}`);
       } else {
-        alert(`⚠️ Bill status updated to ${targetStatus}.`);
+        alert(`⚠️ Bill status updated: ${targetStatus}.`);
       }
 
       onSuccess();
@@ -206,6 +221,29 @@ export function FinanceAuditModal({
             </div>
           )}
         </div>
+
+        {/* Statutory Withholding Banner */}
+        {statutorySnap && (
+          <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl space-y-1.5 font-sans text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-blue-950 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-blue-700" />
+                Statutory Withholding Assessment (B4.1 Engine)
+              </span>
+              <span className="text-[10px] font-mono font-bold bg-white px-2 py-0.5 rounded border border-blue-300 text-blue-800">
+                {statutorySnap.isPost2026TaxAct ? "Income-tax Act, 2025" : "Income-tax Act, 1961"}
+              </span>
+            </div>
+            <p className="text-[11px] text-blue-900 font-semibold">
+              {statutorySnap.incomeTaxSectionCitation} • Classification: <strong>{statutorySnap.contractorClassification}</strong>
+            </p>
+            {statutorySnap.deductions?.incomeTaxTds?.exemptionReason && (
+              <p className="text-[10px] text-blue-700 italic">
+                ℹ️ {statutorySnap.deductions.incomeTaxTds.exemptionReason}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Section 2: Statutory Deductions & Net Calculation Matrix */}
         <div className="bg-white border border-[#e3e8ee] rounded-xl p-4 space-y-3 font-mono text-xs">
@@ -409,7 +447,7 @@ export function FinanceAuditModal({
               type="button"
               onClick={() => handleAuditAction("APPROVED_FOR_RELEASE")}
               disabled={submitting}
-              className="bg-[#047857] hover:bg-[#065f46] text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-[#0077b6] hover:bg-[#00669e] text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm shadow-blue-500/20 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:translate-y-px"
             >
               {submittingAction === "APPROVED_FOR_RELEASE" && (
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />

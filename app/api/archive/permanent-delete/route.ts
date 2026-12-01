@@ -325,6 +325,51 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      case "WORK": {
+        const work = await db.work.findUnique({
+          where: { id },
+          include: {
+            projects: { select: { id: true } },
+            _count: { select: { projects: true, tenderLinks: true, assignments: true } },
+          },
+        });
+
+        if (!work) return NextResponse.json({ error: "Work record not found" }, { status: 404 });
+        if (!work.isArchived) {
+          return NextResponse.json(
+            { error: "Cannot permanently delete an active Work. Archive it first." },
+            { status: 400 }
+          );
+        }
+
+        if (confirmationIdentifier?.trim().toUpperCase() !== work.workReference.toUpperCase()) {
+          return NextResponse.json(
+            { error: `Confirmation mismatch. You must enter the exact Work reference '${work.workReference}' to permanently delete it.` },
+            { status: 400 }
+          );
+        }
+
+        if (work._count.projects > 0 || work._count.tenderLinks > 0) {
+          return NextResponse.json(
+            {
+              error: `Action blocked by audit safeguard: Work '${work.title}' is linked to ${work._count.projects} contract package(s) and ${work._count.tenderLinks} tender(s). Government public procurement and contractual records cannot be expunged.`,
+            },
+            { status: 400 }
+          );
+        }
+
+        await db.$transaction([
+          db.workAuditEvent.deleteMany({ where: { workId: id } }),
+          db.workLocation.deleteMany({ where: { workId: id } }),
+          db.workAssignment.deleteMany({ where: { workId: id } }),
+          db.work.delete({ where: { id } }),
+        ]);
+
+        return NextResponse.json({
+          message: `Work '${work.title}' (${work.workReference}) permanently deleted from system.`,
+        });
+      }
+
       default:
         return NextResponse.json(
           { error: `Unsupported entity type '${entityType}'` },

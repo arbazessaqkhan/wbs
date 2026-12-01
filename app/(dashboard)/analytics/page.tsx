@@ -156,84 +156,97 @@ export default function AnalyticsPage() {
       : null;
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-light text-[#0d253d]">
-            Historical Analytics &{" "}
-            <span className="font-semibold text-emerald-700">
-              Performance Benchmarking
-            </span>
-          </h1>
-          <p className="text-xs text-[#64748d]">
-            Cross-project delay trends, schedule variance analysis, and contractor performance telemetry
-          </p>
+    <div className="space-y-6 font-sans pb-28">
+      {/* Header Banner matching Image 1 */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#0077b6] text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
+            <TrendingUp className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Analytics & Benchmarking</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Cross-project delay trends, schedule variance analysis, and contractor performance telemetry
+            </p>
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {/* Metric 1: Design Phase Average Delay */}
-        <div className="bg-white border border-[#e3e8ee] p-6 rounded-xl shadow-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#0d253d]">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-600">
               Design Phase Average Delay
             </span>
-            <TrendingUp className="w-4 h-4 text-[#ea2261]" />
+            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d]">
-            {avgDesignDelay !== null ? `${avgDesignDelay} Days` : "0.0 Days"}
-          </p>
-          <p className="text-[11px] text-[#64748d]">
-            {totalDesignPhasesCount > 0
-              ? designPhasesWithDelayCount > 0
-                ? `Calculated from ${designPhasesWithDelayCount} delayed of ${totalDesignPhasesCount} tracked design phases`
-                : `All ${totalDesignPhasesCount} design phases are currently on schedule`
-              : "No design phases recorded in active projects"}
-          </p>
+          <div>
+            <p className="text-3xl font-bold font-tabular text-slate-900">
+              {avgDesignDelay !== null ? `${avgDesignDelay} Days` : "0.0 Days"}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-2">
+              {totalDesignPhasesCount > 0
+                ? designPhasesWithDelayCount > 0
+                  ? `Calculated from ${designPhasesWithDelayCount} delayed of ${totalDesignPhasesCount} tracked design phases`
+                  : `All ${totalDesignPhasesCount} design phases are currently on schedule`
+                : "No design phases recorded in active projects"}
+            </p>
+          </div>
         </div>
 
         {/* Metric 2: Contractor vs JKSPDC Delay Split */}
-        <div className="bg-white border border-[#e3e8ee] p-6 rounded-xl shadow-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#0d253d]">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-600">
               Contractor vs JKSPDC Delay Split
             </span>
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-emerald-700">
-            {contractorSplitPct !== null && jkspdcSplitPct !== null
-              ? `${contractorSplitPct}% / ${jkspdcSplitPct}%`
-              : "0% / 0%"}
-          </p>
-          <p className="text-[11px] text-[#64748d]">
-            {totalDelays > 0
-              ? `${contractorSplitPct}% Contractor delays (${contractorDelayDays}d) vs ${jkspdcSplitPct}% JKSPDC delays (${jkspdcDelayDays}d)`
-              : "No contractor (LD) or JKSPDC (EOT) delay records logged"}
-          </p>
+          <div>
+            <p className="text-3xl font-bold font-tabular text-[#0077b6]">
+              {contractorSplitPct !== null && jkspdcSplitPct !== null
+                ? `${contractorSplitPct}% / ${jkspdcSplitPct}%`
+                : "0% / 0%"}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-2">
+              {totalDelays > 0
+                ? `${contractorSplitPct}% Contractor delays (${contractorDelayDays}d) vs ${jkspdcSplitPct}% JKSPDC delays (${jkspdcDelayDays}d)`
+                : "No contractor (LD) or JKSPDC (EOT) delay records logged"}
+            </p>
+          </div>
         </div>
 
         {/* Metric 3: On-Time Milestone Rate */}
-        <div className="bg-white border border-[#e3e8ee] p-6 rounded-xl shadow-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#0d253d]">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-600">
               On-Time Milestone Rate
             </span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-emerald-600">
-            {onTimeRate !== null
-              ? `${onTimeRate}%`
-              : totalMilestonesCount > 0
-              ? "0%"
-              : "N/A"}
-          </p>
-          <p className="text-[11px] text-[#64748d]">
-            {completedMilestonesCount > 0
-              ? `${onTimeMilestonesCount} of ${completedMilestonesCount} completed milestones achieved on schedule`
-              : totalMilestonesCount > 0
-              ? `0 of ${totalMilestonesCount} milestones completed yet`
-              : "No milestones registered in the system"}
-          </p>
+          <div>
+            <p className="text-3xl font-bold font-tabular text-emerald-600">
+              {onTimeRate !== null
+                ? `${onTimeRate}%`
+                : totalMilestonesCount > 0
+                ? "0%"
+                : "N/A"}
+            </p>
+            <p className="text-[11px] text-[#64748d]">
+              {completedMilestonesCount > 0
+                ? `${onTimeMilestonesCount} of ${completedMilestonesCount} completed milestones achieved on schedule`
+                : totalMilestonesCount > 0
+                ? `0 of ${totalMilestonesCount} milestones completed yet`
+                : "No milestones registered in the system"}
+            </p>
+          </div>
         </div>
       </div>
 

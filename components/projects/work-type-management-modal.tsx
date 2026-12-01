@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Select } from "@/components/ui/select";
 import {
   X,
   Layers,
@@ -266,17 +267,19 @@ export function WorkTypeManagementModal({
                       <label className="block text-[11px] font-semibold text-rose-950 mb-1">
                         Reassign {deletingItem.count} Linked Project(s) To:
                       </label>
-                      <select
+                      <Select
                         value={reassignTo}
                         onChange={(e) => setReassignTo(e.target.value)}
-                        className="w-full bg-white border border-rose-300 rounded-lg p-2 text-xs font-medium text-[#0d253d] focus:outline-none focus:border-rose-600"
+                        className="w-full"
+                        triggerClassName="w-full bg-white border border-rose-300 rounded-lg p-2 text-xs font-medium text-[#0d253d] focus:outline-none focus:border-rose-600"
+                        aria-label="Reassign linked projects category"
                       >
                         {availableReassignOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                   )}
 

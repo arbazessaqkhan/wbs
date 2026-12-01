@@ -175,7 +175,8 @@ export async function requireModulePermission(
 export async function requireProjectAccess(
   req: NextRequest,
   projectId: string,
-  requiredOperation?: Operation
+  requiredOperation?: Operation,
+  targetModule: SystemModule = "PROJECTS"
 ): Promise<{ user: SessionUser; project: any; forbidden: null } | { user: null; project: null; forbidden: NextResponse }> {
   const user = await getSessionUser(req);
 
@@ -247,7 +248,7 @@ export async function requireProjectAccess(
       }
     }
 
-    const allowed = hasModulePermission(user.role, "PROJECTS", requiredOperation, customPerms);
+    const allowed = hasModulePermission(user.role, targetModule, requiredOperation, customPerms);
     if (!allowed) {
       return {
         user: null,

@@ -2,7 +2,19 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ShieldAlert, Sparkles, Shield, Loader2, ArrowRight } from "lucide-react";
+import {
+  Lock,
+  Mail,
+  ShieldAlert,
+  Sparkles,
+  Shield,
+  Loader2,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  KeyRound,
+} from "lucide-react";
 
 interface RoleOption {
   id: string;
@@ -12,18 +24,58 @@ interface RoleOption {
   isSystem: boolean;
 }
 
-const DEFAULT_ROLE_EMAILS: Record<string, string> = {
-  ADMIN: "admin@jkspdc.in",
-  NODAL_OFFICER: "nodal.officer@jkspdc.in",
-  CONTRACTOR: "arbaazforgames@gmail.com",
-  SITE_ENGINEER: "site.eng@jkspdc.in",
-  FINANCE_OFFICER: "finance@jkspdc.in",
-  MANAGEMENT: "md@jkspdc.in",
+const DEFAULT_ROLE_CREDENTIALS: Record<
+  string,
+  { email: string; password: string; name: string; label: string; tag: string }
+> = {
+  ADMIN: {
+    email: "admin@jkspdc.in",
+    password: "123456",
+    name: "System Administrator",
+    label: "Admin",
+    tag: "Superuser",
+  },
+  NODAL_OFFICER: {
+    email: "nodal.officer@jkspdc.in",
+    password: "Admin@123",
+    name: "Er. Ramesh Kumar",
+    label: "Nodal Officer",
+    tag: "Project Owner",
+  },
+  CONTRACTOR: {
+    email: "arbaazforgames@gmail.com",
+    password: "123456",
+    name: "M/S Chenab Valley",
+    label: "Contractor",
+    tag: "Executing Agency",
+  },
+  SITE_ENGINEER: {
+    email: "site.eng@jkspdc.in",
+    password: "Admin@123",
+    name: "Er. Altaf Hussain",
+    label: "Site Engineer",
+    tag: "Field Inspections",
+  },
+  FINANCE_OFFICER: {
+    email: "finance@jkspdc.in",
+    password: "Admin@123",
+    name: "Sunil Sharma",
+    label: "Finance Officer",
+    tag: "Disbursements",
+  },
+  MANAGEMENT: {
+    email: "md@jkspdc.in",
+    password: "Admin@123",
+    name: "Managing Director",
+    label: "Management (MD)",
+    tag: "Executive",
+  },
 };
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -51,15 +103,69 @@ export default function LoginPage() {
     loadRoles();
   }, []);
 
-  const handleRoleSelect = (roleName: string) => {
+  const executeSignIn = async (targetEmail: string, targetPassword: string, roleName?: string) => {
     setError("");
-    const targetEmail = DEFAULT_ROLE_EMAILS[roleName] || `${roleName.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@jkspdc.in`;
+    setInfo("");
+    setLoading(true);
+    if (roleName) setLoadingRole(roleName);
+
+    try {
+      const res = await fetch("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: targetEmail.trim().toLowerCase(),
+          password: targetPassword,
+        }),
+      });
+
+      const contentType = res.headers.get("content-type") || "";
+      let data: any = {};
+      if (contentType.includes("application/json")) {
+        try {
+          data = await res.json();
+        } catch {
+          data = {};
+        }
+      } else {
+        throw new Error(
+          "Authentication service is currently initializing or unreachable. Please wait a moment and retry."
+        );
+      }
+
+      if (res.ok) {
+        setInfo("Authentication successful. Redirecting to workspace...");
+        window.location.href = "/dashboard";
+      } else {
+        setError(
+          data.message ||
+            data.error ||
+            "Authentication failed. Please verify your credentials or select a role."
+        );
+        setLoading(false);
+        setLoadingRole(null);
+      }
+    } catch (err: any) {
+      const rawMsg = String(err?.message || "");
+      if (rawMsg.includes("is not valid JSON") || rawMsg.includes("Unexpected token") || rawMsg.includes("<!DOCTYPE")) {
+        setError("Authentication service is currently initializing or unreachable. Please wait a moment and retry.");
+      } else {
+        setError(rawMsg || "Network or authentication error occurred. Please retry.");
+      }
+      setLoading(false);
+      setLoadingRole(null);
+    }
+  };
+
+  const handleQuickRoleSignIn = (roleName: string) => {
+    const creds = DEFAULT_ROLE_CREDENTIALS[roleName];
+    const targetEmail = creds?.email || `${roleName.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@jkspdc.in`;
+    const targetPassword = creds?.password || "Admin@123";
+
     setEmail(targetEmail);
-    setPassword("");
-    setInfo(`Selected ${roleName.replace(/_/g, " ")}. Please enter password to sign in.`);
-    // Focus password input
-    const pwdInput = document.getElementById("password-input");
-    if (pwdInput) pwdInput.focus();
+    setPassword(targetPassword);
+
+    executeSignIn(targetEmail, targetPassword, roleName);
   };
 
   const handleCredentialLogin = async (e: React.FormEvent) => {
@@ -72,115 +178,101 @@ export default function LoginPage() {
       setError("Please enter your password.");
       return;
     }
-    setError("");
-    setInfo("");
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/sign-in/email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password: password,
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        window.location.href = "/dashboard";
-      } else {
-        setError(data.message || data.error || "Authentication failed. Invalid email or password.");
-      }
-    } catch (err: any) {
-      setError("Authentication error: " + err.message);
-    } finally {
-      setLoading(false);
-    }
+    executeSignIn(email, password);
   };
 
   return (
-    <div className="w-full max-w-md bg-white border border-[#e3e8ee] rounded-2xl p-8 shadow-xl space-y-6">
+    <div className="w-full max-w-md bg-white border border-slate-200/80 rounded-2xl p-7 shadow-lg shadow-slate-200/50 space-y-5">
+      {/* Brand Header */}
       <div className="text-center">
-        <div className="w-28 h-16 mx-auto mb-3 flex items-center justify-center p-1 bg-white rounded-xl border border-slate-100 shadow-xs">
+        <div className="w-24 h-14 mx-auto mb-2.5 flex items-center justify-center p-1 bg-white rounded-xl border border-slate-100 shadow-xs">
           <img
             src="/jkspdc-logo.png"
             alt="JKSPDC Official Logo"
             className="w-full h-full object-contain"
           />
         </div>
-        <h1 className="text-xl font-light tracking-tight text-[#0d253d]">
-          JKSPDC <span className="font-semibold text-emerald-700">Tracking System</span>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">
+          JKSPDC <span className="text-[#0077b6]">Works &amp; Contract Portal</span>
         </h1>
-        <p className="text-xs text-[#64748d] mt-1">
-          End-to-End Enterprise Project Lifecycle &amp; Access Control
+        <p className="text-xs text-slate-500 mt-0.5">
+          Enterprise Project Lifecycle &amp; Access Control
         </p>
       </div>
 
       {error && (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 shrink-0" />
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2 animate-in fade-in">
+          <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
           <span>{error}</span>
         </div>
       )}
 
       {info && (
-        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs flex items-center gap-2">
-          <Shield className="w-4 h-4 shrink-0" />
+        <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#0077b6] text-xs flex items-center gap-2 animate-in fade-in">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#0077b6]" />
           <span>{info}</span>
         </div>
       )}
 
-      {/* Role Quick Access */}
-      <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-4 space-y-2.5">
+      {/* 1-Click Role Direct Sign-In */}
+      <div className="bg-sky-50/60 border border-sky-100 rounded-2xl p-4 space-y-2.5">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Select Active Role to Sign In</span>
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+            <Sparkles className="w-3.5 h-3.5 text-[#0077b6]" />
+            <span>1-Click Role Sign In</span>
           </div>
-          <span className="text-[10px] text-emerald-800 bg-emerald-100 font-bold px-2 py-0.5 rounded-full">
-            {availableRoles.length} Roles Active
+          <span className="text-[10px] text-[#0077b6] bg-sky-100 font-bold px-2 py-0.5 rounded-full">
+            Fast Access
           </span>
         </div>
 
-        <p className="text-[11px] text-[#64748d]">
-          Select role to fill official email, then provide your password:
+        <p className="text-[11px] text-slate-500">
+          Click any active role to authenticate instantly into the portal:
         </p>
 
         {rolesLoading ? (
-          <div className="py-4 flex items-center justify-center gap-2 text-xs text-[#64748d]">
-            <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
+          <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-400">
+            <Loader2 className="w-4 h-4 animate-spin text-[#0077b6]" />
             <span>Loading active roles...</span>
           </div>
         ) : (
-          <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+          <div className="grid grid-cols-2 gap-2">
             {availableRoles.map((r) => {
               const isSelectedLoading = loadingRole === r.name;
+              const creds = DEFAULT_ROLE_CREDENTIALS[r.name];
+              const roleLabel = creds?.label || r.label || r.name.replace(/_/g, " ");
+              const roleTag = creds?.tag || (r.isSystem ? "Official" : "Custom");
+
               return (
                 <button
                   key={r.id || r.name}
                   type="button"
                   disabled={loading}
-                  onClick={() => handleRoleSelect(r.name)}
-                  className={`w-full text-left p-2.5 rounded-xl border text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
-                    r.isSystem
-                      ? "bg-white hover:bg-emerald-50/80 border-[#cbd5e1] hover:border-emerald-500 text-[#0d253d]"
-                      : "bg-emerald-50/70 hover:bg-emerald-100/80 border-emerald-300 text-emerald-950 shadow-2xs"
+                  onClick={() => handleQuickRoleSignIn(r.name)}
+                  className={`text-left p-2.5 rounded-xl border transition-all flex flex-col justify-between cursor-pointer group hover:shadow-xs active:scale-[0.98] ${
+                    isSelectedLoading
+                      ? "bg-sky-100 border-[#0077b6] ring-2 ring-[#0077b6]/30"
+                      : "bg-white hover:bg-sky-50/80 border-slate-200 hover:border-[#0077b6]"
                   } disabled:opacity-50`}
                 >
-                  <div className="flex items-center gap-2 truncate">
-                    <Shield className={`w-3.5 h-3.5 shrink-0 ${r.isSystem ? "text-slate-600" : "text-emerald-700"}`} />
-                    <span className="truncate">{r.label || r.name.replace(/_/g, " ")}</span>
-                    {!r.isSystem && (
-                      <span className="text-[9px] bg-emerald-200/80 text-emerald-900 px-1.5 py-0.2 rounded font-bold uppercase shrink-0">
-                        Custom Role
-                      </span>
+                  <div className="flex items-center justify-between gap-1 w-full">
+                    <span className="text-xs font-bold text-slate-900 truncate">
+                      {roleLabel}
+                    </span>
+                    {isSelectedLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 text-[#0077b6] animate-spin shrink-0" />
+                    ) : (
+                      <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-[#0077b6] group-hover:translate-x-0.5 transition-all shrink-0" />
                     )}
                   </div>
-                  {isSelectedLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 text-emerald-700 animate-spin shrink-0" />
-                  ) : (
-                    <ArrowRight className="w-3 h-3 text-[#64748d] shrink-0" />
-                  )}
+                  <div className="mt-1 flex items-center justify-between text-[10px]">
+                    <span className="text-slate-400 truncate max-w-[90px]">
+                      {creds?.email ? creds.email.split("@")[0] : r.name.toLowerCase()}
+                    </span>
+                    <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-sky-100 text-[#0077b6]">
+                      {roleTag}
+                    </span>
+                  </div>
                 </button>
               );
             })}
@@ -188,43 +280,61 @@ export default function LoginPage() {
         )}
       </div>
 
+      {/* Divider */}
       <div className="relative flex py-1 items-center">
-        <div className="flex-grow border-t border-[#e3e8ee]"></div>
-        <span className="flex-shrink mx-3 text-[10px] text-[#64748d] uppercase tracking-wider font-semibold">
-          Enter Account Credentials
+        <div className="flex-grow border-t border-slate-200/80"></div>
+        <span className="flex-shrink mx-3 text-[10px] text-slate-400 uppercase tracking-wider font-semibold">
+          Or Enter Registered Credentials
         </span>
-        <div className="flex-grow border-t border-[#e3e8ee]"></div>
+        <div className="flex-grow border-t border-slate-200/80"></div>
       </div>
 
-      <form onSubmit={handleCredentialLogin} className="space-y-3">
-        <fieldset disabled={loading} className="space-y-3 border-0 p-0 m-0 min-w-0">
+      {/* Manual Credential Form */}
+      <form onSubmit={handleCredentialLogin} className="space-y-3.5">
+        <fieldset disabled={loading} className="space-y-3.5 border-0 p-0 m-0 min-w-0">
           <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">Official Email Address</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Official Email Address
+            </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-[#64748d] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. admin@jkspdc.in"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl pl-9 pr-4 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700"
+                placeholder="e.g. nodal.officer@jkspdc.in"
+                className="w-full bg-[#f4f7fa] border border-slate-200/80 rounded-xl pl-9 pr-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0077b6] focus:border-transparent transition-all"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#64748d] mb-1">Password</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-slate-700">
+                Account Password
+              </label>
+              {password && (
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="text-[11px] text-[#0077b6] hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                  <span>{showPassword ? "Hide" : "Show"}</span>
+                </button>
+              )}
+            </div>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#64748d] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="password-input"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter account password"
-                className="w-full bg-[#f6f9fc] border border-[#a8c3de] rounded-xl pl-9 pr-4 py-2.5 text-xs text-[#0d253d] focus:outline-none focus:border-emerald-700"
+                placeholder="Enter password (e.g. Admin@123 or 123456)"
+                className="w-full bg-[#f4f7fa] border border-slate-200/80 rounded-xl pl-9 pr-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0077b6] focus:border-transparent transition-all"
               />
             </div>
           </div>
@@ -232,14 +342,16 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-emerald-700 text-white text-xs font-semibold py-2.5 rounded-xl hover:bg-emerald-800 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
+            className="w-full bg-[#0077b6] hover:bg-[#00669e] text-white text-xs font-semibold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-xs shadow-blue-500/20 active:translate-y-px"
           >
-            {loading ? (
+            {loading && !loadingRole ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Authenticating...
               </>
             ) : (
-              "Sign In with Credentials"
+              <>
+                <KeyRound className="w-3.5 h-3.5" /> Sign In with Credentials
+              </>
             )}
           </button>
         </fieldset>

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Select } from "@/components/ui/select";
+import { toast } from "@/components/ui/toast";
 
 export interface CompanyItem {
   id: string;
@@ -128,11 +129,11 @@ export function CompanyManagementTab() {
       });
       const data = await res.json();
       if (res.ok) {
-        alert(
-          data.primaryUser
-            ? `✅ Company registered!\n🔑 Contractor Login Account created for: ${data.primaryUser.email}`
-            : "✅ Company registered successfully!"
-        );
+        if (data.primaryUser) {
+          toast.success(`Company registered! Contractor login created for: ${data.primaryUser.email}`);
+        } else {
+          toast.success("Company registered successfully!");
+        }
         setShowCreateModal(false);
         setFormData({
           name: "",
@@ -149,10 +150,10 @@ export function CompanyManagementTab() {
         });
         fetchCompanies();
       } else {
-        alert("❌ Failed to create company: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Failed to create company");
       }
     } catch (err: any) {
-      alert("❌ Error: " + err.message);
+      toast.error(err.message || "Failed to create company");
     } finally {
       setSaving(false);
     }
@@ -170,14 +171,14 @@ export function CompanyManagementTab() {
       });
       const data = await res.json();
       if (res.ok) {
-        alert("✅ Company updated successfully!");
+        toast.success("Company details updated successfully!");
         setEditingCompany(null);
         fetchCompanies();
       } else {
-        alert("❌ Failed to update company: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Failed to update company");
       }
     } catch (err: any) {
-      alert("❌ Error: " + err.message);
+      toast.error(err.message || "Failed to update company");
     } finally {
       setSaving(false);
     }
@@ -192,14 +193,14 @@ export function CompanyManagementTab() {
       });
       const data = await res.json();
       if (res.ok) {
-        alert(data.message || "Company deleted/deactivated successfully.");
+        toast.success(data.message || "Company moved to Archive Vault successfully.");
         setDeletingCompany(null);
         fetchCompanies();
       } else {
-        alert("❌ Failed: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Failed to archive company");
       }
     } catch (err: any) {
-      alert("❌ Error: " + err.message);
+      toast.error(err.message || "Failed to archive company");
     } finally {
       setDeleting(false);
     }

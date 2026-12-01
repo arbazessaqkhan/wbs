@@ -52,67 +52,77 @@ export function SiteEngineerDashboard({ projects }: SiteEngineerDashboardProps) 
   }, 0);
 
   return (
-    <div className="space-y-8 font-sans">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
-              Field Operations
-            </span>
-            <span className="text-xs text-[#64748d]">Site Engineer & Quality Inspector Workspace</span>
+    <div className="space-y-6 font-sans pb-28">
+      {/* Header Banner matching Image 1 */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#0077b6] text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
+            <HardHat className="w-6 h-6" />
           </div>
-          <h1 className="text-xl font-light text-[#0d253d] mt-1.5">
-            JKSPDC Site Engineer <span className="font-semibold text-emerald-700">Field Inspection & Verification Portal</span>
-          </h1>
-          <p className="text-xs text-[#64748d] mt-1 max-w-2xl">
-            Physical on-site sub-stage verification, quality inspection logging, and Hydro-Electric Early Warning System (EWS) safety compliance
-          </p>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Site Engineer Field Operations</h1>
+              <span className="bg-sky-50 text-[#0077b6] text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border border-sky-200/80">
+                Field Operations
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+              Physical on-site sub-stage verification, quality inspection logging, and Hydro-Electric Early Warning System (EWS) safety compliance
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Field Operations KPIs */}
+      {/* Field Operations KPIs matching Image 1 */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-[#0077b6] transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Site Projects Monitored</span>
-            <HardHat className="w-4 h-4 text-emerald-700" />
+            <span className="text-xs font-semibold text-slate-600">Site Projects Monitored</span>
+            <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#0077b6] flex items-center justify-center">
+              <HardHat className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{projects.length}</p>
-          <span className="text-[11px] text-[#64748d] block mt-1">Active Site Locations</span>
+          <p className="text-2xl font-bold font-tabular text-slate-900 mt-2">{projects.length}</p>
+          <span className="text-[11px] text-slate-500 block mt-1">Active Site Locations</span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Pending Field Verifications</span>
-            <Clock className="w-4 h-4 text-amber-600" />
+            <span className="text-xs font-semibold text-slate-600">Pending Field Verifications</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <Clock className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{pendingVerifications.length}</p>
+          <p className="text-2xl font-bold font-tabular text-amber-600 mt-2">{pendingVerifications.length}</p>
           <span className="text-[11px] text-amber-700 font-medium block mt-1">
             Sub-stages Awaiting On-Site Check
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Verified Sub-Stages</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+            <span className="text-xs font-semibold text-slate-600">Verified Sub-Stages</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">
-            {verifiedMilestonesCount} <span className="text-sm font-normal text-[#64748d]">/ {totalMilestonesCount}</span>
+          <p className="text-2xl font-bold font-tabular text-slate-900 mt-2">
+            {verifiedMilestonesCount} <span className="text-sm font-normal text-slate-500">/ {totalMilestonesCount}</span>
           </p>
           <span className="text-[11px] text-emerald-700 font-medium block mt-1">
             {totalMilestonesCount > 0 ? Math.round((verifiedMilestonesCount / totalMilestonesCount) * 100) : 0}% Field Verification Rate
           </span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-purple-500 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">HEP EWS Active Sites</span>
-            <MapPin className="w-4 h-4 text-emerald-700" />
+            <span className="text-xs font-semibold text-slate-600">HEP EWS Active Sites</span>
+            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+              <MapPin className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{ewsProjects.length}</p>
-          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
+          <p className="text-2xl font-bold font-tabular text-slate-900 mt-2">{ewsProjects.length}</p>
+          <span className="text-[11px] text-purple-700 font-medium block mt-1">
             Safety & Warning Checklists Tracked
           </span>
         </div>

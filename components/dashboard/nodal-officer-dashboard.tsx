@@ -42,69 +42,80 @@ export function NodalOfficerDashboard({ projects }: NodalOfficerDashboardProps) 
   });
 
   return (
-    <div className="space-y-8 font-sans">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="bg-emerald-50 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-emerald-200">
-              Authority Portal
-            </span>
-            <span className="text-xs text-[#64748d]">Nodal Officer & System Admin Command Center</span>
+    <div className="space-y-6 font-sans pb-28">
+      {/* Header Banner matching Image 1 */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#0077b6] text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
+            <ShieldCheck className="w-6 h-6" />
           </div>
-          <h1 className="text-xl font-light text-[#0d253d] mt-1.5">
-            JKSPDC Nodal Officer <span className="font-semibold text-emerald-700">Approval & Governance Portal</span>
-          </h1>
-          <p className="text-xs text-[#64748d] mt-1 max-w-2xl">
-            Project baseline gatekeeping, WBS approval, gatekeeper sign-offs, and formal EOT/LD imposition orders
-          </p>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Nodal Officer Governance Portal</h1>
+              <span className="bg-sky-50 text-[#0077b6] text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border border-sky-200/80">
+                Authority Portal
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+              Project baseline gatekeeping, WBS approval, gatekeeper sign-offs, and formal EOT/LD imposition orders
+            </p>
+          </div>
         </div>
         <Link
           href="/projects/new"
-          className="bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-emerald-800 transition-all shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
+          className="bg-[#0077b6] hover:bg-[#00669e] text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-blue-500/20 flex items-center gap-2 shrink-0 cursor-pointer active:translate-y-px"
         >
-          <Plus className="w-4 h-4" /> Initiate New Project
+          <Plus className="w-4 h-4" />
+          <span>Initiate New Project</span>
         </Link>
       </div>
 
-      {/* Control KPIs */}
+      {/* Control KPIs matching Image 1 */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-[#0077b6] transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Total Monitored Projects</span>
-            <Building2 className="w-4 h-4 text-emerald-700" />
+            <span className="text-xs font-semibold text-slate-600">Total Monitored Projects</span>
+            <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#0077b6] flex items-center justify-center">
+              <Building2 className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{projects.length}</p>
-          <span className="text-[11px] text-[#64748d] block mt-1">Active Monitored Contracts</span>
+          <p className="text-2xl font-bold font-tabular text-slate-900 mt-2">{projects.length}</p>
+          <span className="text-[11px] text-slate-500 block mt-1">Active Monitored Contracts</span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-amber-500 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Pending Baseline Locks</span>
-            <Lock className="w-4 h-4 text-amber-600" />
+            <span className="text-xs font-semibold text-slate-600">Pending Baseline Locks</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <Lock className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{pendingBaselineProjects.length}</p>
+          <p className="text-2xl font-bold font-tabular text-amber-600 mt-2">{pendingBaselineProjects.length}</p>
           <span className="text-[11px] text-amber-700 font-medium block mt-1">Awaiting Nodal WBS Review</span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-emerald-600 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-emerald-500 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Active Execution Works</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-700" />
+            <span className="text-xs font-semibold text-slate-600">Active Execution Works</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-[#0d253d] mt-1">{activeProjects.length}</p>
+          <p className="text-2xl font-bold font-tabular text-slate-900 mt-2">{activeProjects.length}</p>
           <span className="text-[11px] text-emerald-700 font-medium block mt-1">Locked Baseline Schedule</span>
         </div>
 
-        <div className="bg-white border border-[#e3e8ee] p-5 rounded-2xl shadow-xs hover:border-rose-500 transition-all">
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs hover:border-rose-500 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#64748d] uppercase font-bold tracking-wider">Gate & EOT Review Queue</span>
-            <ShieldAlert className="w-4 h-4 text-rose-600" />
+            <span className="text-xs font-semibold text-slate-600">Gate & EOT Review Queue</span>
+            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+              <ShieldAlert className="w-4 h-4" />
+            </div>
           </div>
-          <p className="text-2xl font-bold font-tabular text-rose-700 mt-1">
+          <p className="text-2xl font-bold font-tabular text-rose-600 mt-2">
             {gatePhasesPending.length + delayReviewsPending.length}
           </p>
-          <span className="text-[11px] text-rose-700 font-medium block mt-1">Pending Gatekeeper Orders</span>
+          <span className="text-[11px] text-rose-600 font-medium block mt-1">Pending Gatekeeper Orders</span>
         </div>
       </div>
 

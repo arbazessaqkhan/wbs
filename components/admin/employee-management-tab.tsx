@@ -25,6 +25,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Select } from "@/components/ui/select";
+import { toast } from "@/components/ui/toast";
 import { calculateEmployeeCode } from "@/lib/emp-code";
 
 export interface EmployeeItem {
@@ -156,7 +157,7 @@ export function EmployeeManagementTab() {
       });
       const data = await res.json();
       if (res.ok) {
-        alert("✅ JKSPDC Employee registered successfully!");
+        toast.success("JKSPDC Employee registered successfully!");
         setShowCreateModal(false);
         const defRole = "SITE_ENGINEER";
         const defDept = "Civil & Hydro Projects";
@@ -172,10 +173,10 @@ export function EmployeeManagementTab() {
         });
         fetchEmployees();
       } else {
-        alert("❌ Failed to create employee: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Failed to create employee");
       }
     } catch (err: any) {
-      alert("❌ Error: " + err.message);
+      toast.error(err.message || "Failed to create employee");
     } finally {
       setSaving(false);
     }
@@ -193,14 +194,14 @@ export function EmployeeManagementTab() {
       });
       const data = await res.json();
       if (res.ok) {
-        alert("✅ Employee updated successfully!");
+        toast.success("Employee details updated successfully!");
         setEditingEmployee(null);
         fetchEmployees();
       } else {
-        alert("❌ Failed to update employee: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Failed to update employee");
       }
     } catch (err: any) {
-      alert("❌ Error: " + err.message);
+      toast.error(err.message || "Failed to update employee");
     } finally {
       setSaving(false);
     }
@@ -215,14 +216,14 @@ export function EmployeeManagementTab() {
       });
       const data = await res.json();
       if (res.ok) {
-        alert("✅ Employee archived successfully!");
+        toast.success("Employee moved to Archive Vault successfully!");
         setArchivingEmployee(null);
         fetchEmployees();
       } else {
-        alert("❌ Failed: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Failed to archive employee");
       }
     } catch (err: any) {
-      alert("❌ Error: " + err.message);
+      toast.error(err.message || "Failed to archive employee");
     } finally {
       setArchiving(false);
     }

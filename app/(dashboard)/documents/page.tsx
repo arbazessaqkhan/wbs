@@ -43,25 +43,28 @@ export default function DocumentsPage() {
   );
 
   return (
-    <div className="space-y-8">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] rounded-2xl p-6 shadow-xs">
-        <div>
-          <h1 className="text-xl font-light text-[#0d253d]">
-            Official Correspondence & <span className="font-semibold text-emerald-700">Document Portal</span>
-          </h1>
-          <p className="text-xs text-[#64748d]">
-            Official contractual correspondence, site directives, technical submittals, drawings, and enclosures exchanged between JKSPDC and Contractors
-          </p>
+    <div className="space-y-6 font-sans pb-28">
+      {/* Header Banner matching Image 1 */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#0077b6] text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
+            <FileText className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Official Documents & Correspondence</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Official contractual correspondence, site directives, technical submittals, drawings, and enclosures exchanged between JKSPDC and Contractors
+            </p>
+          </div>
         </div>
 
         {canUpload && (
           <button
             onClick={() => setShowUploadModal(true)}
-            className="bg-emerald-700 text-white hover:bg-emerald-800 text-xs font-semibold px-6 py-3 rounded-full transition-all shadow-sm flex items-center gap-2 shrink-0"
+            className="bg-[#0077b6] hover:bg-[#00669e] text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-blue-500/20 flex items-center gap-2 shrink-0 cursor-pointer active:translate-y-px"
           >
             <UploadCloud className="w-4 h-4" />
-            Upload Document Batch to Cloud
+            <span>Upload Document to Cloud</span>
           </button>
         )}
       </div>

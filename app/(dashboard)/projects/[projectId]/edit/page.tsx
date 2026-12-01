@@ -76,7 +76,12 @@ export default function EditProjectPage({ params }: { params: Promise<{ projectI
     isEwsProject: false,
     companyId: "",
     status: "AWARD",
+    workId: "",
+    tenderId: "",
   });
+
+  const [worksList, setWorksList] = useState<any[]>([]);
+  const [tendersList, setTendersList] = useState<any[]>([]);
 
   const refreshWorkTypes = async () => {
     try {
@@ -146,6 +151,22 @@ export default function EditProjectPage({ params }: { params: Promise<{ projectI
           setExistingDocuments(proj.documents);
         }
 
+        // Load works and tenders for relationship selection
+        try {
+          const [wRes, tRes] = await Promise.all([
+            fetch("/api/works"),
+            fetch("/api/tenders"),
+          ]);
+          if (wRes.ok) {
+            const wData = await wRes.json();
+            setWorksList(Array.isArray(wData) ? wData : wData.works || []);
+          }
+          if (tRes.ok) {
+            const tData = await tRes.json();
+            setTendersList(Array.isArray(tData) ? tData : tData.tenders || []);
+          }
+        } catch (_) {}
+
         setFormData({
           title: proj.title || "",
           code: proj.code || "",
@@ -159,6 +180,8 @@ export default function EditProjectPage({ params }: { params: Promise<{ projectI
           isEwsProject: Boolean(proj.isEwsProject),
           companyId: proj.companyId || (companyIds[0] || ""),
           status: proj.status || "AWARD",
+          workId: proj.workId || "",
+          tenderId: proj.tenderId || "",
         });
       } catch (err: any) {
         setError(err.message || "Failed to load project data");
@@ -326,6 +349,46 @@ export default function EditProjectPage({ params }: { params: Promise<{ projectI
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
+                Parent Sanctioned Work <span className="text-slate-400 font-normal">(Work Register)</span>
+              </label>
+              <Select
+                value={formData.workId || ""}
+                disabled={saving}
+                onValueChange={(val) => setFormData((prev) => ({ ...prev, workId: val }))}
+                placeholder="Search and select parent Work..."
+                triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-semibold"
+                options={[
+                  { value: "", label: "(None — Standalone Contract Package)" },
+                  ...worksList.map((w: any) => ({
+                    value: w.id,
+                    label: `${w.officialReference || w.workReference || w.id} — ${w.title} (${w.owningUnit?.name || w.workType || "Wing"})`,
+                  })),
+                ]}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
+                Originating Tender / e-NIT <span className="text-slate-400 font-normal">(Procurement)</span>
+              </label>
+              <Select
+                value={formData.tenderId || ""}
+                disabled={saving}
+                onValueChange={(val) => setFormData((prev) => ({ ...prev, tenderId: val }))}
+                placeholder="Search and select originating Tender..."
+                triggerClassName="bg-[#f6f9fc] border border-[#a8c3de] rounded-xl px-3.5 py-2.5 text-xs text-[#0d253d] font-semibold"
+                options={[
+                  { value: "", label: "(None — Direct / Other Award)" },
+                  ...tendersList.map((t: any) => ({
+                    value: t.id,
+                    label: `${t.tenderReference || t.nitNumber || t.id} — ${t.title} (${t.stage || t.status || "Tender"})`,
+                  })),
+                ]}
+              />
+            </div>
+
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold text-[#0d253d] mb-1.5">
                 Project Work Title <span className="text-rose-500">*</span>

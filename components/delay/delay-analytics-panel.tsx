@@ -22,6 +22,8 @@ import {
   Info,
   History,
   Calendar,
+  Upload,
+  Paperclip,
 } from "lucide-react";
 import { Select } from "@/components/ui/select";
 
@@ -79,6 +81,7 @@ export function DelayAnalyticsPanel({
   );
   const [flatLdReason, setFlatLdReason] = useState<string>("");
   const [flatLdDocUrl, setFlatLdDocUrl] = useState<string>("");
+  const [flatLdUploading, setFlatLdUploading] = useState<boolean>(false);
 
   // -------------------------------------------------------------
   // COMMON & AUDIT STATE
@@ -91,6 +94,7 @@ export function DelayAnalyticsPanel({
   // Contractor EOT / Dispute State
   const [contractorCategory, setContractorCategory] = useState<"FORCE_MAJEURE" | "JKSPDC_DELAY" | "UNFORESEEN_SITE">("JKSPDC_DELAY");
   const [contractorDocUrl, setContractorDocUrl] = useState<string>("");
+  const [contractorDocUploading, setContractorDocUploading] = useState<boolean>(false);
   const [contractorDays, setContractorDays] = useState<string>("30");
   const [contractorReason, setContractorReason] = useState<string>("");
   const [disputeRecordId, setDisputeRecordId] = useState<string | null>(null);
@@ -1082,15 +1086,49 @@ export function DelayAnalyticsPanel({
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Supporting Document Link / Official Notice Memo URL (Optional):
+                  Supporting Document / Official Notice Memo Attachment (PDF or Image):
                 </label>
-                <input
-                  type="text"
-                  placeholder="https://... or notice memo link"
-                  value={flatLdDocUrl}
-                  onChange={(e) => setFlatLdDocUrl(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-[#0d253d]"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                    disabled={flatLdUploading}
+                    onChange={async (e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        const file = e.target.files[0];
+                        setFlatLdUploading(true);
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", file);
+                          fd.append("projectId", projectId);
+                          fd.append("category", "LD_NOTICE");
+                          fd.append("title", `LD Notice Memo (${file.name})`);
+                          const res = await fetch("/api/upload", { method: "POST", body: fd });
+                          if (res.ok) {
+                            const data = await res.json();
+                            setFlatLdDocUrl(data.fileUrl);
+                          }
+                        } catch (err) {
+                          console.error(err);
+                        } finally {
+                          setFlatLdUploading(false);
+                        }
+                      }
+                    }}
+                    className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0077b6] hover:file:bg-blue-100 border border-slate-300 rounded-lg p-1.5 bg-white cursor-pointer"
+                  />
+                </div>
+                {flatLdUploading && (
+                  <p className="text-[11px] text-[#0077b6] flex items-center gap-1 mt-1 font-medium">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Uploading document...
+                  </p>
+                )}
+                {flatLdDocUrl && !flatLdUploading && (
+                  <p className="text-[11px] text-emerald-700 flex items-center gap-1 mt-1 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    Attached: <a href={flatLdDocUrl} target="_blank" rel="noreferrer" className="underline font-mono">{flatLdDocUrl}</a>
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1212,14 +1250,50 @@ export function DelayAnalyticsPanel({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Supporting Document Link / Weather Report (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="https://..."
-                    value={contractorDocUrl}
-                    onChange={(e) => setContractorDocUrl(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800"
-                  />
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Supporting Document / Weather Report Attachment (PDF or Image, Optional)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                      disabled={contractorDocUploading}
+                      onChange={async (e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          const file = e.target.files[0];
+                          setContractorDocUploading(true);
+                          try {
+                            const fd = new FormData();
+                            fd.append("file", file);
+                            fd.append("projectId", projectId);
+                            fd.append("category", "DELAY_EVIDENCE");
+                            fd.append("title", `Delay Evidence (${file.name})`);
+                            const res = await fetch("/api/upload", { method: "POST", body: fd });
+                            if (res.ok) {
+                              const data = await res.json();
+                              setContractorDocUrl(data.fileUrl);
+                            }
+                          } catch (err) {
+                            console.error(err);
+                          } finally {
+                            setContractorDocUploading(false);
+                          }
+                        }
+                      }}
+                      className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0077b6] hover:file:bg-blue-100 border border-slate-300 rounded-lg p-1.5 bg-white cursor-pointer"
+                    />
+                  </div>
+                  {contractorDocUploading && (
+                    <p className="text-[11px] text-[#0077b6] flex items-center gap-1 mt-1 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Uploading report...
+                    </p>
+                  )}
+                  {contractorDocUrl && !contractorDocUploading && (
+                    <p className="text-[11px] text-emerald-700 flex items-center gap-1 mt-1 font-medium">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      Attached: <a href={contractorDocUrl} target="_blank" rel="noreferrer" className="underline font-mono">{contractorDocUrl}</a>
+                    </p>
+                  )}
                 </div>
 
                 <button

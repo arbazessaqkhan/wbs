@@ -163,7 +163,7 @@ export function ReleasePaymentModal({ isOpen, onClose, payment, onSuccess }: Rel
             <button
               type="submit"
               disabled={submitting}
-              className="bg-[#047857] hover:bg-[#065f46] text-white px-5 py-2 rounded-xl text-xs font-semibold transition-all shadow-md flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-[#0077b6] hover:bg-[#00669e] text-white px-5 py-2.5 rounded-xl text-xs font-semibold transition-all shadow-sm shadow-blue-500/20 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:translate-y-px"
             >
               {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
               <span>{submitting ? "Processing Release..." : "Confirm & Release Net Payment"}</span>

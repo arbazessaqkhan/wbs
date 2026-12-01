@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Select } from "@/components/ui/select";
 import {
   X,
   Layers,
@@ -439,17 +440,19 @@ export function PhaseTypeManagementModal({
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
                   Reassign existing phases to:
                 </label>
-                <select
+                <Select
                   value={reassignTo}
                   onChange={(e) => setReassignTo(e.target.value)}
-                  className="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  className="w-full"
+                  triggerClassName="w-full bg-white border border-[#a8c3de] rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  aria-label="Reassign existing phases to category"
                 >
                   {defaultReassignOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label} ({opt.value})
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
 

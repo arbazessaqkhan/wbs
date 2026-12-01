@@ -79,6 +79,38 @@ export async function GET(
             },
           },
         },
+        work: {
+          select: {
+            id: true,
+            workReference: true,
+            title: true,
+            status: true,
+            approvedEstimate: true,
+          },
+        },
+        tender: {
+          select: {
+            id: true,
+            tenderReference: true,
+            nitNumber: true,
+            title: true,
+            status: true,
+            stage: true,
+            estimatedValue: true,
+            awardedValue: true,
+          },
+        },
+        scopeItems: {
+          orderBy: { displayOrder: "asc" },
+          include: {
+            revisions: {
+              orderBy: { revisionNumber: "desc" },
+            },
+          },
+        },
+        paymentTerms: {
+          orderBy: { sequence: "asc" },
+        },
       },
     });
 
@@ -146,6 +178,27 @@ export async function PUT(
         "assignedCompanyIds",
         "assignedEmployeeIds",
         "action",
+        "agreementNumber",
+        "agreementDate",
+        "agreementDocumentUrl",
+        "contractCategory",
+        "contractDescription",
+        "currency",
+        "engineerInChargeName",
+        "engineerInChargeDesignation",
+        "engineerInChargeOffice",
+        "eicUserId",
+        "commencementBasis",
+        "commencementTriggerDate",
+        "completionPeriodMonths",
+        "completionPeriodDays",
+        "commencementDate",
+        "contractualCompletionDate",
+        "commencementRemarks",
+        "governingClauseRemarks",
+        "commencementRequiresReview",
+        "workId",
+        "tenderId",
       ];
       fieldNames.forEach((f) => {
         const val = formData.get(f);
@@ -343,6 +396,31 @@ export async function PUT(
     } else if (parsedCompanyIds && parsedCompanyIds.length > 0) {
       updateData.companyId = parsedCompanyIds[0];
     }
+
+    // Delivery B2: Contract Identity, Commencement, and Scope Management
+    if (body.agreementNumber !== undefined) updateData.agreementNumber = body.agreementNumber ? body.agreementNumber.trim() : null;
+    if (body.agreementDate !== undefined) updateData.agreementDate = body.agreementDate ? new Date(body.agreementDate) : null;
+    if (body.agreementDocumentUrl !== undefined) updateData.agreementDocumentUrl = body.agreementDocumentUrl ? body.agreementDocumentUrl.trim() : null;
+    if (body.contractCategory !== undefined) updateData.contractCategory = body.contractCategory ? body.contractCategory.trim() : null;
+    if (body.contractDescription !== undefined) updateData.contractDescription = body.contractDescription ? body.contractDescription.trim() : null;
+    if (body.currency !== undefined) updateData.currency = body.currency || "INR";
+    if (body.engineerInChargeName !== undefined) updateData.engineerInChargeName = body.engineerInChargeName ? body.engineerInChargeName.trim() : null;
+    if (body.engineerInChargeDesignation !== undefined) updateData.engineerInChargeDesignation = body.engineerInChargeDesignation ? body.engineerInChargeDesignation.trim() : null;
+    if (body.engineerInChargeOffice !== undefined) updateData.engineerInChargeOffice = body.engineerInChargeOffice ? body.engineerInChargeOffice.trim() : null;
+    if (body.eicUserId !== undefined) updateData.eicUserId = body.eicUserId ? body.eicUserId.trim() : null;
+
+    if (body.commencementBasis !== undefined) updateData.commencementBasis = body.commencementBasis ? body.commencementBasis.trim() : null;
+    if (body.commencementTriggerDate !== undefined) updateData.commencementTriggerDate = body.commencementTriggerDate ? new Date(body.commencementTriggerDate) : null;
+    if (body.completionPeriodMonths !== undefined) updateData.completionPeriodMonths = body.completionPeriodMonths !== null && body.completionPeriodMonths !== "" ? parseFloat(body.completionPeriodMonths) : null;
+    if (body.completionPeriodDays !== undefined) updateData.completionPeriodDays = body.completionPeriodDays !== null && body.completionPeriodDays !== "" ? parseInt(body.completionPeriodDays, 10) : null;
+    if (body.commencementDate !== undefined) updateData.commencementDate = body.commencementDate ? new Date(body.commencementDate) : null;
+    if (body.contractualCompletionDate !== undefined) updateData.contractualCompletionDate = body.contractualCompletionDate ? new Date(body.contractualCompletionDate) : null;
+    if (body.commencementRemarks !== undefined) updateData.commencementRemarks = body.commencementRemarks ? body.commencementRemarks.trim() : null;
+    if (body.governingClauseRemarks !== undefined) updateData.governingClauseRemarks = body.governingClauseRemarks ? body.governingClauseRemarks.trim() : null;
+    if (body.commencementRequiresReview !== undefined) updateData.commencementRequiresReview = String(body.commencementRequiresReview) === "true" || body.commencementRequiresReview === true;
+
+    if (body.workId !== undefined) updateData.workId = body.workId ? body.workId.trim() : null;
+    if (body.tenderId !== undefined) updateData.tenderId = body.tenderId ? body.tenderId.trim() : null;
 
     const updated = await db.project.update({
       where: { id: projectId },

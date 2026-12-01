@@ -231,6 +231,8 @@ export async function POST(req: NextRequest) {
         isEwsProject: Boolean(isEwsProject),
         workType,
         companyId: companyId || null,
+        workId: body.workId || null,
+        tenderId: body.tenderId || null,
         status: ProjectStatus.AWARD,
         isArchived: false,
       },

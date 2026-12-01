@@ -433,7 +433,7 @@ function AdminPageContent() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#e3e8ee] p-6 rounded-2xl shadow-xs">
         <div>
           <h1 className="text-xl font-light text-[#0d253d]">
-            JKSPDC Enterprise <span className="font-semibold text-emerald-700">Administration & Governance</span>
+            JKSPDC Enterprise <span className="font-semibold text-[#0077b6]">Administration & Governance</span>
           </h1>
           <p className="text-xs text-[#64748d]">
             Manage external contractor firms, internal JKSPDC employees, role & module permission matrices, and user credentials.
@@ -482,7 +482,7 @@ function AdminPageContent() {
           onClick={() => handleTabChange("companies")}
           className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             activeSection === "companies"
-              ? "border-emerald-700 text-emerald-800"
+              ? "border-[#0077b6] text-[#0077b6]"
               : "border-transparent text-[#64748d] hover:text-[#0d253d]"
           }`}
         >
@@ -493,7 +493,7 @@ function AdminPageContent() {
           onClick={() => handleTabChange("employees")}
           className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             activeSection === "employees"
-              ? "border-emerald-700 text-emerald-800"
+              ? "border-[#0077b6] text-[#0077b6]"
               : "border-transparent text-[#64748d] hover:text-[#0d253d]"
           }`}
         >
@@ -504,7 +504,7 @@ function AdminPageContent() {
           onClick={() => handleTabChange("roles")}
           className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             activeSection === "roles"
-              ? "border-emerald-700 text-emerald-800"
+              ? "border-[#0077b6] text-[#0077b6]"
               : "border-transparent text-[#64748d] hover:text-[#0d253d]"
           }`}
         >
@@ -515,7 +515,7 @@ function AdminPageContent() {
           onClick={() => handleTabChange("users")}
           className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             activeSection === "users"
-              ? "border-emerald-700 text-emerald-800"
+              ? "border-[#0077b6] text-[#0077b6]"
               : "border-transparent text-[#64748d] hover:text-[#0d253d]"
           }`}
         >
@@ -526,7 +526,7 @@ function AdminPageContent() {
           onClick={() => handleTabChange("projects")}
           className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             activeSection === "projects"
-              ? "border-emerald-700 text-emerald-800"
+              ? "border-[#0077b6] text-[#0077b6]"
               : "border-transparent text-[#64748d] hover:text-[#0d253d]"
           }`}
         >
@@ -537,7 +537,7 @@ function AdminPageContent() {
           onClick={() => handleTabChange("archive")}
           className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             activeSection === "archive"
-              ? "border-emerald-700 text-emerald-800"
+              ? "border-[#0077b6] text-[#0077b6]"
               : "border-transparent text-[#64748d] hover:text-[#0d253d]"
           }`}
         >
@@ -548,7 +548,7 @@ function AdminPageContent() {
           onClick={() => handleTabChange("settings")}
           className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             activeSection === "settings"
-              ? "border-emerald-700 text-emerald-800"
+              ? "border-[#0077b6] text-[#0077b6]"
               : "border-transparent text-[#64748d] hover:text-[#0d253d]"
           }`}
         >

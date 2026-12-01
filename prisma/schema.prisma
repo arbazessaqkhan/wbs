@@ -110,6 +110,21 @@ model User {
   notifications Notification[]
 
   projectsAssigned ProjectUser[]
+  postings         EmployeePosting[]
+  worksCreated     Work[]            @relation("WorkCreatedBy")
+  workAssignments  WorkAssignment[]  @relation("AssignedWorkUser")
+  assignedWorkBy   WorkAssignment[]  @relation("AssignedWorkBy")
+  endedWorkBy      WorkAssignment[]  @relation("EndedWorkBy")
+  tenderLinksMade  WorkTenderLink[]  @relation("TenderLinkedBy")
+
+  tendersCreated        Tender[]                    @relation("TenderCreatedBy")
+  corrigendaIssued      TenderCorrigendum[]         @relation("CorrigendumIssuedBy")
+  clarificationsGiven   TenderClarification[]       @relation("ClarificationAnsweredBy")
+  proceedingsApproved   TenderCommitteeProceeding[] @relation("ProceedingApprovedBy")
+  proceedingsRecorded   TenderCommitteeProceeding[] @relation("ProceedingRecordedBy")
+  tenderDocsUploaded    TenderDocument[]            @relation("TenderDocUploadedBy")
+  tenderDocsVerified    TenderDocument[]            @relation("TenderDocVerifiedBy")
+  tenderAudits          TenderAuditEvent[]          @relation("TenderAuditActor")
 
   @@index([email])
   @@index([role])
@@ -215,10 +230,67 @@ model Project {
   company         Company?        @relation(fields: [companyId], references: [id])
   consortiumCompanies ProjectCompany[]
 
+  workId          String?
+  work            Work?           @relation("WorkProjects", fields: [workId], references: [id], onDelete: SetNull)
+
+  tenderId        String?
+  tender          Tender?         @relation("TenderProjects", fields: [tenderId], references: [id], onDelete: SetNull)
+
+  // Delivery B2: Contract Identity, Commencement, and Scope Management
+  agreementNumber             String?
+  agreementDate               DateTime?
+  agreementDocumentUrl        String?
+  contractCategory            String?
+  contractDescription         String?
+  currency                    String        @default("INR")
+  engineerInChargeName        String?
+  engineerInChargeDesignation String?
+  engineerInChargeOffice      String?
+  eicUserId                   String?
+
+  commencementBasis           String?       // LOA_DATE, AGREEMENT_DATE, SITE_HANDOVER, SPECIAL_TRIGGER, OTHER
+  commencementTriggerDate     DateTime?
+  completionPeriodMonths      Float?
+  completionPeriodDays        Int?
+  commencementDate            DateTime?
+  contractualCompletionDate   DateTime?
+  commencementRemarks         String?
+  governingClauseRemarks      String?
+  commencementRequiresReview  Boolean       @default(false)
+
+  scopeItems                  ContractScopeItem[]
+  scopeRevisions              ContractScopeRevision[]
+  paymentTerms                ContractPaymentTerm[]
+
+  // Delivery B3: Execution & Technical Monitoring
+  measurementBookEntries      MeasurementBookEntry[]
+  siteInspections             SiteInspection[]
+  technicalEquipmentRecords   TechnicalEquipmentRecord[]
+  milestoneProgressLogs       MilestoneProgressLog[]
+
+  // Delivery B4.3: Contract Administration
+  delayEvents                 ContractDelayEvent[]
+  eotRequests                 ContractEotRequest[]
+  ldAssessments               ContractLdAssessment[]
+  variations                  ContractVariation[]
+
+  // Delivery C: Completion & Post-Completion Management
+  completionReadiness         ContractCompletionReadiness[]
+  technicalAcceptances        ContractTechnicalAcceptance[]
+  completionCertificates      ContractCompletionCertificate[]
+  handovers                   ContractHandover[]
+  warrantyObligations         ContractWarrantyObligation[]
+  postCompletionDefects       PostCompletionDefect[]
+  amcObligations              ContractAmcObligation[]
+  amcVisits                   ContractAmcVisit[]
+  packageClosure              ContractPackageClosure?
+
   @@index([status])
   @@index([code])
   @@index([isArchived])
   @@index([companyId])
+  @@index([workId])
+  @@index([tenderId])
 }
 
 model Phase {
@@ -232,6 +304,12 @@ model Phase {
   plannedEnd           DateTime?
   actualStart          DateTime?
   actualEnd            DateTime?
+  
+  baselineStartDate    DateTime?
+  baselineEndDate      DateTime?
+  forecastStartDate    DateTime?
+  forecastEndDate      DateTime?
+  progressPercent      Float?        @default(0)
   
   contractorStart      DateTime?
   contractorEnd        DateTime?
@@ -280,6 +358,24 @@ model Milestone {
   actualDate           DateTime?
   status               String      @default("PENDING")
   
+  baselineStartDate       DateTime?
+  baselineEndDate         DateTime?
+  forecastStartDate       DateTime?
+  forecastEndDate         DateTime?
+  actualStartDate         DateTime?
+  plannedProgressPercent  Float?      @default(0)
+  reportedProgressPercent Float?      @default(0)
+  forecastProgressPercent Float?      @default(0)
+  verifiedProgressPercent Float?      @default(0)
+  scopeItemId             String?
+  predecessorIds          String      @default("[]")
+  responsibleParty        String?     @default("CONTRACTOR")
+  verificationStatus      String      @default("PENDING") // PENDING, SUBMITTED, UNDER_REVIEW, VERIFIED, REJECTED
+  progressEvidenceUrl     String?
+  verificationRemarks     String?
+  verifiedById            String?
+  verifiedByName          String?
+
   isGateMilestone      Boolean     @default(false)
   isTriggerForPayment  Boolean     @default(false)
   amount               Float?
@@ -303,6 +399,8 @@ model Milestone {
   payments             Payment[]
   documents            Document[]
   delayAnalytics       DelayAnalytics[]
+  progressLogs         MilestoneProgressLog[]
+  delayEvents          ContractDelayEvent[]
 
   @@index([phaseId])
 }
@@ -439,33 +537,317 @@ model Payment {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
+  // Delivery B4 & B4.1: Financial Hardening, BigInt Precision & Audit Preservation
+  claimedGrossPaise            BigInt?
+  verifiedGrossPaise           BigInt?
+  approvedGrossPaise           BigInt?
+  netDisbursablePaise          BigInt?
+  calculationBreakdown         String?
+  statutoryDeductionsSnapshot  String?
+
+  // Delivery B4.2: Bill Categories, Multi-Stage Workflow & Technical Scrutiny
+  billType                     String        @default("RA_BILL") // RA_BILL, ADVANCE_CLAIM, SUPPLY_EQUIPMENT, MILESTONE_BILL, IT_CONSULTANCY, SERVICE_AMC, FINAL_BILL
+  billingPeriodStart           DateTime?
+  billingPeriodEnd             DateTime?
+  receivedDate                 DateTime?
+  claimPurpose                 String?
+  paymentTermId                String?
+  submittingParty              String?
+  submittingPartyRole          String?
+  submissionChannel            String        @default("PORTAL") // PORTAL, PHYSICAL_ENTRY, EMAIL, OFFICIAL_LETTER
+  receivingOfficerId           String?
+  receivingOfficerName         String?
+  enteredById                  String?
+  enteredByName                String?
+  supportingDocuments          String?       // JSON string of attachments/invoices
+  revisionNumber               Int           @default(1)
+  parentBillId                 String?
+
+  technicalStatus              String?       // PENDING, UNDER_REVIEW, VERIFIED, PARTIALLY_VERIFIED, RETURNED_FOR_CORRECTION, REJECTED
+  technicalVerifiedById        String?
+  technicalVerifiedByName      String?
+  technicalVerifiedAt          DateTime?
+  technicalRemarks             String?
+  technicalEvidence            String?
+  technicalAcceptedAmount      Float?
+  technicalAcceptedPaise       BigInt?
+
+  financeStatus                String?       // PENDING, UNDER_SCRUTINY, SCRUTINIZED, RECOMMENDED, RETURNED_FOR_CORRECTION, REJECTED
+  financeAuditedAt             DateTime?
+  financeRemarks               String?
+  financeVerifiedAmount        Float?
+  financeVerifiedPaise         BigInt?
+
+  approvalStatus               String?       // PENDING, APPROVED, REJECTED
+  approvedById                 String?
+  approvedByName               String?
+  approvedAt                   DateTime?
+  approvalRemarks              String?
+  approvalReference            String?
+
+  isFinalBill                  Boolean       @default(false)
+  finalReconciliationSnapshot  String?
+
   project             Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   milestone           Milestone?    @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  paymentTerm         ContractPaymentTerm? @relation(fields: [paymentTermId], references: [id], onDelete: SetNull)
+  billAllocations     BillItemAllocation[]
+  billAudits          BillAllocationAudit[]
+  disbursements       PaymentDisbursement[]
+  ldAssessments       ContractLdAssessment[]
+  amcVisits           ContractAmcVisit[]
 
   @@index([projectId])
   @@index([status])
 }
 
+// Delivery B4 & B4.1: Measurement-to-Bill Allocation with Zero Cascading Deletion
+model BillItemAllocation {
+  id                 String            @id @default(cuid())
+  paymentId          String
+  scopeItemId        String
+  mbEntryId          String?
+  billedQuantity     Float
+  acceptedRate       Float
+  grossAmountPaise   BigInt
+  grossAmount        Float
+  status             String            @default("ALLOCATED") // ALLOCATED, AUDITED, PASSED, REJECTED, ADJUSTED
+  adjustmentQuantity Float             @default(0.0)
+  adjustmentReason   String?
+  variationRef       String?
+
+  // Delivery B4.2: Technical Deliverable Evidence & Verification
+  deliverableReference String?
+  technicalEvidence    String?
+  verifiedQuantity     Float?
+  verifiedAmount       Float?
+  verifiedAmountPaise  BigInt?
+
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  payment            Payment           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  scopeItem          ContractScopeItem @relation(fields: [scopeItemId], references: [id], onDelete: Restrict)
+  mbAllocations      BillAllocationMeasurementEntry[]
+
+  @@index([paymentId])
+  @@index([scopeItemId])
+  @@index([status])
+}
+
+// Delivery B4.1: 100% Traceability to Verified Measurement Book Records
+model BillAllocationMeasurementEntry {
+  id                 String                 @id @default(cuid())
+  allocationId       String
+  mbEntryId          String
+  allocatedQuantity  Float
+  mbNumber           String
+  pageNumber         Int?
+  entryDate          DateTime?
+  measuredBy         String?
+  checkedBy          String?
+  checkedAt          DateTime?
+  createdAt          DateTime               @default(now())
+
+  allocation         BillItemAllocation     @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  mbEntry            MeasurementBookEntry   @relation(fields: [mbEntryId], references: [id], onDelete: Restrict)
+
+  @@index([allocationId])
+  @@index([mbEntryId])
+}
+
+// Delivery B4 & B4.1: Append-Only Bill Allocation Audit Log
+model BillAllocationAudit {
+  id                 String            @id @default(cuid())
+  paymentId          String
+  scopeItemId        String?
+  action             String            // ALLOCATED, VERIFIED, AUDITED, PASSED, ADJUSTED, REJECTED
+  actorId            String?
+  actorName          String
+  actorRole          String
+  previousQuantity   Float?
+  newQuantity        Float?
+  amountPaise        BigInt?
+  details            String
+  createdAt          DateTime          @default(now())
+
+  payment            Payment           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([scopeItemId])
+}
+
 model BankGuarantee {
-  id              String   @id @default(cuid())
-  projectId       String
-  bgNumber        String   @unique
-  type            String   @default("PERFORMANCE_BG")
-  issuingBank     String
-  branchName      String?
-  amount          Float
-  issueDate       DateTime
-  expiryDate      DateTime
-  isVerified      Boolean  @default(false)
-  status          String   @default("ACTIVE")
+  id                  String   @id @default(cuid())
+  projectId           String
+  workId              String?
+  bgNumber            String   @unique
+  type                String   @default("PERFORMANCE_BG")
+  issuingBank         String
+  branchName          String?
+  amount              Float
+  originalAmount      Float?
+  issueDate           DateTime
+  expiryDate          DateTime
+  claimExpiryDate     DateTime?
+  documentUrl         String?
+  remarks             String?
+  instrumentCategory  String   @default("PERFORMANCE_BG")
+  securedObligation   String?
+  beneficiary         String?
+  isVerified          Boolean  @default(false)
+  verificationDate    DateTime?
+  verifiedBy          String?
+  status              String   @default("ACTIVE") // ACTIVE, EXTENDED, AMENDED, INVOCATION_PENDING, INVOKED, RELEASE_PENDING, RELEASED, EXPIRED
+  invokedAmount       Float    @default(0)
+  invocationNoticeRef String?
+  invocationDate      DateTime?
+  invocationOrderRef  String?
+  releasedAmount      Float    @default(0)
+  releaseDate         DateTime?
+  releaseAuthority    String?
+  releaseOrderRef     String?
+  releaseClearanceRef String?
+  replacementBgNumber String?
+  previousBgNumber    String?
 
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project             Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                Work?    @relation(fields: [workId], references: [id], onDelete: SetNull)
+  lifecycleEvents     BankGuaranteeLifecycleEvent[]
+  warrantyObligations ContractWarrantyObligation[]
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+}
+
+// Delivery B2: Scope, BOQ, Equipment & Deliverable Items
+model ContractScopeItem {
+  id                     String   @id @default(cuid())
+  projectId              String
+  project                Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  itemType               String   @default("BOQ_ITEM") // BOQ_ITEM, EQUIPMENT_SUPPLY, SERVICE_DELIVERABLE
+  itemNumber             String
+  description            String
+  technicalSpecification String?
+  category               String?
+  unit                   String?
+  quantity               Float?
+  acceptedRate           Float?
+  totalAmount            Float?
+  oemManufacturer        String?
+  modelNumber            String?
+  drawingReference       String?
+  frequency              String?
+  expectedEvidence       String?
+  responsibleParty       String?
+  contractualReference   String?
+  sourceDocumentRef      String?
+  displayOrder           Int      @default(0)
+  revisionNumber         Int      @default(1)
+  status                 String   @default("ACCEPTED") // ACCEPTED, AMENDED, SUPERSEDED, CANCELLED
+  amendmentReference     String?
+  amendmentDate          DateTime?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  createdById            String?
+
+  revisions                  ContractScopeRevision[]
+  measurementBookEntries     MeasurementBookEntry[]
+  technicalEquipmentRecords  TechnicalEquipmentRecord[]
+  billAllocations            BillItemAllocation[]
+  variationItems             ContractVariationItem[]
+
+  @@index([projectId])
+  @@index([itemType])
+  @@index([status])
+}
+
+// Delivery B2: Traceable Scope Revisions
+model ContractScopeRevision {
+  id               String            @id @default(cuid())
+  scopeItemId      String
+  scopeItem        ContractScopeItem @relation(fields: [scopeItemId], references: [id], onDelete: Cascade)
+  projectId        String
+  project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisionNumber   Int
+  changeType       String            // CREATED, RATE_REVISED, QUANTITY_REVISED, SPEC_AMENDED, CANCELLED
+  previousQuantity Float?
+  newQuantity      Float?
+  previousRate     Float?
+  newRate          Float?
+  previousAmount   Float?
+  newAmount        Float?
+  amendmentRef        String?
+  reason              String
+  authorizedBy        String
+  approvalStatus      String            @default("APPROVED") // DRAFT, SUBMITTED, APPROVED, RATIFIED, REJECTED
+  delegationAuthority String?           // e.g. "CHIEF_ENGINEER", "MANAGING_DIRECTOR", "BOARD"
+  signedDocRef        String?           // Signed variation order document reference
+  effectiveDate       DateTime?
+  createdAt           DateTime          @default(now())
+
+  @@index([scopeItemId])
+  @@index([projectId])
+}
+
+// Delivery B2: Agreed Payment Schedule Terms
+model ContractPaymentTerm {
+  id                  String   @id @default(cuid())
+  projectId           String
+  project             Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestoneName       String
+  sequence            Int      @default(1)
+  percentage          Float?
+  fixedAmount         Float?
+  calculationBasis    String?  // PERCENTAGE_OF_CONTRACT_VALUE, PERCENTAGE_OF_SUPPLY_VALUE, MILESTONE_FIXED, BOQ_RUNNING
+  applicableItemGroup String?
+  triggerEvent        String
+  requiredEvidence    String?
+  contractReference   String?
+  remarks             String?
+  status              String   @default("ACTIVE") // ACTIVE, SUPERSEDED, DEACTIVATED
+  isActive            Boolean  @default(true)
+  deactivatedAt       DateTime?
+  deactivatedBy       String?
+  deactivationReason  String?
+  amendmentReference  String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  payments            Payment[]
 
   @@index([projectId])
   @@index([status])
+}
+
+// Delivery B4.2: Partial and Full Payment Recording with Strict Segregation & UTR Tracking
+model PaymentDisbursement {
+  id                   String    @id @default(cuid())
+  paymentId            String
+  voucherNumber        String
+  paymentDate          DateTime
+  disbursedAmount      Float
+  disbursedAmountPaise BigInt
+  bankTxnRef          String?
+  paymentMode          String    @default("NEFT_RTGS") // NEFT_RTGS, TREASURY_TRANSFER, CHEQUE, DIRECT_CREDIT
+  payingOffice         String?
+  payingAuthority      String?
+  recordedById         String?
+  recordedByName       String
+  recordedByRole       String?
+  supportingEvidence   String?
+  remarks              String?
+  createdAt            DateTime  @default(now())
+
+  payment              Payment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([voucherNumber])
+  @@index([bankTxnRef])
 }
 
 model Communication {
@@ -548,8 +930,12 @@ model Company {
   email       String?
   phone       String?
   address     String?
-  status      String    @default("ACTIVE") // ACTIVE, INACTIVE, BLACKLISTED
-  isArchived  Boolean   @default(false)
+  status                   String    @default("ACTIVE") // ACTIVE, INACTIVE, BLACKLISTED
+  contractorClassification String    @default("COMPANY") // INDIVIDUAL_HUF, COMPANY, PARTNERSHIP_LLP, CONSORTIUM
+  panNumber                String?
+  gstin                    String?
+  taxExemptionDetails      String?
+  isArchived               Boolean   @default(false)
   archivedAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -608,3 +994,1200 @@ model ProjectCompany {
   @@index([projectId])
   @@index([companyId])
 }
+
+
+model OrganizationUnit {
+  id          String             @id @default(cuid())
+  name        String
+  code        String             @unique
+  type        String
+  discipline  String?
+  description String?
+  parentId    String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  parent      OrganizationUnit?  @relation("OrgUnitChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children    OrganizationUnit[] @relation("OrgUnitChildren")
+  postings    EmployeePosting[]
+  worksOwned  Work[]             @relation("WorkOwningUnit")
+  worksOriginated Work[]         @relation("WorkOriginatingUnit")
+
+  @@index([parentId])
+  @@index([type])
+  @@index([discipline])
+}
+
+model EmployeePosting {
+  id               String           @id @default(cuid())
+  userId           String
+  orgUnitId        String
+  designation      String?
+  postingOrderNo   String?
+  postingOrderDate DateTime?
+  startDate        DateTime         @default(now())
+  endDate          DateTime?
+  isCurrent        Boolean          @default(true)
+  remarks          String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgUnit          OrganizationUnit @relation(fields: [orgUnitId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isCurrent])
+  @@index([orgUnitId])
+}
+
+model Work {
+  id                   String           @id @default(cuid())
+  workReference        String           @unique
+  officialReference    String?
+  title                String
+  description          String?
+  workType             String           @default("CAPITAL_WORKS")
+  status               String           @default("DRAFT")
+  priority             String?
+  owningUnitId         String
+  originatingUnitId    String?
+  createdById          String
+  plannedStartDate     DateTime?
+  plannedEndDate       DateTime?
+  actualStartDate      DateTime?
+  actualEndDate        DateTime?
+  adminApprovalRef     String?
+  adminApprovalDate    DateTime?
+  adminApprovalRemarks String?
+  techSanctionRef      String?
+  techSanctionDate     DateTime?
+  techSanctionRemarks  String?
+  approvedEstimate     Float?
+  isArchived           Boolean          @default(false)
+  archivedAt           DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  owningUnit           OrganizationUnit @relation("WorkOwningUnit", fields: [owningUnitId], references: [id], onDelete: Restrict)
+  originatingUnit      OrganizationUnit? @relation("WorkOriginatingUnit", fields: [originatingUnitId], references: [id], onDelete: SetNull)
+  createdBy            User             @relation("WorkCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  projects                  Project[]        @relation("WorkProjects")
+  assignments               WorkAssignment[]
+  locations                 WorkLocation[]
+  tenderLinks               WorkTenderLink[]
+  auditEvents               WorkAuditEvent[]
+  measurementBookEntries    MeasurementBookEntry[]
+  siteInspections           SiteInspection[]
+  technicalEquipmentRecords TechnicalEquipmentRecord[]
+
+  // Delivery B4.3: Contract Administration
+  delayEvents               ContractDelayEvent[]
+  eotRequests               ContractEotRequest[]
+  ldAssessments             ContractLdAssessment[]
+  variations                ContractVariation[]
+  bankGuarantees            BankGuarantee[]
+
+  // Delivery C: Completion & Post-Completion Management
+  completionReadiness       ContractCompletionReadiness[]
+  technicalAcceptances      ContractTechnicalAcceptance[]
+  completionCertificates    ContractCompletionCertificate[]
+  handovers                 ContractHandover[]
+  warrantyObligations       ContractWarrantyObligation[]
+  postCompletionDefects     PostCompletionDefect[]
+  amcObligations            ContractAmcObligation[]
+  amcVisits                 ContractAmcVisit[]
+  packageClosures           ContractPackageClosure[]
+  formalClosure             WorkFormalClosure?
+
+  @@index([status])
+  @@index([workType])
+  @@index([owningUnitId])
+  @@index([isArchived])
+}
+
+model WorkAssignment {
+  id             String    @id @default(cuid())
+  workId         String
+  userId         String
+  assignmentRole String
+  isPrimary      Boolean   @default(false)
+  isActive       Boolean   @default(true)
+  assignedAt     DateTime  @default(now())
+  assignedById   String
+  endedAt        DateTime?
+  endedById      String?
+  remarks        String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  work           Work      @relation(fields: [workId], references: [id], onDelete: Restrict)
+  user           User      @relation("AssignedWorkUser", fields: [userId], references: [id], onDelete: Restrict)
+  assignedBy     User      @relation("AssignedWorkBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  endedBy        User?     @relation("EndedWorkBy", fields: [endedById], references: [id], onDelete: SetNull)
+
+  @@index([workId])
+  @@index([userId])
+  @@index([workId, isPrimary])
+}
+
+model WorkLocation {
+  id          String   @id @default(cuid())
+  workId      String
+  name        String
+  description String?
+  district    String?
+  coordinates String?
+  createdAt   DateTime @default(now())
+
+  work        Work     @relation(fields: [workId], references: [id], onDelete: Restrict)
+
+  @@index([workId])
+}
+
+model Tender {
+  id                     String           @id @default(cuid())
+  tenderReference        String           @unique
+  title                  String
+  description            String?
+  status                 String           @default("DRAFT")
+  publicationDate        DateTime?
+  estimatedValue         Float?
+  remarks                String?
+  nitNumber              String?
+  nitDate                DateTime?
+  procurementCategory    String?          @default("WORKS")
+  procurementMethod      String?          @default("OPEN_E_TENDER_TWO_COVER")
+  currency               String           @default("INR")
+  bidSubmissionStartDate DateTime?
+  bidSubmissionEndDate   DateTime?
+  bidOpeningDate         DateTime?
+  preBidMeetingDate      DateTime?
+  preBidMeetingVenue     String?
+  techBidOpeningDate     DateTime?
+  finBidOpeningDate      DateTime?
+  evalCompletedDate      DateTime?
+  awardedDate            DateTime?
+  winningBidderName      String?
+  awardedValue           Float?
+  stage                  String?          @default("NIT_PUBLISHED")
+  createdById            String?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  createdBy              User?            @relation("TenderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  workLinks              WorkTenderLink[]
+  projects               Project[]        @relation("TenderProjects")
+  corrigenda             TenderCorrigendum[]
+  clarifications         TenderClarification[]
+  bidders                TenderBidder[]
+  committeeProceedings  TenderCommitteeProceeding[]
+  documents              TenderDocument[]
+  auditEvents            TenderAuditEvent[]
+
+  @@index([status])
+  @@index([stage])
+}
+
+model TenderCorrigendum {
+  id                    String    @id @default(cuid())
+  tenderId              String
+  corrigendumNumber     Int
+  issueDate             DateTime  @default(now())
+  subject               String
+  details               String?
+  revisedSubmissionDate DateTime?
+  revisedOpeningDate    DateTime?
+  documentUrl           String?
+  issuedById            String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  tender                Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  issuedBy              User?     @relation("CorrigendumIssuedBy", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@unique([tenderId, corrigendumNumber])
+  @@index([tenderId])
+}
+
+model TenderClarification {
+  id                String    @id @default(cuid())
+  tenderId          String
+  queryNumber       Int
+  queryText         String
+  raisedBy          String
+  sourceChannel     String    @default("LETTER")
+  receivedDate      DateTime?
+  response          String?
+  clarificationDate DateTime?
+  answeredById      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  tender            Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  answeredBy        User?     @relation("ClarificationAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+
+  @@index([tenderId])
+}
+
+model TenderBidder {
+  id                         String    @id @default(cuid())
+  tenderId                   String
+  bidderName                 String
+  leadPartner                String?
+  consortiumDetails          String?
+  submissionDate             DateTime?
+  isTechnicalResponsive      Boolean?
+  technicalScore             Float?
+  technicalEvaluationRemarks String?
+  financialBidAmount         Float?
+  evaluatedRank              String?
+  financialEvaluationRemarks String?
+  awardStatus                String    @default("PENDING")
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  tender                     Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+
+  @@index([tenderId])
+}
+
+model TenderCommitteeProceeding {
+  id                   String    @id @default(cuid())
+  tenderId             String
+  meetingType          String
+  meetingDate          DateTime  @default(now())
+  proceedingsSummary   String
+  recommendations      String?
+  approverDesignation  String?
+  isApproved           Boolean   @default(false)
+  approvedAt           DateTime?
+  approvedById         String?
+  recordedById         String?
+  documentUrl          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tender               Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  approvedBy           User?     @relation("ProceedingApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  recordedBy           User?     @relation("ProceedingRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([tenderId])
+}
+
+model TenderDocument {
+  id              String    @id @default(cuid())
+  tenderId        String
+  title           String
+  category        String
+  fileUrl         String
+  fileSize        Int?
+  mimeType        String?
+  documentDate    DateTime?
+  receivedDate    DateTime?
+  submittingParty String?
+  sourceChannel   String?   @default("OFFICIAL_CHANNEL")
+  version         Int       @default(1)
+  isLatest        Boolean   @default(true)
+  isConfidential  Boolean   @default(true)
+  uploadedById    String
+  verifiedById    String?
+  verifiedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tender          Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  uploadedBy      User      @relation("TenderDocUploadedBy", fields: [uploadedById], references: [id])
+  verifiedBy      User?     @relation("TenderDocVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([tenderId])
+}
+
+model TenderAuditEvent {
+  id                String   @id @default(cuid())
+  tenderId          String
+  eventType         String
+  actorUserId       String?
+  actorNameSnapshot String
+  summary           String?
+  details           String?
+  timestamp         DateTime @default(now())
+
+  tender            Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  actorUser         User?    @relation("TenderAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenderId])
+  @@index([timestamp])
+}
+
+model WorkTenderLink {
+  id                String   @id @default(cuid())
+  workId            String
+  tenderId          String
+  allocationRemarks String?
+  linkedAt          DateTime @default(now())
+  linkedById        String?
+
+  work              Work     @relation(fields: [workId], references: [id], onDelete: Restrict)
+  tender            Tender   @relation(fields: [tenderId], references: [id], onDelete: Restrict)
+  linkedBy          User?    @relation("TenderLinkedBy", fields: [linkedById], references: [id], onDelete: SetNull)
+
+  @@unique([workId, tenderId])
+  @@index([workId])
+  @@index([tenderId])
+}
+
+model WorkAuditEvent {
+  id                String   @id @default(cuid())
+  workId            String
+  eventType         String
+  actorUserId       String?
+  actorNameSnapshot String
+  timestamp         DateTime @default(now())
+  relatedRecordType String?
+  relatedRecordId   String?
+  previousStatus    String?
+  newStatus         String?
+  summary           String?
+  details           String?
+  reason            String?
+
+  work              Work     @relation(fields: [workId], references: [id], onDelete: Restrict)
+
+  @@index([workId])
+  @@index([eventType])
+  @@index([timestamp])
+}
+
+// =========================================================================
+// DELIVERY B3: EXECUTION & TECHNICAL MONITORING
+// =========================================================================
+
+model MilestoneProgressLog {
+  id                  String    @id @default(cuid())
+  milestoneId         String
+  milestone           Milestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  projectId           String
+  project             Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reportedPercent     Float
+  reportedAt          DateTime  @default(now())
+  reportedById        String?
+  reportedByName      String
+  reportedRole        String
+  submissionChannel   String    @default("PORTAL") // PORTAL, PHYSICAL_COPY, EMAIL, OFFICIAL_LETTER, JOINT_MEASUREMENT
+  evidenceUrl         String?
+  remarks             String?
+  isVerified          Boolean   @default(false)
+  verifiedPercent     Float?
+  verifiedAt          DateTime?
+  verifiedById        String?
+  verifiedByName      String?
+  verificationRemarks String?
+  verificationStatus  String    @default("PENDING") // PENDING, VERIFIED, REJECTED
+  createdAt           DateTime  @default(now())
+
+  @@index([milestoneId])
+  @@index([projectId])
+}
+
+model MeasurementBookEntry {
+  id                       String   @id @default(cuid())
+  projectId                String
+  project                  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workId                   String?
+  work                     Work?    @relation(fields: [workId], references: [id], onDelete: SetNull)
+  scopeItemId              String
+  scopeItem                ContractScopeItem @relation(fields: [scopeItemId], references: [id], onDelete: Cascade)
+  mbNumber                 String
+  pageNumber               Int
+  entryDate                DateTime
+  workLocation             String
+  description              String
+  dimensionLength          Float?
+  dimensionBreadth         Float?
+  dimensionDepth           Float?
+  dimensionParticulars     String?
+  measuredQuantity         Float
+  unit                     String
+  previousCumulativeQty    Float    @default(0)
+  cumulativeQuantity       Float
+  contractualQuantity      Float?
+  balanceQuantity          Float?
+  isExcessAuthorized       Boolean  @default(false)
+  excessQuantity           Float    @default(0)
+  excessAuthorizationRef   String?
+  documentUrl              String?
+  measuredById             String?
+  measuredByName           String
+  measuredByDesignation    String?
+  checkedById              String?
+  checkedByName            String?
+  checkedAt                DateTime?
+  contractorRepresentative String?
+  contractorAcknowledged   Boolean  @default(false)
+  contractorAcknowledgedAt DateTime?
+  submissionChannel        String   @default("JOINT_MEASUREMENT") // JOINT_MEASUREMENT, PHYSICAL_COPY, EMAIL, OFFICIAL_LETTER, PORTAL
+  enteredById              String?
+  status                   String   @default("RECORDED") // DRAFT, RECORDED, CHECKED, VERIFIED, SUPERSEDED
+  remarks                  String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  revisions                MeasurementBookRevision[]
+  billAllocations          BillAllocationMeasurementEntry[]
+
+  @@index([projectId])
+  @@index([scopeItemId])
+  @@index([mbNumber])
+}
+
+model MeasurementBookRevision {
+  id                String   @id @default(cuid())
+  mbEntryId         String
+  mbEntry           MeasurementBookEntry @relation(fields: [mbEntryId], references: [id], onDelete: Cascade)
+  revisionNumber    Int
+  previousQuantity  Float
+  revisedQuantity   Float
+  changeReason      String
+  authorizedBy      String
+  amendmentOrderRef String?
+  createdAt         DateTime @default(now())
+
+  @@index([mbEntryId])
+}
+
+model SiteInspection {
+  id                           String    @id @default(cuid())
+  inspectionRef                String    @unique
+  inspectionDate               DateTime
+  projectId                    String
+  project                      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workId                       String?
+  work                         Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+  phaseId                      String?
+  milestoneId                  String?
+  scopeItemId                  String?
+  location                     String
+  inspectionType               String    // ROUTINE_QUALITY, PRE_CONCRETING, MATERIAL_INSPECTION, SAFETY, STAGE_CLEARANCE, FINAL_INSPECTION
+  inspectingOfficerId          String?
+  inspectingOfficerName        String
+  inspectingOfficerDesignation String?
+  participants                 String?
+  observations                 String
+  complianceResult             String    // COMPLIANT, NON_COMPLIANT, CONDITIONAL_PASS
+  documentUrls                 String    @default("[]")
+  isNcrIssued                  Boolean   @default(false)
+  ncrNumber                    String?
+  ncrDescription               String?
+  correctiveActionRequired     String?
+  responsibleParty             String?
+  targetClosureDate            DateTime?
+  reinspectionDate             DateTime?
+  reinspectionNotes            String?
+  closureEvidenceUrl           String?
+  isClosed                     Boolean   @default(false)
+  closedAt                     DateTime?
+  closedById                   String?
+  closedByName                 String?
+  verificationStatus           String    @default("VERIFIED") // DRAFT, SUBMITTED, VERIFIED, REJECTED
+  submissionChannel            String    @default("OFFICIAL_LETTER") // PORTAL, PHYSICAL_COPY, EMAIL, OFFICIAL_LETTER
+  enteredById                  String?
+  remarks                      String?
+  createdAt                    DateTime  @default(now())
+  updatedAt                    DateTime  @updatedAt
+
+  auditLogs                    InspectionAuditLog[]
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([complianceResult])
+}
+
+model InspectionAuditLog {
+  id           String         @id @default(cuid())
+  inspectionId String
+  inspection   SiteInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  action       String         // CREATED, NCR_ISSUED, REINSPECTED, CLOSED, UPDATED
+  actorName    String
+  actorRole    String?
+  details      String?
+  createdAt    DateTime       @default(now())
+
+  @@index([inspectionId])
+}
+
+model TechnicalEquipmentRecord {
+  id                   String    @id @default(cuid())
+  projectId            String
+  project              Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workId               String?
+  work                 Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+  scopeItemId          String?
+  scopeItem            ContractScopeItem? @relation(fields: [scopeItemId], references: [id], onDelete: SetNull)
+  recordType           String    // MATERIAL_RECEIPT, FAT, SAT, IT_CONFIGURATION, COMMISSIONING
+  equipmentReference   String
+  serialNumber         String?
+  supplierOem          String?
+  location             String?
+  eventDate            DateTime
+  quantity             Float?
+  unit                 String?
+  procedureReference   String?
+  observations         String
+  outcomeResult        String    // ACCEPTED, REJECTED, CONDITIONAL_ACCEPTANCE
+  certificateReference String?   // MICC or FAT Certificate reference
+  witnesses            String?
+  responsibleOfficer   String?
+  defectsIdentified    String?
+  correctiveAction     String?
+  documentUrls         String    @default("[]")
+  isResolved           Boolean   @default(true)
+  resolvedAt           DateTime?
+  submissionChannel    String    @default("OFFICIAL_LETTER") // PORTAL, PHYSICAL_COPY, EMAIL, OFFICIAL_LETTER
+  enteredById          String?
+  verifiedById         String?
+  verifiedByName       String?
+  verificationStatus   String    @default("VERIFIED")
+  remarks              String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([projectId])
+  @@index([recordType])
+  @@index([scopeItemId])
+}
+
+// =====================================================================
+// Delivery B4.3: Contract Administration Models
+// =====================================================================
+
+model BankGuaranteeLifecycleEvent {
+  id                      String        @id @default(cuid())
+  bankGuaranteeId         String
+  eventType               String        // REGISTRATION, VERIFICATION, AMENDMENT_VALUE_REDUCTION, RENEWAL_EXTENSION, REPLACEMENT, INVOCATION_NOTICE, INVOCATION_APPROVED, RELEASE_CLEARANCE, RELEASE_APPROVED
+  previousExpiryDate      DateTime?
+  newExpiryDate           DateTime?
+  previousClaimExpiryDate DateTime?
+  newClaimExpiryDate      DateTime?
+  previousAmount          Float?
+  newAmount               Float?
+  reason                  String
+  remarks                 String?
+  referenceNumber         String?
+  orderReference          String?
+  performedById           String?
+  performedByName         String?
+  performedByRole         String?
+  delegationRef           String?
+  supportingDocUrls       String?       @default("[]")
+  createdAt               DateTime      @default(now())
+
+  bankGuarantee           BankGuarantee @relation(fields: [bankGuaranteeId], references: [id], onDelete: Cascade)
+
+  @@index([bankGuaranteeId])
+  @@index([eventType])
+}
+
+model ContractDelayEvent {
+  id                  String     @id @default(cuid())
+  projectId           String
+  workId              String?
+  milestoneId         String?
+  delayRef            String     @unique // e.g. DLY-2026-001
+  title               String
+  description         String
+  eventStartDate      DateTime
+  eventEndDate        DateTime?
+  reportedDate        DateTime   @default(now())
+  recordedDate        DateTime   @default(now())
+  causeCategory       String     // WEATHER_FLOOD, SITE_HANDOVER_DELAY, DESIGN_APPROVAL_DELAY, DRAWING_DELAY, MATERIAL_SHORTAGE, CLIENT_INSTRUCTION, FORCE_MAJEURE, UTILITY_SHIFTING, LABOUR_UNREST, OTHER
+  delayClassification String     // CONTRACTOR_ATTRIBUTABLE, JKSPDC_ATTRIBUTABLE, FORCE_MAJEURE, CONCURRENT_DELAY, UNDETERMINED_DISPUTED
+  responsibleParty    String?    // Established party attribution, where proven
+  potentialImpactDays Int        @default(0)
+  noticeReference     String?
+  correspondenceRef   String?
+  supportingDocUrls   String?    @default("[]")
+  reviewingOfficerId  String?
+  reviewingOfficerName String?
+  reviewingOfficerRemarks String?
+  status              String     @default("RECORDED") // RECORDED, UNDER_REVIEW, ASSESSED, RESOLVED, CLOSED
+  createdById         String?
+  createdByName       String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  project             Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                Work?      @relation(fields: [workId], references: [id], onDelete: SetNull)
+  milestone           Milestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+  @@index([delayClassification])
+}
+
+model ContractEotRequest {
+  id                               String    @id @default(cuid())
+  projectId                        String
+  workId                           String?
+  eotRef                           String    @unique // e.g. EOT-2026-001
+  submissionType                   String    @default("CONTRACTOR_APPLICATION") // CONTRACTOR_APPLICATION, OFFICIAL_LETTER_RECORD
+  applicationRef                   String
+  receivedDate                     DateTime
+  requestedExtensionDays           Int
+  requestedRevisedCompletionDate   DateTime?
+  justification                    String
+  governingClauseRef               String?
+  supportingDocUrls                String?   @default("[]")
+  relatedDelayEventIds             String?   @default("[]")
+  status                           String    @default("SUBMITTED") // DRAFT, SUBMITTED, TECHNICAL_REVIEW, RECOMMENDED, APPROVED, PARTLY_APPROVED, REJECTED
+  technicalScrutinyRemarks         String?
+  technicalScrutinizedBy           String?
+  technicalScrutinizedAt           DateTime?
+  recommendationRemarks            String?
+  recommendedBy                    String?
+  recommendedDays                  Int?
+  recommendedAt                    DateTime?
+  decision                         String    @default("PENDING") // PENDING, APPROVED, PARTLY_APPROVED, REJECTED
+  approvedExtensionDays            Int       @default(0)
+  previousCompletionDate           DateTime?
+  revisedContractualCompletionDate DateTime?
+  decisionReference                String?   // Formal Sanction Order reference
+  decisionIssuedBy                 String?
+  decisionIssuedAt                 DateTime?
+  decisionRemarks                  String?
+  delegationRef                    String?   // Delegation Order reference
+  createdById                      String?
+  createdByName                    String?
+  createdAt                        DateTime  @default(now())
+  updatedAt                        DateTime  @updatedAt
+
+  project                          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                             Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+  @@index([decision])
+}
+
+model ContractLdAssessment {
+  id                              String    @id @default(cuid())
+  projectId                       String
+  workId                          String?
+  assessmentRef                   String    @unique // e.g. LD-2026-001
+  relevantContractClause          String
+  contractOriginalCompletionDate  DateTime
+  approvedEotDays                 Int       @default(0)
+  effectiveCompletionDate         DateTime
+  assessmentDate                  DateTime
+  delayDaysTotal                  Int
+  excludedExcusedDays             Int       @default(0)
+  concurrentDelayDays             Int       @default(0)
+  netLdDelayDays                  Int
+  applicableLdRateDaily           Float
+  contractualCapPercentage        Float
+  contractAuthorisedValue         Float
+  calculatedPotentialLdAmount     Float
+  noticeReference                 String?
+  noticeIssuedDate                DateTime?
+  contractorRepresentationDate    DateTime?
+  contractorRepresentationRemarks String?
+  contractorRepresentationDocUrls String?   @default("[]")
+  officerRecommendationRemarks   String?
+  recommendedLdAmount             Float?
+  recommendedBy                   String?
+  recommendedAt                   DateTime?
+  decisionStatus                  String    @default("PROPOSED") // PROPOSED, UNDER_SCRUTINY, HEARING_REPRESENTATION, APPROVED, WAIVED, REJECTED
+  approvedLdAmount                Float?
+  decisionReference               String?
+  decisionIssuedBy                String?
+  decisionIssuedAt                DateTime?
+  decisionRemarks                 String?
+  delegationRef                   String?
+  recoveryStatus                  String    @default("PENDING_RECOVERY") // PENDING_RECOVERY, PARTIALLY_RECOVERED, FULLY_RECOVERED, WAIVED
+  recoveredAmount                 Float     @default(0)
+  recoveryPaymentId               String?
+  recoveryRef                     String?
+  createdById                     String?
+  createdByName                   String?
+  createdAt                       DateTime  @default(now())
+  updatedAt                       DateTime  @updatedAt
+
+  project                         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                            Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+  recoveryPayment                 Payment?  @relation(fields: [recoveryPaymentId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([decisionStatus])
+  @@index([recoveryStatus])
+}
+
+model ContractVariation {
+  id                         String                  @id @default(cuid())
+  projectId                  String
+  workId                     String?
+  variationRef               String                  @unique // e.g. VO-2026-001
+  variationDate              DateTime
+  title                      String
+  originatingParty           String                  @default("JKSPDC_ENGINEER") // CONTRACTOR, JKSPDC_ENGINEER, CLIENT
+  reason                     String
+  justification              String
+  contractualClauseRef       String?
+  status                     String                  @default("DRAFT") // DRAFT, SUBMITTED, TECHNICAL_ASSESSMENT, FINANCE_SCRUTINY, RECOMMENDED, APPROVED, RATIFIED, REJECTED
+  financialImpact            Float                   @default(0) // Net amount (+ additions, - omissions)
+  timeImpactDays             Int                     @default(0)
+  relatedDelayEventId        String?
+  relatedEotId               String?
+  technicalAssessmentRemarks String?
+  technicalAssessedBy        String?
+  technicalAssessedAt        DateTime?
+  financeScrutinyRemarks     String?
+  financeScrutinizedBy       String?
+  financeScrutinizedAt       DateTime?
+  recommendationRemarks      String?
+  recommendedBy              String?
+  recommendedAt              DateTime?
+  decisionReference          String?                 // Signed Variation Order reference
+  decisionIssuedBy           String?
+  decisionIssuedAt           DateTime?
+  decisionRemarks            String?
+  delegationRef              String?
+  previousContractValue      Float
+  revisedContractValue       Float?
+  previousCompletionDate     DateTime?
+  revisedCompletionDate      DateTime?
+  supportingDocUrls          String?                 @default("[]")
+  createdById                String?
+  createdByName              String?
+  createdAt                  DateTime                @default(now())
+  updatedAt                  DateTime                @updatedAt
+
+  project                    Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                       Work?                   @relation(fields: [workId], references: [id], onDelete: SetNull)
+  items                      ContractVariationItem[]
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+}
+
+model ContractVariationItem {
+  id                     String             @id @default(cuid())
+  variationId            String
+  scopeItemId            String?
+  itemAction             String             // ADD_NEW_ITEM, REVISE_QUANTITY_RATE, OMIT_ITEM
+  itemNumber             String
+  description            String
+  unit                   String?
+  originalQuantity       Float?
+  revisedQuantity        Float?
+  quantityChange         Float?
+  originalRate           Float?
+  revisedRate            Float?
+  effectiveRate          Float?
+  originalAmount         Float?
+  revisedAmount          Float?
+  amountChange           Float
+  technicalSpecification String?
+  createdAt              DateTime           @default(now())
+
+  variation              ContractVariation  @relation(fields: [variationId], references: [id], onDelete: Cascade)
+  scopeItem              ContractScopeItem? @relation(fields: [scopeItemId], references: [id], onDelete: SetNull)
+
+  @@index([variationId])
+  @@index([scopeItemId])
+}
+
+// =====================================================================
+// Delivery C: Completion & Post-Completion Management Models
+// =====================================================================
+
+// C1: Completion Readiness & Closeout Assessment
+model ContractCompletionReadiness {
+  id                    String    @id @default(cuid())
+  projectId             String
+  workId                String?
+  status                String    @default("NOT_STARTED") // NOT_STARTED, IN_PROGRESS, READY_FOR_REVIEW, RETURNED_FOR_ACTION, ACCEPTED_FOR_COMPLETION
+  targetCompletionDate  DateTime?
+  assessmentDate        DateTime?
+  assessedById          String?
+  assessedByName        String?
+  assessedByRole        String?
+  overallScorePercent   Float     @default(0)
+  checklistJson         String    @default("[]")
+  isDepartmentalWork    Boolean   @default(false)
+  reviewRemarks         String?
+  actionRequiredRemarks String?
+  acceptedAt            DateTime?
+  acceptedById          String?
+  acceptedByName        String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                  Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+}
+
+// C2: Final Testing, Commissioning & Technical Acceptance
+model ContractTechnicalAcceptance {
+  id                         String    @id @default(cuid())
+  projectId                  String
+  workId                     String?
+  acceptanceRef              String    @unique // e.g. TA-PKG-BGL-01-001
+  acceptanceType             String    // FINAL_INSPECTION, PERFORMANCE_TEST, TRIAL_OPERATION, RELIABILITY_RUN, COMMISSIONING, INTEGRATED_TESTING
+  title                      String
+  trialRunStart              DateTime?
+  trialRunEnd                DateTime?
+  trialRunHours              Float?
+  uninterruptedHoursTarget   Float?
+  uninterruptedHoursAchieved Float?
+  performanceMetricsJson     String?   @default("{}")
+  observations               String?
+  deviationsJson             String?   @default("[]")
+  isConditional              Boolean   @default(false)
+  conditionsJson             String?   @default("[]")
+  resolutionDueDate          DateTime?
+  decisionStatus             String    @default("PROPOSED") // PROPOSED, UNDER_REVIEW, ACCEPTED, CONDITIONAL_ACCEPTED, REJECTED
+  decisionReference          String?
+  decisionIssuedBy           String?
+  decisionIssuedAt           DateTime?
+  decisionRemarks            String?
+  delegationRef              String?
+  witnessingOfficersJson     String?   @default("[]")
+  supportingDocUrls          String?   @default("[]")
+  createdById                String?
+  createdByName              String?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  project                    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                       Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([decisionStatus])
+}
+
+// C3: Completion Certificates
+model ContractCompletionCertificate {
+  id                         String    @id @default(cuid())
+  projectId                  String
+  workId                     String?
+  certificateNumber          String    @unique // e.g. CC-2026-PKG-BGL-01
+  certificateType            String    // WORK_COMPLETION, PACKAGE_COMPLETION, TECHNICAL_COMMISSIONING, SUPPLY_ACCEPTANCE, SERVICE_ACCEPTANCE
+  status                     String    @default("DRAFT") // DRAFT, RECOMMENDED, ISSUED, SUPERSEDED, CANCELLED
+  actualCompletionDate       DateTime
+  inspectionDate             DateTime?
+  contractualCompletionDate  DateTime?
+  scopeCovered               String
+  outstandingExceptions      String?
+  exceptionsResolved         Boolean   @default(false)
+  recommendedById            String?
+  recommendedByName          String?
+  recommendedAt              DateTime?
+  recommendationRemarks      String?
+  issuedById                 String?
+  issuedByName               String?
+  issuedByRole               String?
+  issuedByDesignation        String?
+  issuedAt                   DateTime?
+  approvingAuthority         String?
+  delegationRef              String?
+  documentUrl                String?
+  remarks                    String?
+  supersededByRef            String?
+  cancellationReason         String?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  project                    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                       Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+  @@index([certificateType])
+}
+
+// C4: Taking-Over & Handover Management
+model ContractHandover {
+  id                         String    @id @default(cuid())
+  projectId                  String
+  workId                     String?
+  handoverRef                String    @unique // e.g. TOC-2026-001
+  handoverType               String    @default("FULL_HANDOVER") // FULL_HANDOVER, PARTIAL_HANDOVER, SECTIONAL_HANDOVER
+  status                     String    @default("INITIATED") // INITIATED, INSPECTION_PENDING, ACKNOWLEDGED, FORMALLY_ACCEPTED, REJECTED
+  handoverDate               DateTime
+  facilityLocation           String?
+  assetReference             String?
+  receivingDepartmentUnitId  String?
+  receivingDepartmentName    String
+  receivingOfficerId         String?
+  receivingOfficerName       String
+  receivingOfficerDesignation String?
+  handedOverEquipmentJson    String?   @default("[]")
+  asBuiltDrawingsHanded      Boolean   @default(false)
+  asBuiltDrawingsRef         String?
+  omManualsHanded            Boolean   @default(false)
+  omManualsRef               String?
+  sparePartsHanded           Boolean   @default(false)
+  sparePartsListRef          String?
+  keysAccessCardsHanded      Boolean   @default(false)
+  softwareCredentialsHanded  Boolean   @default(false)
+  credentialCategoryRef      String?   // e.g. "SCADA & RTU Substation Automation Access"
+  credentialVaultRef         String?   // e.g. "JKSPDC Vault Deposit Ref #VLT-2026-4092"
+  credentialTransferDate     DateTime?
+  releasingOfficerName       String?
+  trainingCompleted          Boolean   @default(false)
+  trainingDetails            String?
+  openDefectsList            String?
+  handoverRemarks            String?
+  acknowledgementRemarks     String?
+  formalAcceptanceRef        String?
+  formalAcceptedAt           DateTime?
+  formalAcceptedBy           String?
+  delegationRef              String?
+  supportingDocUrls          String?   @default("[]")
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  project                    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                       Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+}
+
+// C5: Defects Liability Period (DLP) & Warranty Management
+model ContractWarrantyObligation {
+  id                     String    @id @default(cuid())
+  projectId              String
+  workId                 String?
+  obligationType         String    // DLP, EQUIPMENT_WARRANTY, OEM_WARRANTY, PERFORMANCE_GUARANTEE, SPECIAL_WARRANTY
+  title                  String
+  scopeItem              String?
+  contractClause         String
+  triggeringEvent        String    // TAKING_OVER, COMMISSIONING_CERTIFICATE, COMPLETION_CERTIFICATE, EQUIPMENT_DELIVERY, SPECIAL_TRIGGER
+  triggerReference       String
+  startDate              DateTime
+  durationMonths         Float
+  durationDays           Int?
+  endDate                DateTime
+  responsiblePartyName   String
+  responsiblePartyEmail  String?
+  responsibleOfficerName String?
+  responsibleOfficerId   String?
+  linkedRetentionAmount  Float?
+  linkedBankGuaranteeId  String?
+  status                 String    @default("ACTIVE") // PENDING_START, ACTIVE, EXPIRING_SOON_30D, DEFECTS_PENDING, COMPLETED, EXTENDED
+  inspectionScheduleJson String?   @default("[]")
+  remarks                String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  project                Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                   Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+  linkedBankGuarantee    BankGuarantee? @relation(fields: [linkedBankGuaranteeId], references: [id], onDelete: SetNull)
+  defects                PostCompletionDefect[]
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+  @@index([obligationType])
+}
+
+// C5: Post-Completion Defect Register
+model PostCompletionDefect {
+  id                     String    @id @default(cuid())
+  warrantyObligationId   String
+  projectId              String
+  workId                 String?
+  defectRef              String    @unique // e.g. DEF-2026-001
+  title                  String
+  description            String
+  locationOrAsset        String?
+  severity               String    @default("MAJOR") // CRITICAL, MAJOR, MINOR, COSMETIC
+  detectedDate           DateTime
+  detectedBy             String
+  noticeReference        String?
+  noticeIssuedDate       DateTime?
+  contractorNotifiedDate DateTime?
+  rectificationDeadline  DateTime
+  contractorActionTaken  String?
+  contractorReportedDate DateTime?
+  reinspectionDate       DateTime?
+  reinspectedBy          String?
+  reinspectionResult     String?   @default("PENDING") // PENDING, SATISFACTORY, UNSATISFACTORY
+  status                 String    @default("REPORTED") // REPORTED, NOTICE_ISSUED, IN_RECTIFICATION, CONTRACTOR_COMPLETED, REINSPECTION_PENDING, CLOSED, DEFAULTED
+  closedAt               DateTime?
+  closedById             String?
+  closedByName           String?
+  closureDecisionRef     String?
+  recoveryActionTaken    String?
+  supportingDocUrls      String?   @default("[]")
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  warrantyObligation     ContractWarrantyObligation @relation(fields: [warrantyObligationId], references: [id], onDelete: Cascade)
+  project                Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                   Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([warrantyObligationId])
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+  @@index([severity])
+}
+
+// C6: AMC & Operations and Maintenance Obligations
+model ContractAmcObligation {
+  id                     String    @id @default(cuid())
+  projectId              String
+  workId                 String?
+  amcRef                 String    @unique // e.g. AMC-2026-BGL-01
+  title                  String
+  scopeCovered           String
+  servicePeriodStart     DateTime
+  servicePeriodEnd       DateTime
+  intervalFrequency      String    @default("QUARTERLY") // MONTHLY, QUARTERLY, HALF_YEARLY, ANNUALLY
+  targetUptimePercentage Float?    @default(95.0)
+  maxResponseHours       Float?
+  maxResolutionHours     Float?
+  serviceContractValue   Float?
+  responsibleAgency      String
+  responsibleAgencyContact String?
+  verifyingOfficerName   String?
+  verifyingOfficerId     String?
+  status                 String    @default("ACTIVE") // PENDING_START, ACTIVE, COMPLETED, SUSPENDED, DEFAULTED
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  project                Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                   Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+  serviceVisits          ContractAmcVisit[]
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+}
+
+// C6: AMC Service Visits & Work Orders
+model ContractAmcVisit {
+  id                     String    @id @default(cuid())
+  amcObligationId        String
+  projectId              String
+  workId                 String?
+  visitRef               String    @unique // e.g. VISIT-2026-Q1-01
+  visitType              String    @default("SCHEDULED_PREVENTIVE") // SCHEDULED_PREVENTIVE, BREAKDOWN_CORRECTIVE, EMERGENCY_RESTORATION, AUDIT_CALIBRATION
+  scheduledDate          DateTime?
+  actualDate             DateTime
+  incidentReportedAt     DateTime?
+  responseAt             DateTime?
+  resolvedAt             DateTime?
+  responseTimeHours      Float?
+  resolutionTimeHours    Float?
+  measuredUptimePercentage Float?
+  slaCompliant           Boolean   @default(true)
+  workPerformed          String
+  serviceReportNumber    String?
+  serviceReportUrl       String?
+  contractorPersonnel    String?
+  status                 String    @default("SUBMITTED") // SUBMITTED, UNDER_VERIFICATION, ACCEPTED, REJECTED, RECTIFICATION_REQUIRED
+  verificationRemarks    String?
+  verifiedById           String?
+  verifiedByName         String?
+  verifiedAt             DateTime?
+  linkedPaymentId        String?
+  linkedBillNumber       String?
+  supportingDocUrls      String?   @default("[]")
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  amcObligation          ContractAmcObligation @relation(fields: [amcObligationId], references: [id], onDelete: Cascade)
+  project                Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                   Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+  linkedPayment          Payment?  @relation(fields: [linkedPaymentId], references: [id], onDelete: SetNull)
+
+  @@index([amcObligationId])
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+  @@index([linkedPaymentId])
+}
+
+// C7/C8: Final Package Contractual Closure Gate
+model ContractPackageClosure {
+  id                             String    @id @default(cuid())
+  projectId                      String    @unique
+  workId                         String?
+  closureRef                     String    @unique // e.g. CLOSURE-PKG-BGL-01
+  status                         String    @default("DRAFT_ASSESSMENT") // DRAFT_ASSESSMENT, GATE_REVIEW, EXCEPTIONS_PENDING, FORMALLY_CLOSED, CLOSED_WITH_EXCEPTIONS, REJECTED
+  closureDate                    DateTime?
+  technicalAcceptanceSatisfied   Boolean   @default(false)
+  completionCertificateSatisfied Boolean   @default(false)
+  takingOverSatisfied            Boolean   @default(false)
+  dlpSatisfied                   Boolean   @default(false)
+  amcSatisfied                   Boolean   @default(false)
+  finalBillSettled               Boolean   @default(false)
+  retentionDischarged            Boolean   @default(false)
+  securitiesDischarged           Boolean   @default(false)
+  disputesResolved               Boolean   @default(false)
+  asBuiltDocsArchived            Boolean   @default(false)
+  exceptionsAllowed              Boolean   @default(false)
+  exceptionsJustification        String?
+  authorizedExceptionOrderRef    String?
+  finalContractValue             Float
+  totalPaidToContractor          Float
+  totalRecoveriesAndDeductions   Float
+  remainingFinancialCommitment   Float     @default(0)
+  closedById                     String?
+  closedByName                   String?
+  closedByRole                   String?
+  closureOrderRef                String?
+  delegationRef                  String?
+  closureRemarks                 String?
+  supportingDocUrls              String?   @default("[]")
+  createdAt                      DateTime  @default(now())
+  updatedAt                      DateTime  @updatedAt
+
+  project                        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  work                           Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([workId])
+  @@index([status])
+}
+
+// C8: Parent Work Formal Closure
+model WorkFormalClosure {
+  id                         String    @id @default(cuid())
+  workId                     String    @unique
+  closureRef                 String    @unique // e.g. WORK-CLOSE-2026-001
+  status                     String    @default("DRAFT") // DRAFT, PACKAGES_PENDING, FORMALLY_CLOSED, CLOSED_WITH_EXCEPTIONS
+  closureDate                DateTime?
+  allPackagesClosed          Boolean   @default(false)
+  departmentalWorkClosed     Boolean   @default(false)
+  sharedObligationsResolved  Boolean   @default(false)
+  finalApprovedWorkCost      Float
+  totalWorkDisbursements     Float
+  closedById                 String?
+  closedByName               String?
+  closureOrderRef            String?
+  delegationRef              String?
+  closureRemarks             String?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  work                       Work      @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([workId])
+  @@index([status])
+}
+
+
